@@ -112,7 +112,8 @@
 
 <script setup lang="ts">
 import AppIcon from '../common/AppIcon.vue';
-import { ref, computed } from 'vue';
+import { ref, computed, watch } from 'vue';
+import { readStoredValue, writeStoredValue } from '../../utils/browser-storage';
 import { useProjectStore } from '../../stores/project';
 import { useUiStore } from '../../stores/ui';
 import { TASK_STATUS_CONFIG, type Task, type TaskStatusKey } from '../../types';
@@ -153,11 +154,20 @@ function getTasksByStatus(status: TaskStatusKey): Task[] {
   return (projectStore.activeProject?.tasks || []).filter(t => t.status === status);
 }
 
+const columnPreference = computed(() => `teamflow_kanban_column_${projectStore.activeProject?.id ?? ''}`);
+watch([columnPreference, visibleColumns], () => {
+  const saved = readStoredValue(columnPreference.value);
+  activeColKey.value = visibleColumns.value.find(col => col.key === saved)?.key
+    ?? visibleColumns.value.find(col => getTasksByStatus(col.key).length)?.key
+    ?? visibleColumns.value[0].key;
+}, { immediate: true });
+
 function switchColByIndex(targetIndex: number) {
   if (targetIndex < 0 || targetIndex >= visibleColumns.value.length) return;
   const currentIdx = currentColIndex.value;
   slideDirection.value = targetIndex > currentIdx ? 'right' : 'left';
   activeColKey.value = visibleColumns.value[targetIndex].key;
+  writeStoredValue(columnPreference.value, activeColKey.value);
 }
 
 // --- Desktop HTML5 DnD ---

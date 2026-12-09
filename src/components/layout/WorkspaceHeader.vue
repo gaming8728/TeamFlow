@@ -25,13 +25,24 @@
     </div>
 
     <nav ref="tabBar" class="workspace-tabs" aria-label="專題工作區分頁">
-      <RouterLink v-for="tab in visibleTabs" :key="tab.path" :to="{ path: tab.path, query: observationQuery }" class="workspace-tab">
+      <RouterLink v-for="tab in visibleTabs" :key="tab.path" :to="{ path: tab.path, query: observationQuery }" class="workspace-tab"
+        :class="{ 'workspace-tab-secondary': isSecondaryTab(tab.path) }">
         <AppIcon :name="tab.icon" />
         <span class="workspace-label-full">{{ tab.label }}</span>
         <span class="workspace-label-short">{{ tab.short }}</span>
         <span v-if="tab.path === '/tasks'" class="tab-badge">{{ projectStore.activeProject.tasks.length }}</span>
         <span v-else-if="tab.path === '/my-tasks' && myPendingCount" class="tab-badge">{{ myPendingCount }}</span>
       </RouterLink>
+      <details class="workspace-more">
+        <summary>更多</summary>
+        <div class="card workspace-more-menu">
+          <RouterLink v-for="tab in visibleTabs.filter(tab => isSecondaryTab(tab.path))" :key="tab.path"
+            :to="{ path: tab.path, query: observationQuery }" class="workspace-tab"
+            @click="($event.currentTarget as HTMLElement).closest('details')?.removeAttribute('open')">
+            {{ tab.label }}
+          </RouterLink>
+        </div>
+      </details>
     </nav>
     <details v-if="route.name === 'Dashboard'" class="project-workspace-disclosure">
       <summary>專題資訊 <span :class="['badge', projectStatus.badgeClass]">{{ projectStatus.label }}</span></summary>
@@ -79,6 +90,7 @@ const tabs = [
 ];
 const visibleTabs = computed(() => projectStore.observation
   ? tabs.filter(tab => tab.path !== '/settings' && tab.path !== '/my-tasks') : tabs);
+const isSecondaryTab = (path: string) => ['/members', '/settings'].includes(path);
 const observationQuery = computed(() => projectStore.observation
   ? { observe: projectStore.observation.projectId, class: projectStore.observation.classId } : {});
 

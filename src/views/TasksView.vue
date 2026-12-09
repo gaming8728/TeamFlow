@@ -5,6 +5,11 @@
       <TaskStatusList :key="projectStore.activeProject.id" :project="projectStore.activeProject"
         :tasks="matchingTasks" :phase-groups="isPhaseView ? phaseGroups : undefined">
         <template #controls>
+          <div class="task-tools-search task-mobile-search">
+            <AppIcon name="search" />
+            <input v-model="filterKeyword" type="search" class="form-input"
+              aria-label="搜尋任務編號、標題或說明" placeholder="搜尋任務編號、標題或說明…" />
+          </div>
           <section class="task-view-tools" aria-label="篩選與規劃分區">
             <div class="task-tools-heading">
               <button type="button" class="text-action task-tools-disclosure" :aria-expanded="toolsExpanded"
@@ -18,11 +23,6 @@
             </div>
             <div v-show="toolsExpanded" id="task-tools-content">
               <div class="task-tools-filters">
-                <div class="task-tools-search">
-                  <AppIcon name="search" />
-                  <input v-model="filterKeyword" type="search" class="form-input"
-                    aria-label="搜尋任務編號、標題或說明" placeholder="搜尋任務編號、標題或說明…" />
-                </div>
                 <FormDropdown>
                   <select v-model="filterMember" class="form-select" aria-label="依負責成員篩選">
                     <option value="all">所有負責成員</option>
@@ -81,7 +81,7 @@
           <div v-if="isFiltering" class="empty-state card">
             <AppIcon name="search" class="empty-state-icon" />
             <h3>查無符合條件的任務</h3>
-            <p>試試清除搜尋文字或調整篩選條件。</p>
+            <button type="button" class="btn btn-secondary" @click="resetFilters">清除搜尋與篩選</button>
           </div>
           <div v-else class="empty-state card">
             <h3>這裡還沒有任務</h3>
@@ -162,6 +162,11 @@
     </div>
 
     <!-- Empty Project Fallback (修復找不到專案時全空白跑版) -->
+    <div v-else-if="projectStore.isProjectLoading" class="empty-state card" role="status">正在載入專題…</div>
+    <div v-else-if="projectStore.projectLoadError && projectStore.activeProjectId" class="empty-state card">
+      <p role="alert">{{ projectStore.projectLoadError }}</p>
+      <button type="button" class="btn btn-secondary" @click="projectStore.setActiveProject(projectStore.activeProjectId)">重試</button>
+    </div>
     <div v-else class="empty-state card" style="margin-top: 1rem; text-align: center; padding: 2.5rem 1.5rem;">
       <div style="font-size: 2.5rem; margin-bottom: 0.5rem;"><AppIcon name="folder_open" /></div>
       <h3 style="font-size: 1.15rem; font-weight: 600; margin-bottom: 0.5rem;">尚未選擇專案</h3>
@@ -232,10 +237,27 @@ const router = useRouter();
 
 
 const { taskSearch: filterKeyword } = storeToRefs(uiStore);
-const toolsExpanded = ref(true);
+const toolsExpanded = ref(!window.matchMedia('(max-width: 900px)').matches);
 const filterMember = ref('all');
 const filterStatus = ref('all');
 const filterPriority = ref('all');
+watch(() => route.name === 'Tasks' && route.query.status, status => {
+  if (route.name !== 'Tasks') return;
+  filterStatus.value = status === 'review' ? 'review' : 'all';
+  if (status === 'review') {
+    filterKeyword.value = '';
+    filterMember.value = 'all';
+    filterPriority.value = 'all';
+  }
+}, { immediate: true });
+
+function resetFilters() {
+  filterKeyword.value = '';
+  filterMember.value = 'all';
+  filterStatus.value = 'all';
+  filterPriority.value = 'all';
+  if (route.query.status) void router.replace({ query: { ...route.query, status: undefined } });
+}
 const isGenerating = ref(false);
 const phaseDraft = ref<{ projectId: string; phases: GeneratedPhase[] } | null>(null);
 const phaseDraftError = ref('');

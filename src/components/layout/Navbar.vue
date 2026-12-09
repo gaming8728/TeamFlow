@@ -146,7 +146,7 @@ const accountRole = computed(() => {
   return projectStore.workspaceProjects.some(project => project.createdBy === authStore.currentUser?.id) ? '專案組長' : '協作成員';
 });
 
-const searchLabel = computed(() => isWorkspace.value ? '搜尋任務編號或標題' : '搜尋專題名稱');
+const searchLabel = computed(() => isWorkspace.value ? '搜尋任務編號、標題或說明' : '搜尋專題名稱');
 const searchShortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K';
 const searchText = computed({
   get: () => isWorkspace.value ? uiStore.taskSearch : uiStore.projectSearch,

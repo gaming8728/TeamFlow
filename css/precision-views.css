@@ -380,7 +380,15 @@
 .workspace-tab.router-link-exact-active { border-color: var(--teal); color: var(--teal); font-weight: 600; }
 .workspace-tab:hover { background: var(--bg-subtle); }
 .workspace-tab .tab-badge { font-family: var(--font-mono); background: var(--bg-hover); color: var(--text-secondary); }
-.workspace-label-short, .project-workspace-disclosure { display: none; }
+.workspace-label-short, .project-workspace-disclosure, .workspace-more, .task-mobile-search { display: none; }
+@media (max-width: 900px) {
+  .workspace-tabs { overflow: visible; flex-wrap: wrap; }
+  .workspace-tab.workspace-tab-secondary { display: none; }
+  .workspace-more { display: block; position: relative; margin-inline-start: auto; }
+  .workspace-more summary { cursor: pointer; padding-block: 8px; font-size: .8rem; }
+  .workspace-more-menu { position: absolute; inset-inline-end: 0; z-index: 10; min-width: 7rem; }
+  .task-mobile-search { display: block; margin-bottom: 8px; }
+}
 
 .app-main > .project-workspace ~ .view-container { max-width: none; padding-top: 0; }
 .view-container > :is(.my-tasks-container, .members-view-content, .dashboard-content, .dashboard-skeleton) { margin-inline: auto; }

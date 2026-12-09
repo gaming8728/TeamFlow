@@ -28,7 +28,10 @@
       <!-- 4 Stat Cards -->
       <div class="stat-cards-row">
         <div v-for="metric in metrics" :key="metric.label" class="stat-card dashboard-metric card">
-          <div class="stat-label">{{ metric.label }}</div>
+          <div class="stat-label">
+            <RouterLink v-if="metric.label === '待審核成果'" :to="{ name: 'Tasks', query: { ...$route.query, status: 'review' } }" class="text-action">{{ metric.label }}</RouterLink>
+            <template v-else>{{ metric.label }}</template>
+          </div>
           <div class="stat-num" :class="metric.tone">{{ metric.value }}</div>
           <div class="stat-caption">{{ metric.caption }}</div>
         </div>
@@ -75,7 +78,7 @@
             <h3><AppIcon name="group" /> 團隊工作量</h3>
           </div>
 
-          <p class="dashboard-workload-note">左側數字是此專題主責任務的累計工時，以實際工時為優先，未填寫時採用預估工時。右側是每週可投入時間，可一起參考這些數字討論分工。</p>
+          <p class="dashboard-workload-note">本週負載比較週一至週日內到期、尚未完成或提交審核的主責任務預估工時，以及每週可投入時間。</p>
           <div class="member-load-list">
             <div
               v-for="member in projectStore.activeProject.members"
@@ -97,7 +100,7 @@
                 </div>
 
                 <div class="load-hours-text">
-                  <strong>{{ getMemberHours(member.id) }}</strong> / {{ Math.max(1, member.weeklyCapacityHours || 15) }} hr
+                  <strong>{{ getWeeklyHours(member.id) }}</strong> / {{ Math.max(1, member.weeklyCapacityHours || 15) }} hr
                   <span style="color: var(--text-muted); font-size: 0.75rem;">
                     ({{ getMemberLoadPercent(member.id, member.weeklyCapacityHours || 15) }}%)
                   </span>
@@ -105,6 +108,7 @@
               </div>
 
               <!-- Progress bar -->
+              <p class="dashboard-workload-note">專題累計 {{ getMemberHours(member.id) }} 小時</p>
               <div class="load-bar">
                 <div
                   :class="['load-fill', getLoadBarClass(member.id, member.weeklyCapacityHours || 15)]"
@@ -150,14 +154,28 @@ function getMemberHours(memberId: string): number {
     .reduce((sum, t) => sum + Math.max(0, t.actualHours || t.estimatedHours || 0), 0));
 }
 
+const week = computed(() => {
+  const day = new Date();
+  day.setDate(day.getDate() - (day.getDay() + 6) % 7);
+  const start = day.toLocaleDateString('sv-SE');
+  day.setDate(day.getDate() + 7);
+  return { start, end: day.toLocaleDateString('sv-SE') };
+});
+
+function getWeeklyHours(memberId: string): number {
+  return allTasks.value.filter(task => task.assigneeId === memberId &&
+    task.status !== 'done' && task.status !== 'review' && task.dueDate &&
+    task.dueDate >= week.value.start && task.dueDate < week.value.end)
+    .reduce((sum, task) => sum + Math.max(0, task.estimatedHours || 0), 0);
+}
+
 function getMemberLoadPercent(memberId: string, capacity: number): number {
   const validCap = Math.max(1, capacity || 15);
-  const pct = Math.round((getMemberHours(memberId) / validCap) * 100);
-  return Math.max(0, Math.min(200, pct)); // 避免除以 0、負數或異常數值（如 -2200%）
+  return Math.round(getWeeklyHours(memberId) / validCap * 100);
 }
 
 function getLoadBarClass(memberId: string, capacity: number): string {
-  const hours = getMemberHours(memberId);
+  const hours = getWeeklyHours(memberId);
   const validCap = Math.max(1, capacity || 15);
   const ratio = hours / validCap;
   if (ratio > 1) return 'load-overload';

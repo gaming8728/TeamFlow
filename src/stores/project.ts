@@ -59,6 +59,9 @@ export const useProjectStore = defineStore('project', () => {
   let lastStatus: SyncStatus | null = null;
   let summaryRequest = 0;
   let detailRequest = 0;
+  const pendingDetail = ref<number | null>(null);
+  const projectLoadError = ref('');
+  const isProjectLoading = computed(() => isLoading.value || pendingDetail.value === detailRequest);
   let notificationRequest = 0;
 
   const currentMember = computed(() => {
@@ -116,6 +119,8 @@ export const useProjectStore = defineStore('project', () => {
   async function fetchActiveProject(projectId: string, isSilent = false, openInWorkspace = false) {
     if (!projectId) return;
     const request = ++detailRequest;
+    pendingDetail.value = request;
+    projectLoadError.value = '';
 
     // SWR 機制：若記憶體中有快取資料，先立即回填，避免切換頁面時呈現空白卡頓
     const cached = api.getCachedData<{ success: boolean; project: Project }>(`/api/projects/${projectId}`);
@@ -149,9 +154,12 @@ export const useProjectStore = defineStore('project', () => {
         }
       }
     } catch (err: any) {
+      if (request === detailRequest && err.name !== 'AbortError') projectLoadError.value = '無法載入專題，請重試。';
       if (err.name !== 'AbortError' && !isSilent) {
         uiStore.showToast('載入專案失敗：' + err.message, 'danger');
       }
+    } finally {
+      if (pendingDetail.value === request) pendingDetail.value = null;
     }
   }
 
@@ -178,6 +186,8 @@ export const useProjectStore = defineStore('project', () => {
     lastStatus = null;
     summaryRequest++;
     detailRequest++;
+    pendingDetail.value = null;
+    projectLoadError.value = '';
     notificationRequest++;
     projects.value = [];
     activeProject.value = null;
@@ -1038,6 +1048,8 @@ export const useProjectStore = defineStore('project', () => {
     observation,
     notifications,
     isLoading,
+    isProjectLoading,
+    projectLoadError,
     pinnedProjectIds,
     toggleProjectPin,
     currentMember,

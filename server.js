@@ -1559,6 +1559,11 @@ async function handleRequest(req, res) {
           WHERE ${allowedClass}
         `).get(...codeArgs, authUser.id, authUser.id))?.id;
         if (!projectId) {
+          const matchedProject = await db.prepare(`SELECT class_id FROM (${matchingProject}) AS p`).get(...codeArgs);
+          if (matchedProject?.class_id) {
+            sendJson(res, 403, { success: false, error: '未加入該專題所屬班級，無法加入專題。' });
+            return;
+          }
           sendJson(res, 404, { success: false, error: '無法使用此專題邀請碼。若為班級專題，請先加入該班，再向組長確認邀請碼。' });
           return;
         }
