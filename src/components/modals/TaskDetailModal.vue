@@ -58,6 +58,15 @@
       <!-- Lifecycle Action Bar -->
       <div class="lifecycle-bar card" v-if="task.status === 'backlog'">
         <div><AppIcon name="push_pin" /> 這項任務還沒有人接手。</div>
+        <FormDropdown v-if="projectStore.isLeader && !projectStore.observation">
+          <select v-model="assignmentSelection" class="form-select" aria-label="指派任務負責人"
+            :disabled="isAssigning || !projectStore.activeProject?.members.length" @change="handleAssignTask">
+            <option value="" disabled>指派給組員…</option>
+            <option v-for="member in projectStore.activeProject?.members || []" :key="member.id" :value="member.id">
+              {{ member.name }}
+            </option>
+          </select>
+        </FormDropdown>
         <button v-if="!projectStore.observation" type="button" class="btn btn-primary btn-sm" @click="handleClaimTask">
           <AppIcon name="person_add" /> 由我接手此任務
         </button>
@@ -479,6 +488,7 @@
 
 <script setup lang="ts">
 import AppIcon from '../common/AppIcon.vue';
+import FormDropdown from '../common/FormDropdown.vue';
 import { ref, computed, nextTick } from 'vue';
 import { useAuthStore } from '../../stores/auth';
 import { useProjectStore } from '../../stores/project';
@@ -489,6 +499,8 @@ import ModalWrapper from './ModalWrapper.vue';
 const authStore = useAuthStore();
 const projectStore = useProjectStore();
 const uiStore = useUiStore();
+const assignmentSelection = ref('');
+const isAssigning = ref(false);
 
 const task = computed<Task | null>(() => {
   if (uiStore.activeModal !== 'modal-task-detail' || !uiStore.modalPayload) return null;
@@ -611,6 +623,26 @@ async function handleAdjustActualHours(mode: 'add' | 'sub') {
 async function handleClaimTask() {
   if (!task.value) return;
   await projectStore.moveTask(task.value.id, 'todo');
+}
+
+async function handleAssignTask() {
+  const selectedAssignee = assignmentSelection.value;
+  if (!task.value || !selectedAssignee || isAssigning.value) return;
+  isAssigning.value = true;
+  try {
+    await projectStore.saveTask({
+      ...task.value,
+      assigneeId: selectedAssignee,
+      status: 'todo',
+      expectedAssigneeId: task.value.assigneeId ?? null
+    });
+    uiStore.showToast('已指派任務負責人。', 'success');
+  } catch {
+    // saveTask displays the API error and rolls back its optimistic update.
+  } finally {
+    assignmentSelection.value = '';
+    isAssigning.value = false;
+  }
 }
 
 async function handleStartTask() {
@@ -803,7 +835,10 @@ async function handleSendComment() {
 }
 
 function canDeleteComment(commentEvt: any): boolean {
-  if (!authStore.currentUser || projectStore.observation) return false;
+  if (!authStore.currentUser) return false;
+  if (projectStore.observation) {
+    return Boolean(projectStore.observation.canComment && commentEvt.memberId === authStore.currentUser.id);
+  }
   return projectStore.isLeader || commentEvt.memberId === authStore.currentUser.id;
 }
 

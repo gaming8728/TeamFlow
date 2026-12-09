@@ -370,6 +370,12 @@ export const useProjectStore = defineStore('project', () => {
 
     const currentUserId = authStore.currentUser?.id;
 
+    if (isLeader.value && task.assigneeId && task.assigneeId !== currentUserId
+        && (targetStatus === 'inprogress' || targetStatus === 'review')) {
+      uiStore.showToast('組長只能調整任務負責人；「進行中」與「提審」須由任務負責人操作。', 'warning');
+      return false;
+    }
+
     if (targetStatus === 'backlog' && !isLeader.value && task.assigneeId && task.assigneeId !== currentUserId) {
       uiStore.showToast('只有組長可以釋回其他成員負責的任務。', 'warning');
       return false;
@@ -645,10 +651,11 @@ export const useProjectStore = defineStore('project', () => {
   }
 
   async function deleteTaskComment(taskId: string, commentId: string) {
-    if (!activeProject.value) return;
+    const project = displayedProject.value;
+    if (!project) return;
     const res = await api.deleteTaskComment(taskId, commentId);
     if (res && res.success) {
-      const task = activeProject.value.tasks.find(t => t.id === taskId);
+      const task = project.tasks.find(t => t.id === taskId);
       if (task && task.comments) {
         task.comments = task.comments.filter(c => c.id !== commentId);
       }

@@ -2141,7 +2141,14 @@ async function handleRequest(req, res) {
       if (taskCommentDeleteMatch && method === 'DELETE') {
         const taskId = taskCommentDeleteMatch[1];
         const commentId = taskCommentDeleteMatch[2];
-        const taskRow = await db.prepare('SELECT project_id, comments_json, activities_json FROM tasks WHERE id = ?').get(taskId);
+        const taskRow = await db.prepare(`
+          SELECT t.project_id, t.comments_json, t.activities_json,
+            EXISTS (
+              SELECT 1 FROM projects p
+              WHERE p.id = t.project_id AND EXISTS (${schools.assignedTeacherForTask})
+            ) AS assigned_teacher
+          FROM tasks t WHERE t.id = ?
+        `).get(authUser.id, taskId);
         if (!taskRow) {
           sendJson(res, 404, { success: false, error: '找不到該任務！' });
           return;
@@ -2155,7 +2162,8 @@ async function handleRequest(req, res) {
           return;
         }
 
-        if (!(await userHasProjectAccess(authUser.id, taskRow.project_id))) {
+        const assignedTeacher = Boolean(taskRow.assigned_teacher);
+        if (!assignedTeacher && !(await userHasProjectAccess(authUser.id, taskRow.project_id))) {
           sendJson(res, 403, { success: false, error: '無權限操作此任務！' });
           return;
         }
@@ -2335,6 +2343,11 @@ async function handleRequest(req, res) {
             ? null
             : (body.assigneeId === undefined ? currentTask.assignee_id : body.assigneeId || null);
           const collaboratorChanged = body.collaboratorId !== undefined && (body.collaboratorId || null) !== currentTask.collaborator_id;
+          if (authUser.id === currentTask.created_by && statusChanged
+              && ['inprogress', 'review'].includes(nextStatus) && assigneeId !== authUser.id) {
+            sendJson(res, 403, { success: false, error: '組長只能調整任務負責人；「進行中」與「提審」須由任務負責人操作。' });
+            return;
+          }
           if ((body.expectedAssigneeId !== undefined && (body.expectedAssigneeId || null) !== (currentTask.assignee_id || null))
               || (body.updatedAt && body.updatedAt !== currentTask.updated_at && assigneeId !== currentTask.assignee_id)) {
             sendJson(res, 409, { success: false, error: '負責人已變更，請確認最新分工。' });

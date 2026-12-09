@@ -91,17 +91,20 @@
               <label for="task-form-status" class="form-label">任務狀態</label>
               <FormDropdown>
                 <select id="task-form-status" :value="effectiveStatus" class="form-select" @change="chooseStatus"
-                  :aria-describedby="effectiveStatus === 'backlog' && form.assigneeId ? 'task-form-status-hint' : undefined">
+                  :aria-describedby="leaderStatusLocked ? 'task-form-leader-status-hint' : effectiveStatus === 'backlog' && form.assigneeId ? 'task-form-status-hint' : undefined">
                   <option value="backlog" :disabled="assigneeLocked">待分派</option>
                   <option value="todo">待處理</option>
-                  <option value="inprogress">進行中</option>
-                  <option v-if="showReviewStatus" value="review">待審核</option>
+                  <option value="inprogress" :disabled="leaderStatusLocked">進行中</option>
+                  <option v-if="showReviewStatus" value="review" :disabled="leaderStatusLocked">待審核</option>
                   <option v-if="showDoneStatus" value="done">已完成</option>
                   <option value="blocked">暫停/需協助</option>
                 </select>
               </FormDropdown>
               <p v-if="effectiveStatus === 'backlog' && form.assigneeId" id="task-form-status-hint" class="task-planning-note">
                 「待分派」會清除負責人。若要保留指派，請改選「待處理」。
+              </p>
+              <p v-if="leaderStatusLocked" id="task-form-leader-status-hint" class="task-planning-note">
+                組長可以調整負責人；「進行中」與「提審」由任務負責人操作。
               </p>
             </div>
           </div>
@@ -143,6 +146,8 @@ const isEdit = computed(() => {
 const isLeader = computed(() => projectStore.isLeader);
 const assigneeLocked = computed(() => !isLeader.value && !!form.value.expectedAssigneeId
   && form.value.expectedAssigneeId !== authStore.currentUser?.id);
+const leaderStatusLocked = computed(() => isLeader.value && !!form.value.assigneeId
+  && form.value.assigneeId !== authStore.currentUser?.id);
 const initialStatus = computed<TaskStatusKey | undefined>(() => isEdit.value ? uiStore.modalPayload?.status : undefined);
 const reviewRequired = computed(() => projectStore.activeProject?.requireReview !== false);
 const showReviewStatus = computed(() => initialStatus.value === 'review' || (reviewRequired.value && initialStatus.value === 'inprogress'));
