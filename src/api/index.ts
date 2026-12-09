@@ -5,7 +5,7 @@
 import { readStoredValue, writeStoredValue } from '../utils/browser-storage';
 import type { ActivitySummary, User, Project, Task, Phase, InvisibleContribution, NotificationItem, SyncStatus } from '../types';
 import type { ConversationGrade, ConversationGradePage, ConversationSubmission, MoruLinkRequest, MoruLinkStatus } from '../types';
-import type { ClassObservation, ClassProjectNote, ClassProjectObservation, SchoolMember, SchoolMembership } from '../types';
+import type { ClassObservation, ClassProjectObservation, SchoolMember, SchoolMembership, TaskComment, TaskActivity, TaskDiscussionComment } from '../types';
 
 export type GeneratedTask = Pick<Task, 'phaseId' | 'title' | 'description' | 'estimatedHours' | 'priority' | 'difficulty' | 'requiredSkills'>;
 export type GeneratedPhase = Pick<Phase, 'title' | 'goal' | 'order'>;
@@ -219,13 +219,6 @@ class ApiClient {
     );
   }
 
-  addClassProjectNote(classId: string, projectId: string, content: string, signal?: AbortSignal) {
-    return this.request<ClassProjectNote>(
-      `/api/school-classes/${encodeURIComponent(classId)}/projects/${encodeURIComponent(projectId)}/notes`,
-      { method: 'POST', body: JSON.stringify({ content }), signal }
-    );
-  }
-
   // --- Auth ---
   getActivitySummary(signal: AbortSignal) {
     return fetch('/api/public/activity-summary', { signal }).then(response => {
@@ -402,14 +395,21 @@ class ApiClient {
   }
 
   // --- Task Comments ---
-  async addTaskComment(taskId: string, commentData: { text: string; attachment?: any; mentions?: string[] }): Promise<{
+  getTaskDiscussion(taskId: string, signal?: AbortSignal) {
+    return this.request<{ comments: TaskDiscussionComment[] }>(
+      `/api/tasks/${encodeURIComponent(taskId)}/comments`, { cache: 'no-store', signal }
+    );
+  }
+
+  async addTaskComment(taskId: string, commentData: { text: string; attachment?: any; mentions?: string[] }, signal?: AbortSignal): Promise<{
     success: boolean;
-    comment: any;
-    activity: any;
+    comment: TaskComment;
+    activity: TaskActivity;
   }> {
     return await this.request(`/api/tasks/${taskId}/comments`, {
       method: 'POST',
-      body: JSON.stringify(commentData)
+      body: JSON.stringify(commentData),
+      signal
     });
   }
 

@@ -410,11 +410,11 @@
                   <div style="display: flex; align-items: center; gap: 0.35rem;">
                     <span class="comment-author-name">{{ evt.authorName || '成員' }}</span>
                     <span
-                      v-if="isMemberLeader(evt.memberId)"
+                      v-if="evt.authorRole === 'teacher' || isMemberLeader(evt.memberId)"
                       class="badge badge-apricot"
                       style="font-size: 0.65rem; padding: 0.1rem 0.35rem;"
                     >
-                       組長
+                      {{ evt.authorRole === 'teacher' ? '老師' : '組長' }}
                     </span>
                   </div>
                   <div style="display: flex; align-items: center; gap: 0.5rem;">

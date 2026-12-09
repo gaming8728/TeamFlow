@@ -104,10 +104,6 @@
                   :description="project.description || project.goal" :status="project.status" :due-date="project.dueDate"
                   :members="project.members" :completed="project.completedTaskCount ?? project.tasks.filter(task => task.status === 'done').length"
                   :total="project.taskCount ?? project.tasks.length">
-                  <RouterLink class="btn btn-secondary btn-sm"
-                    :to="{ name: 'SchoolProject', params: { classId: classroom.id, projectId: project.id } }">
-                    <AppIcon name="chat_bubble_outline" /> 班級留言
-                  </RouterLink>
                   <button type="button" class="btn btn-primary btn-sm" @click="openProject(project.id)">
                     開啟專題 <AppIcon name="chevron_right" />
                   </button>

@@ -82,13 +82,6 @@ export interface ClassObservation {
   }[];
 }
 
-export interface ClassProjectNote {
-  id: string;
-  author: string;
-  content: string;
-  createdAt: string;
-}
-
 export interface ClassProjectObservation {
   id: string;
   className: string;
@@ -97,7 +90,7 @@ export interface ClassProjectObservation {
   goal: string;
   status: string | null;
   dueDate: string;
-  canComment: boolean;
+  canDiscussTasks: boolean;
   members: { id: string; name: string }[];
   phases: { id: string; title: string; goal: string | null }[];
   tasks: (Pick<Task, 'id' | 'title' | 'description' | 'status' | 'dueDate' | 'progress' | 'checklist' | 'blocker'> & {
@@ -105,7 +98,6 @@ export interface ClassProjectObservation {
     assigneeId: string | null;
     collaboratorId: string | null;
   })[];
-  notes: ClassProjectNote[];
 }
 
 export interface Member {
@@ -156,6 +148,7 @@ export interface TaskComment {
   id: string;
   memberId: string;
   authorName?: string;
+  authorRole?: 'teacher';
   authorAvatar?: string | null;
   authorColor?: string;
   text: string;
@@ -180,6 +173,10 @@ export interface TaskActivity {
   details?: string;
   date: string;
 }
+
+export type TaskDiscussionComment = Pick<TaskComment, 'id' | 'authorName' | 'authorRole' | 'text' | 'date'> & {
+  attachmentName?: string;
+};
 
 export interface TaskReview {
   id: string;

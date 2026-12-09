@@ -272,14 +272,10 @@ const classProjectAccess = `
   WHERE p.class_id = ? AND p.id = ?
 `;
 
-function projectNote(row) {
-  return { id: row.id, author: row.author_name, content: row.content, createdAt: row.created_at };
-}
-
 async function observeClassProject(classId, projectId, userId) {
   const args = [userId, classId, projectId];
   const permitted = `WITH permitted AS (SELECT * FROM (${classProjectAccess}) WHERE viewer_role IS NOT NULL)`;
-  const [[project], members, phases, tasks, notes] = (await db.batch([
+  const [[project], members, phases, tasks] = (await db.batch([
     statement(`${permitted} SELECT * FROM permitted`, ...args),
     statement(`${permitted} SELECT u.id, u.name
       FROM permitted p JOIN project_members pm ON pm.project_id = p.id JOIN users u ON u.id = pm.user_id
@@ -289,40 +285,29 @@ async function observeClassProject(classId, projectId, userId) {
     statement(`${permitted} SELECT t.id, t.phase_id, t.title, t.description, t.status, t.due_date,
              t.assignee_id, t.collaborator_id, t.progress, t.checklist_json, t.blocker_json
       FROM permitted p JOIN tasks t ON t.project_id = p.id
-      ORDER BY t.due_date IS NULL OR t.due_date = '', t.due_date, t.created_at, t.id`, ...args),
-    statement(`${permitted} SELECT n.id, n.author_name, n.content, n.created_at
-      FROM permitted p JOIN collaboration_notes n ON n.project_id = p.id
-      ORDER BY n.created_at DESC, n.id DESC`, ...args)
+      ORDER BY t.due_date IS NULL OR t.due_date = '', t.due_date, t.created_at, t.id`, ...args)
   ], 'read')).map(result => result.rows);
   if (!project) throw new SchoolError(403, '你無法檢視這個班級專題。');
 
   return {
     id: project.id, className: project.class_name, title: project.title, description: project.description || '',
     goal: project.goal || '', status: project.status, dueDate: project.due_date || '',
-    canComment: project.viewer_role !== 'admin',
+    canDiscussTasks: project.viewer_role !== 'admin',
     members, phases,
     tasks: tasks.map(task => ({
       id: task.id, phaseId: task.phase_id, title: task.title, description: task.description || '',
       status: task.status, dueDate: task.due_date || '', assigneeId: task.assignee_id,
       collaboratorId: task.collaborator_id, progress: task.progress || 0,
       checklist: JSON.parse(task.checklist_json || '[]'), blocker: JSON.parse(task.blocker_json || 'null')
-    })),
-    notes: notes.map(projectNote)
+    }))
   };
 }
 
-async function addClassProjectNote(classId, projectId, user, value) {
-  const content = typeof value === 'string' ? value.trim() : '';
-  if (!content || content.length > 2000) throw new SchoolError(400, '留言須為 1 至 2000 個字。');
-  const note = await db.prepare(`
-    INSERT INTO collaboration_notes (id, project_id, user_id, author_name, content, created_at)
-    SELECT ?, p.id, ?, ?, ?, ? FROM (${classProjectAccess}) p WHERE p.viewer_role IN ('teacher', 'student')
-    RETURNING id, author_name, content, created_at
-  `).get('note_' + randomBytes(8).toString('hex'), user.id, user.name, content, new Date().toISOString(),
-    user.id, classId, projectId);
-  if (!note) throw new SchoolError(403, '你無法在這個班級專題留言。');
-  return projectNote(note);
-}
+const assignedTeacherForTask = `
+  SELECT 1 FROM school_class_members cm JOIN school_members m
+    ON m.school_id = cm.school_id AND m.user_id = cm.user_id
+  WHERE cm.class_id = p.class_id AND cm.user_id = ? AND m.role = 'teacher'
+`;
 
 async function requireClassStudent(tx, classId, userId) {
   const student = await get(tx, `
@@ -336,5 +321,5 @@ async function requireClassStudent(tx, classId, userId) {
 module.exports = {
   SchoolError, withWrite, setSchoolMember, listSchoolMembers, createClass,
   setTeacherAssignment, addClassStudent, removeClassStudent, listSchools, observeClass,
-  observeClassProject, addClassProjectNote, requireClassStudent
+  observeClassProject, assignedTeacherForTask, requireClassStudent
 };

@@ -601,6 +601,7 @@ function broadcastSyncEvent(eventData) {
   if (sseClients.size === 0) return;
   const payload = `data: ${JSON.stringify(eventData)}\n\n`;
   for (const client of sseClients) {
+    if (eventData.targetUserId && client.userId !== eventData.targetUserId) continue;
     try {
       if (!client.res.destroyed && !client.res.writableEnded) {
         client.res.write(payload);
@@ -1189,21 +1190,15 @@ async function handleRequest(req, res) {
         }
       }
 
-      const classProjectRoute = pathname.match(/^\/api\/school-classes\/([\w-]+)\/projects\/([\w-]+)(\/notes)?$/);
+      const classProjectRoute = pathname.match(/^\/api\/school-classes\/([\w-]+)\/projects\/([\w-]+)$/);
       if (classProjectRoute) {
-        const [, classId, projectId, notes] = classProjectRoute;
+        const [, classId, projectId] = classProjectRoute;
         const headers = { 'Cache-Control': 'private, no-store' };
-        if (!notes && method === 'GET') {
+        if (method === 'GET') {
           sendJson(res, 200, await schools.observeClassProject(classId, projectId, authUser.id), headers);
           return;
         }
-        if (notes && method === 'POST') {
-          const body = await parseJsonBody(req);
-          sendJson(res, 201, await schools.addClassProjectNote(classId, projectId, authUser, body?.content), headers);
-          return;
-        }
-        const allow = notes ? 'POST' : 'GET';
-        sendJson(res, 405, { success: false, error: '此操作不適用於班級專題。' }, { ...headers, Allow: allow });
+        sendJson(res, 405, { success: false, error: '此操作不適用於班級專題。' }, { ...headers, Allow: 'GET' });
         return;
       }
 
@@ -1932,24 +1927,42 @@ async function handleRequest(req, res) {
 
       // 9.5 Tasks: Add Comment & Activity Log /api/tasks/:id/comments
       const taskCommentsMatch = pathname.match(/^\/api\/tasks\/([^/]+)\/comments$/);
-      if (taskCommentsMatch && method === 'POST') {
+      if (taskCommentsMatch && (method === 'GET' || method === 'POST')) {
         const taskId = taskCommentsMatch[1];
+        const commentsColumn = method === 'GET' ? ', t.comments_json' : '';
         const taskRow = await db.prepare(`
-          SELECT t.project_id, t.title, t.assignee_id, p.title AS project_title
+          SELECT t.project_id, t.title, t.assignee_id, p.title AS project_title, p.created_by AS project_leader,
+            EXISTS (${schools.assignedTeacherForTask}) AS assigned_teacher,
+            EXISTS (SELECT 1 FROM project_members pm WHERE pm.project_id = p.id AND pm.user_id = ?) AS project_member
+            ${commentsColumn}
           FROM tasks t JOIN projects p ON p.id = t.project_id WHERE t.id = ?
-        `).get(taskId);
+        `).get(authUser.id, authUser.id, taskId);
         if (!taskRow) {
           sendJson(res, 404, { success: false, error: '找不到該任務！' });
           return;
         }
 
-        if (!(await userHasProjectAccess(authUser.id, taskRow.project_id))) {
+        if (!taskRow.project_member && !taskRow.assigned_teacher) {
           sendJson(res, 403, { success: false, error: '無權限操作此任務！' });
           return;
         }
 
+        if (method === 'GET') {
+          const comments = JSON.parse(taskRow.comments_json || '[]').map(comment => ({
+            id: comment.id, authorName: comment.authorName || comment.author, authorRole: comment.authorRole,
+            date: comment.date, text: comment.text, attachmentName: comment.attachment?.name
+          }));
+          sendJson(res, 200, { comments }, { 'Cache-Control': 'private, no-store' });
+          return;
+        }
+
         const body = await parseJsonBody(req);
-        const trimmedText = (body.text || '').trim();
+        const trimmedText = typeof body.text === 'string' ? body.text.trim() : '';
+        const teacherComment = !taskRow.project_member && Boolean(taskRow.assigned_teacher);
+        if (teacherComment && (!trimmedText || trimmedText.length > 2000 || body.attachment)) {
+          sendJson(res, 400, { success: false, error: '老師的任務留言須為 1 至 2000 個字。' });
+          return;
+        }
         if (!trimmedText && !body.attachment) {
           sendJson(res, 400, { success: false, error: '留言內容或附件不可為空！' });
           return;
@@ -1963,11 +1976,12 @@ async function handleRequest(req, res) {
           id: commentId,
           memberId: authUser.id,
           authorName: authUser.name,
+          ...(teacherComment && { authorRole: 'teacher' }),
           authorAvatar: authUser.avatar || null,
           authorColor: authUser.avatar_color || '#6B8F77',
           text: trimmedText,
           attachment: body.attachment || null,
-          mentions: Array.isArray(body.mentions) ? body.mentions : [],
+          mentions: !teacherComment && Array.isArray(body.mentions) ? body.mentions : [],
           date: now
         };
 
@@ -1979,7 +1993,7 @@ async function handleRequest(req, res) {
           actorAvatar: authUser.avatar || null,
           actorColor: authUser.avatar_color || '#6B8F77',
           action: body.attachment ? `發表了留言並上傳附件：${body.attachment.name}` : '發表了討論留言',
-          details: (body.text || '').substring(0, 100),
+          details: trimmedText.slice(0, 100),
           date: now
         };
 
@@ -2006,11 +2020,12 @@ async function handleRequest(req, res) {
 
         const recipients = new Set(mentionedUserIds);
         if (taskRow.assignee_id) recipients.add(taskRow.assignee_id);
+        else if (teacherComment) recipients.add(taskRow.project_leader);
         recipients.delete(authUser.id);
         const notifications = [];
         for (const userId of recipients) {
           const mentioned = mentionedUserIds.has(userId);
-          const excerpt = (body.text || '').substring(0, 80);
+          const excerpt = trimmedText.slice(0, 80);
           const notification = {
             id: 'notif_' + crypto.randomBytes(8).toString('hex'),
             userId, projectId: taskRow.project_id, taskId, senderId: authUser.id,
@@ -2026,19 +2041,30 @@ async function handleRequest(req, res) {
           statements.push({
             sql: `INSERT INTO notifications (id, user_id, project_id, task_id, sender_id, sender_name,
               sender_avatar, sender_color, title, content, is_read, created_at)
-              SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ? WHERE EXISTS (SELECT 1 FROM tasks WHERE id = ?)`,
+              SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ? WHERE EXISTS (SELECT 1 FROM tasks WHERE id = ?)
+              ${teacherComment ? 'AND EXISTS (SELECT 1 FROM project_members WHERE project_id = ? AND user_id = ?)' : ''}`,
             args: [notification.id, userId, taskRow.project_id, taskId, authUser.id, authUser.name,
-              notification.senderAvatar, notification.senderColor, notification.title, notification.content, now, taskId]
+              notification.senderAvatar, notification.senderColor, notification.title, notification.content, now, taskId,
+              ...(teacherComment ? [taskRow.project_id, userId] : [])]
           });
         }
-        const [updated] = await db.batch(statements, 'write');
+        const [updated, ...deliveries] = teacherComment ? await schools.withWrite(async tx => {
+          const { rows } = await tx.execute({
+            sql: `SELECT 1 FROM projects p WHERE p.id = ? AND EXISTS (${schools.assignedTeacherForTask})`,
+            args: [taskRow.project_id, authUser.id]
+          });
+          if (!rows.length) throw new schools.SchoolError(403, '你已無法在這個班級專題的任務留言。');
+          return tx.batch(statements);
+        }) : await db.batch(statements, 'write');
         if (!updated.rowsAffected) {
           sendJson(res, 404, { success: false, error: '找不到該任務！' });
           return;
         }
-        for (const notification of notifications) {
-          broadcastSyncEvent({ type: 'NOTIFICATION_CREATED', targetUserId: notification.userId, notification });
-        }
+        notifications.forEach((notification, index) => {
+          if (deliveries[index].rowsAffected) {
+            broadcastSyncEvent({ type: 'NOTIFICATION_CREATED', targetUserId: notification.userId, notification });
+          }
+        });
 
         // Broadcast real-time sync event
         broadcastSyncEvent({
