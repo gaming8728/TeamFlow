@@ -355,6 +355,14 @@ async function isProjectLeader(userId, projectId) {
   return projectRow?.created_by === userId;
 }
 
+function canChangeTaskAssignment(userId, leaderId, currentAssignee, nextAssignee, changesCollaborator) {
+  if (userId === leaderId) return true;
+  if (changesCollaborator) return false;
+  return currentAssignee === nextAssignee
+    || (!currentAssignee && nextAssignee === userId)
+    || (currentAssignee === userId && !nextAssignee);
+}
+
 function projectInviteCode(project) {
   return project.invite_code || ('TF-' + project.id.replace(/^proj_/, '').substring(0, 8).toUpperCase());
 }
@@ -556,7 +564,7 @@ async function getFullProject(projectId, requestingUserId = null) {
     title: projectRow.title,
     description: projectRow.description || '',
     goal: projectRow.goal ?? projectRow.description ?? '',
-    canManagePhases: projectRow.created_by === requestingUserId,
+    canManagePhases: memberRows.some(member => member.id === requestingUserId),
     status: projectRow.status,
     startDate: projectRow.start_date || '',
     dueDate: projectRow.due_date || '',
@@ -1397,7 +1405,7 @@ async function handleRequest(req, res) {
             title: p.title,
             description: p.description || '',
             goal: p.goal ?? p.description ?? '',
-            canManagePhases: p.created_by === authUser.id,
+            canManagePhases: true,
             status: p.status,
             startDate: p.start_date || '',
             dueDate: p.due_date || '',
@@ -1714,7 +1722,11 @@ async function handleRequest(req, res) {
           return;
         }
 
-        const project = await db.prepare('SELECT require_review FROM projects WHERE id = ?').get(projId);
+        const project = await db.prepare('SELECT require_review, created_by FROM projects WHERE id = ?').get(projId);
+        if (tasks.some(task => !canChangeTaskAssignment(authUser.id, project?.created_by, null, task.assigneeId || null, Boolean(task.collaboratorId)))) {
+          sendJson(res, 403, { success: false, error: '只有組長可以把任務分派給其他成員或指定協作者。' });
+          return;
+        }
         if (tasks.some(task => task.status === 'review' || (project?.require_review && task.status === 'done'))) {
           sendJson(res, 409, { success: false, error: '新任務須先完成工作，再依專案審核規則結案。' });
           return;
@@ -1826,7 +1838,11 @@ async function handleRequest(req, res) {
           return;
         }
 
-        const project = await db.prepare('SELECT require_review FROM projects WHERE id = ?').get(projId);
+        const project = await db.prepare('SELECT require_review, created_by FROM projects WHERE id = ?').get(projId);
+        if (!canChangeTaskAssignment(authUser.id, project?.created_by, null, assigneeId || null, Boolean(collaboratorId))) {
+          sendJson(res, 403, { success: false, error: '只有組長可以把任務分派給其他成員或指定協作者。' });
+          return;
+        }
         if (status === 'review' || (project?.require_review && status === 'done')) {
           sendJson(res, 409, { success: false, error: '新任務須先完成工作，再依專案審核規則結案。' });
           return;
@@ -2219,8 +2235,7 @@ async function handleRequest(req, res) {
       if (taskMatch) {
         const taskId = taskMatch[1];
         const currentTask = await db.prepare(`
-          SELECT t.project_id, t.title, t.phase_id, t.description, t.estimated_hours, t.due_date,
-                 t.status, t.assignee_id, t.collaborator_id, t.reviews_json, t.updated_at,
+          SELECT t.project_id, t.status, t.assignee_id, t.collaborator_id, t.reviews_json, t.updated_at,
                  p.require_review, p.created_by, pm.user_id AS member_id
           FROM tasks t JOIN projects p ON p.id = t.project_id
           LEFT JOIN project_members pm ON pm.project_id = t.project_id AND pm.user_id = ?
@@ -2234,25 +2249,22 @@ async function handleRequest(req, res) {
           sendJson(res, 403, { success: false, error: '無權限操作此任務！' });
           return;
         }
-        const isLeader = currentTask.created_by === authUser.id;
-        const isOwner = currentTask && (currentTask.assignee_id === authUser.id || currentTask.collaborator_id === authUser.id);
-        const isUnassigned = currentTask && !currentTask.assignee_id;
-
         if (method === 'PUT') {
           const body = await parseJsonBody(req);
           const now = new Date().toISOString();
           const nextStatus = body.status ?? currentTask.status;
           const statusChanged = nextStatus !== currentTask.status;
-          const assigneeId = body.assigneeId === undefined ? currentTask.assignee_id : body.assigneeId || null;
+          const assigneeId = statusChanged && nextStatus === 'backlog'
+            ? null
+            : (body.assigneeId === undefined ? currentTask.assignee_id : body.assigneeId || null);
+          const collaboratorChanged = body.collaboratorId !== undefined && (body.collaboratorId || null) !== currentTask.collaborator_id;
           if ((body.expectedAssigneeId !== undefined && (body.expectedAssigneeId || null) !== (currentTask.assignee_id || null))
               || (body.updatedAt && body.updatedAt !== currentTask.updated_at && assigneeId !== currentTask.assignee_id)) {
             sendJson(res, 409, { success: false, error: '負責人已變更，請確認最新分工。' });
             return;
           }
-          const canChangeStatus = isLeader || isOwner || isUnassigned;
-
-          if (statusChanged && !canChangeStatus) {
-            sendJson(res, 403, { success: false, error: '僅組長或負責人可變更已指派任務的狀態！' });
+          if (!canChangeTaskAssignment(authUser.id, currentTask.created_by, currentTask.assignee_id, assigneeId, collaboratorChanged)) {
+            sendJson(res, 403, { success: false, error: '只有組長可以變更其他成員的任務分派或指定協作者。' });
             return;
           }
           if (currentTask.require_review && statusChanged && nextStatus === 'done') {
@@ -2275,22 +2287,6 @@ async function handleRequest(req, res) {
             const reviewer = await db.prepare('SELECT 1 FROM project_members WHERE project_id = ? AND user_id <> ?').get(currentTask.project_id, assigneeId);
             if (!reviewer) {
               sendJson(res, 409, { success: false, error: '目前沒有其他組員可審核，請先邀請組員加入。' });
-              return;
-            }
-          }
-
-          // RBAC 角色權限檢查：若任務已由他人接手且當前使用者非組長，禁止竄改他人任務核心欄位
-          if (!isLeader && !isOwner && !isUnassigned) {
-            const modifyingCoreFields = 
-              (body.title !== undefined && body.title !== currentTask.title) ||
-              (body.phaseId !== undefined && body.phaseId !== currentTask.phase_id) ||
-              (body.description !== undefined && body.description !== currentTask.description) ||
-              (body.estimatedHours !== undefined && Number(body.estimatedHours) !== Number(currentTask.estimated_hours)) ||
-              (body.dueDate !== undefined && body.dueDate !== currentTask.due_date) ||
-              (body.assigneeId !== undefined && body.assigneeId !== currentTask.assignee_id);
-
-            if (modifyingCoreFields) {
-              sendJson(res, 403, { success: false, error: '權限限制：此任務已由其他組員負責，您無權修改他人任務！' });
               return;
             }
           }
@@ -2322,7 +2318,7 @@ async function handleRequest(req, res) {
           const saved = await db.prepare(`
             UPDATE tasks SET
               title = COALESCE(?, title),
-              phase_id = COALESCE(?, phase_id),
+              phase_id = CASE WHEN ? = 1 THEN ? ELSE phase_id END,
               description = COALESCE(?, description),
               status = COALESCE(?, status),
               priority = COALESCE(?, priority),
@@ -2331,7 +2327,7 @@ async function handleRequest(req, res) {
               actual_hours = COALESCE(?, actual_hours),
               progress = COALESCE(?, progress),
               due_date = COALESCE(?, due_date),
-              assignee_id = CASE WHEN ? = 1 THEN ? ELSE assignee_id END,
+              assignee_id = ?,
               collaborator_id = CASE WHEN ? = 1 THEN ? ELSE collaborator_id END,
               required_skills_json = COALESCE(?, required_skills_json),
               checklist_json = COALESCE(?, checklist_json),
@@ -2340,12 +2336,14 @@ async function handleRequest(req, res) {
               comments_json = COALESCE(?, comments_json),
               activities_json = COALESCE(?, activities_json),
               updated_at = ?
-            WHERE id = ? AND status IS ? AND assignee_id IS ? AND reviews_json IS ? AND updated_at IS ?
+            WHERE id = ? AND status IS ? AND assignee_id IS ? AND collaborator_id IS ? AND reviews_json IS ? AND updated_at IS ?
+              AND EXISTS (SELECT 1 FROM project_members WHERE project_id = tasks.project_id AND user_id = ?)
               AND EXISTS (SELECT 1 FROM projects WHERE projects.id = tasks.project_id AND require_review IS ?)
             RETURNING status, progress, reviews_json
           `).get(
             body.title || null,
-            body.phaseId !== undefined ? body.phaseId : null,
+            body.phaseId !== undefined ? 1 : 0,
+            body.phaseId || null,
             body.description !== undefined ? body.description : null,
             body.status || null,
             body.priority || null,
@@ -2354,8 +2352,7 @@ async function handleRequest(req, res) {
             body.actualHours !== undefined ? Number(body.actualHours) : null,
             nextStatus === 'done' ? 100 : (body.progress !== undefined ? Number(body.progress) : null),
             body.dueDate !== undefined ? body.dueDate : null,
-            body.assigneeId !== undefined ? 1 : 0,
-            body.assigneeId || null,
+            assigneeId,
             body.collaboratorId !== undefined ? 1 : 0,
             body.collaboratorId || null,
             body.requiredSkills ? JSON.stringify(body.requiredSkills) : null,
@@ -2365,8 +2362,8 @@ async function handleRequest(req, res) {
             body.comments ? JSON.stringify(body.comments) : null,
             updatedActivitiesJson,
             now,
-            taskId, currentTask.status, currentTask.assignee_id, currentTask.reviews_json,
-            currentTask.updated_at, currentTask.require_review
+            taskId, currentTask.status, currentTask.assignee_id, currentTask.collaborator_id, currentTask.reviews_json,
+            currentTask.updated_at, authUser.id, currentTask.require_review
           );
           if (!saved) {
             sendJson(res, 409, { success: false, error: '任務或審核設定已更新，請重新載入後再試。' });
@@ -2391,12 +2388,6 @@ async function handleRequest(req, res) {
         }
 
         if (method === 'DELETE') {
-          // RBAC 權限：僅組長或該任務主責人可刪除任務
-          if (!isLeader && !isOwner) {
-            sendJson(res, 403, { success: false, error: '權限限制：僅專案組長或該任務負責人可刪除此任務！' });
-            return;
-          }
-
           await db.prepare('DELETE FROM tasks WHERE id = ?').run(taskId);
           broadcastSyncEvent({
             type: 'TASK_MUTATED',
@@ -2417,12 +2408,6 @@ async function handleRequest(req, res) {
         const projId = projectPhasesMatch[1];
         if (!(await userHasProjectAccess(authUser.id, projId))) {
           sendJson(res, 403, { success: false, error: '無權限操作此專案階段！' });
-          return;
-        }
-
-        // RBAC 權限保護：僅專案組長有權建立、排序與規劃分區
-        if (!(await isProjectLeader(authUser.id, projId))) {
-          sendJson(res, 403, { success: false, error: '權限限制：僅專案組長有權規劃與變更階段分區！' });
           return;
         }
 
@@ -2463,25 +2448,31 @@ async function handleRequest(req, res) {
 
         const phaseId = id || 'phase_' + crypto.randomBytes(6).toString('hex');
         const phaseGoal = goal ? goal.trim() : '';
-        await db.prepare(`
+        const saved = await db.prepare(`
           INSERT INTO phases (id, project_id, title, goal, phase_order)
           VALUES (?, ?, ?, ?, ?)
           ON CONFLICT(id) DO UPDATE SET
             title = excluded.title,
             goal = excluded.goal,
             phase_order = excluded.phase_order
+          WHERE phases.project_id = excluded.project_id
         `).run(phaseId, projId, title.trim(), phaseGoal, Number(order) || 1);
+        if (!saved.changes) {
+          sendJson(res, 409, { success: false, error: '此分區編號已由其他專題使用。' });
+          return;
+        }
 
         sendJson(res, 200, { success: true, phase: { id: phaseId, projectId: projId, title, goal: phaseGoal, order } });
         return;
       }
 
-      const phaseDeleteMatch = pathname.match(/^\/api\/phases\/([^/]+)$/);
-      if (phaseDeleteMatch && method === 'DELETE') {
-        const phaseId = phaseDeleteMatch[1];
+      const phaseMatch = pathname.match(/^\/api\/phases\/([^/]+)$/);
+      if (phaseMatch && (method === 'PUT' || method === 'DELETE')) {
+        const phaseId = phaseMatch[1];
         const phaseRow = await db.prepare('SELECT project_id FROM phases WHERE id = ?').get(phaseId);
         if (!phaseRow) {
-          sendJson(res, 200, { success: true, message: '階段已刪除或不存在！' });
+          if (method === 'PUT') sendJson(res, 404, { success: false, error: '找不到此分區。' });
+          else sendJson(res, 200, { success: true, message: '階段已刪除或不存在！' });
           return;
         }
 
@@ -2490,15 +2481,30 @@ async function handleRequest(req, res) {
           return;
         }
 
-        // RBAC 權限保護：僅專案組長有權刪除階段分區
-        if (!(await isProjectLeader(authUser.id, phaseRow.project_id))) {
-          sendJson(res, 403, { success: false, error: '權限限制：僅專案組長有權刪除階段分區！' });
+        const projectId = phaseRow.project_id;
+        if (method === 'PUT') {
+          const { title, goal, order } = await parseJsonBody(req);
+          if (typeof title !== 'string' || !title.trim()) {
+            sendJson(res, 400, { success: false, error: '階段名稱為必填！' });
+            return;
+          }
+          const phase = await db.prepare(`
+            UPDATE phases SET title = ?, goal = COALESCE(?, goal), phase_order = COALESCE(?, phase_order)
+            WHERE id = ? AND project_id = ?
+            RETURNING id, project_id AS projectId, title, goal, phase_order AS "order"
+          `).get(title.trim(), typeof goal === 'string' ? goal.trim() : null, order == null ? null : Number(order) || 1, phaseId, projectId);
+          if (!phase) {
+            sendJson(res, 404, { success: false, error: '找不到此分區。' });
+            return;
+          }
+          sendJson(res, 200, { success: true, phase });
           return;
         }
 
-        // Cascade delete all tasks in this phase, then delete the phase
-        await db.prepare('DELETE FROM tasks WHERE phase_id = ?').run(phaseId);
-        await db.prepare('DELETE FROM phases WHERE id = ?').run(phaseId);
+        await db.batch([
+          { sql: 'DELETE FROM tasks WHERE phase_id = ? AND project_id = ?', args: [phaseId, projectId] },
+          { sql: 'DELETE FROM phases WHERE id = ? AND project_id = ?', args: [phaseId, projectId] }
+        ], 'write');
         sendJson(res, 200, { success: true, message: '階段分區及所屬任務已成功刪除！' });
         return;
       }

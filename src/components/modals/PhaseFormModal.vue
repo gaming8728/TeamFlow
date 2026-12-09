@@ -1,7 +1,7 @@
 <template>
   <ModalWrapper name="modal-phase-form" maxWidth="480px">
     <template #title>
-      <span>{{ isEdit ? '編輯分區名稱' : '新增階段分區' }}</span>
+      <span>{{ isEdit ? '編輯分區' : '新增階段分區' }}</span>
     </template>
 
     <form @submit.prevent="handleSubmit" class="phase-form">

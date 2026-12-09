@@ -46,7 +46,7 @@
                   <button type="button" class="btn btn-secondary btn-sm task-tools-ai" :disabled="isGenerating" @click="handleAIGenerateTasks()">
                     <AppIcon name="auto_awesome" /> AI 拆解任務
                   </button>
-                  <button v-if="canManagePhases" type="button" class="btn btn-secondary btn-sm"
+                  <button type="button" class="btn btn-secondary btn-sm"
                     @click="uiStore.openModal('modal-phase-form')">
                     <AppIcon name="folder_open" /> 新增分區
                   </button>
@@ -122,7 +122,6 @@
                   + 快速建立
                 </button>
                 <button
-                  v-if="projectStore.isLeader"
                   type="button"
                   class="btn btn-icon btn-sm"
                   title="編輯分區"
@@ -131,7 +130,6 @@
                   <AppIcon name="edit" />
                 </button>
                 <button
-                  v-if="projectStore.isLeader"
                   type="button"
                   class="btn btn-icon btn-sm"
                   title="刪除分區"
@@ -176,21 +174,39 @@
       </div>
     </ModalWrapper>
 
-    <ModalWrapper name="modal-ai-phase-suggestions">
+    <ModalWrapper name="modal-ai-phase-suggestions" :dismissible="!isSavingPhaseSuggestions" max-width="640px">
       <template #title>Gemini 分區建議</template>
-      <p>分區需由組長新增到專案。</p>
-      <ol>
-        <li v-for="phase in phaseSuggestions" :key="phase.order">
-          <strong>{{ phase.title }}</strong>
-          <p>{{ phase.goal }}</p>
-        </li>
-      </ol>
+      <form v-if="phaseDraft" id="ai-phase-draft" class="task-phase-draft" @submit.prevent="confirmPhaseSuggestions">
+        <p>可修改名稱與目標，確認後才會新增到專題。</p>
+        <fieldset v-for="(phase, index) in phaseDraft.phases" :key="phase.order" class="task-phase-draft-item"
+          :disabled="isSavingPhaseSuggestions">
+          <legend>分區 {{ index + 1 }}</legend>
+          <label>
+            <span class="form-label">分區名稱</span>
+            <input v-model="phase.title" class="form-input" type="text" required :data-initial-focus="index === 0 || undefined" />
+          </label>
+          <label>
+            <span class="form-label">分區目標</span>
+            <textarea v-model="phase.goal" class="form-input" rows="2"></textarea>
+          </label>
+          <button v-if="phaseDraft.phases.length > 1" type="button" class="btn btn-secondary btn-sm task-phase-draft-remove"
+            :aria-label="`移除草稿中的分區 ${index + 1}`" @click="phaseDraft.phases.splice(index, 1)">移除此分區</button>
+        </fieldset>
+        <p v-if="phaseDraftError" class="task-phase-draft-error" role="alert">{{ phaseDraftError }}</p>
+      </form>
+      <template #footer>
+        <button type="button" class="btn btn-secondary" :disabled="isSavingPhaseSuggestions" @click="uiStore.closeModal()">取消</button>
+        <button type="submit" form="ai-phase-draft" class="btn btn-primary"
+          :disabled="isSavingPhaseSuggestions || !phaseDraft?.phases.length || !phaseDraft.phases.every(phase => phase.title.trim())">
+          {{ isSavingPhaseSuggestions ? '新增中…' : '確認新增分區' }}
+        </button>
+      </template>
     </ModalWrapper>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue';
+import { ref, computed, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useRoute, useRouter } from 'vue-router';
 import { useProjectStore } from '../stores/project';
@@ -216,9 +232,21 @@ const filterMember = ref('all');
 const filterStatus = ref('all');
 const filterPriority = ref('all');
 const isGenerating = ref(false);
-const phaseSuggestions = ref<GeneratedPhase[]>([]);
+const phaseDraft = ref<{ projectId: string; phases: GeneratedPhase[] } | null>(null);
+const phaseDraftError = ref('');
+const isSavingPhaseSuggestions = ref(false);
 const goalPhase = computed(() => uiStore.activeModal === 'modal-phase-goal' ? uiStore.modalPayload as Phase : null);
-const canManagePhases = computed(() => projectStore.activeProject?.canManagePhases ?? projectStore.isLeader);
+
+watch(() => uiStore.activeModal, modal => {
+  if (modal === 'modal-ai-phase-suggestions') return;
+  phaseDraft.value = null;
+  phaseDraftError.value = '';
+});
+
+watch([() => projectStore.activeProject?.id, () => route.name], ([projectId, routeName]) => {
+  if (uiStore.activeModal === 'modal-ai-phase-suggestions'
+    && (phaseDraft.value?.projectId !== projectId || routeName !== 'Tasks')) uiStore.closeModal();
+});
 
 const isFiltering = computed(() => {
   return !!filterKeyword.value.trim() || filterMember.value !== 'all' || filterStatus.value !== 'all' || filterPriority.value !== 'all';
@@ -298,26 +326,47 @@ async function handleDeleteTask(task: Task) {
 async function handleAIGeneratePhases() {
   const project = projectStore.activeProject;
   if (!project || isGenerating.value) return;
-  const canSave = canManagePhases.value;
 
   isGenerating.value = true;
   uiStore.showToast('Gemini 正在規劃階段分區…', 'info');
   try {
     const { source, phases } = await api.aiGeneratePhases(project.id);
     if (source !== 'gemini') throw new Error('伺服器未回報 Gemini 生成結果，請確認部署版本。');
-    if (!canSave) {
-      if (projectStore.activeProject?.id === project.id) {
-        phaseSuggestions.value = phases;
-        uiStore.openModal('modal-ai-phase-suggestions');
-      }
-      return;
-    }
-    await projectStore.addGeneratedPhases(project.id, phases);
-    uiStore.showToast(`「${project.title}」已新增 ${phases.length} 個 AI 分區。`, 'success');
+    if (route.name !== 'Tasks' || projectStore.activeProject?.id !== project.id || uiStore.activeModal) return;
+    phaseDraftError.value = '';
+    phaseDraft.value = { projectId: project.id, phases: phases.map(phase => ({ ...phase })) };
+    uiStore.openModal('modal-ai-phase-suggestions');
   } catch (error) {
     uiStore.showToast(error instanceof Error ? error.message : 'AI 分區生成失敗，請重試。', 'danger');
   } finally {
     isGenerating.value = false;
+  }
+}
+
+async function confirmPhaseSuggestions() {
+  const project = projectStore.activeProject;
+  const draft = phaseDraft.value;
+  if (!project || draft?.projectId !== project.id || isSavingPhaseSuggestions.value) return;
+  const lastOrder = project.phases.reduce((max, phase) => Math.max(max, phase.order || 0), 0);
+  const phases = draft.phases.map((phase, index) => ({
+    title: phase.title.trim(), goal: phase.goal?.trim() ?? '', order: lastOrder + index + 1
+  }));
+  if (!phases.length || phases.some(phase => !phase.title)) return;
+
+  isSavingPhaseSuggestions.value = true;
+  phaseDraftError.value = '';
+  try {
+    await projectStore.addGeneratedPhases(project.id, phases);
+    uiStore.showToast(`「${project.title}」已新增 ${phases.length} 個分區。`, 'success');
+    if (phaseDraft.value === draft && uiStore.activeModal === 'modal-ai-phase-suggestions') {
+      uiStore.closeModal();
+      groupByPhase.value = true;
+      if (selectedPhase.value) void router.replace({ name: 'Tasks' });
+    }
+  } catch (error) {
+    if (phaseDraft.value === draft) phaseDraftError.value = error instanceof Error ? error.message : '操作失敗，請重試。';
+  } finally {
+    isSavingPhaseSuggestions.value = false;
   }
 }
 

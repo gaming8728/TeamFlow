@@ -1,3 +1,21 @@
+.task-phase-draft, .task-phase-draft-item {
+  display: grid;
+  gap: 12px;
+}
+.task-phase-draft > p:first-child { font-size: .875rem; color: var(--text-muted); }
+.task-phase-draft-item {
+  min-width: 0;
+  margin: 0;
+  padding: 12px 14px 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+.task-phase-draft-item legend { padding-inline: 5px; color: var(--text-secondary); font-size: .8125rem; font-weight: 600; }
+.task-phase-draft-item .form-input { width: 100%; }
+.task-phase-draft-item textarea { resize: vertical; }
+.task-phase-draft-remove { justify-self: end; }
+.task-phase-draft-error { color: var(--color-danger); font-size: .875rem; }
+
 .mono-metadata {
   color: var(--text-muted);
   font: 500 0.75rem/1.4 var(--font-mono);

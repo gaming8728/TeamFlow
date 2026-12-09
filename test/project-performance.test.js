@@ -128,6 +128,43 @@ test('schema upgrades and project hot paths', async t => {
     assert.deepEqual(await (await request('/sync/status', leader)).json(), before);
   });
 
+  await t.test('members manage phases and tasks while only the leader can reassign someone else', async () => {
+    const phasesPath = '/projects/' + project + '/phases';
+    const tasksPath = '/projects/' + project + '/tasks';
+    const suggestions = { phases: [{ title: ' Edited AI section ', goal: 'Edited goal', order: 10 }] };
+    assert.equal((await request(phasesPath, 'empty', suggestions)).status, 403);
+    const batch = await request(phasesPath, member, suggestions);
+    assert.equal(batch.status, 200);
+    const { phases: [phase] } = await batch.json();
+    assert.equal(phase.title, 'Edited AI section');
+    const phasePath = '/phases/' + phase.id;
+    assert.equal((await request(phasePath, 'empty', { title: 'Outside the project' }, 'PUT')).status, 403);
+    const updated = await request(phasePath, member, { title: 'Shared section', goal: 'Shared goal', order: 11 }, 'PUT');
+    assert.equal(updated.status, 200);
+    assert.deepEqual((await updated.json()).phase, { ...phase, title: 'Shared section', goal: 'Shared goal', order: 11 });
+
+    assert.equal((await request(tasksPath, member, { title: 'Direct assignment', assigneeId: leader })).status, 403);
+    assert.equal((await request(tasksPath + '/batch', member, {
+      tasks: [{ title: 'Unassigned' }, { title: 'Direct assignment', assigneeId: leader }]
+    })).status, 403);
+    const created = await request(tasksPath, member, { title: 'Shared work', phaseId: phase.id });
+    assert.equal(created.status, 201);
+    const { task } = await created.json();
+    const taskPath = '/tasks/' + task.id;
+    assert.equal((await request(taskPath, member, { assigneeId: member, status: 'todo' }, 'PUT')).status, 200);
+    assert.equal((await request(taskPath, member, { status: 'backlog' }, 'PUT')).status, 200);
+    assert.equal((await request(taskPath, leader, { assigneeId: leader, status: 'todo' }, 'PUT')).status, 200);
+    assert.equal((await request(taskPath, member, { title: 'Edited by teammate', status: 'inprogress', phaseId: null }, 'PUT')).status, 200);
+    assert.equal((await request(taskPath, member, { assigneeId: member }, 'PUT')).status, 403);
+    assert.equal((await request(taskPath, member, { status: 'backlog' }, 'PUT')).status, 403);
+    assert.equal((await request(taskPath, member, { collaboratorId: member }, 'PUT')).status, 403);
+    assert.equal((await request(taskPath, 'empty', { title: 'Outside the project' }, 'PUT')).status, 403);
+    const saved = await apiDb.prepare('SELECT title, assignee_id, status, phase_id FROM tasks WHERE id = ?').get(task.id);
+    assert.deepEqual({ ...saved }, { title: 'Edited by teammate', assignee_id: leader, status: 'inprogress', phase_id: null });
+    assert.equal((await request(taskPath, member, undefined, 'DELETE')).status, 200);
+    assert.equal((await request(phasePath, leader, undefined, 'DELETE')).status, 200);
+  });
+
   await t.test('notification failure rolls back the comment and activity', async () => {
     const history = apiDb.prepare("SELECT comments_json, activities_json FROM tasks WHERE id = 'task_001'");
     const before = await history.get();

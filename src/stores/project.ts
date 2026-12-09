@@ -356,9 +356,8 @@ export const useProjectStore = defineStore('project', () => {
 
     const currentUserId = authStore.currentUser?.id;
 
-    // --- 權限檢查：一般組員不可拖曳已被其他組員接手的任務 ---
-    if (!isLeader.value && task.assigneeId && task.assigneeId !== currentUserId) {
-      uiStore.showToast('這項任務的進度可由負責人或組長更新。', 'warning');
+    if (targetStatus === 'backlog' && !isLeader.value && task.assigneeId && task.assigneeId !== currentUserId) {
+      uiStore.showToast('只有組長可以釋回其他成員負責的任務。', 'warning');
       return false;
     }
 
@@ -569,10 +568,6 @@ export const useProjectStore = defineStore('project', () => {
 
     // --- 來源 6: 已完成 (done) ---
     if (sourceStatus === 'done') {
-      if (!isLeader.value && task.assigneeId !== currentUserId) {
-        uiStore.showToast('⚠️ 權限限制：僅專案組長或原主責人可重啟已結案任務！', 'warning');
-        return false;
-      }
       if (targetStatus === 'review') {
         uiStore.showToast('⚠️ 規則限制：已完成之任務不可直接移回「待審核」，若需修改請先移至進行中或待處理！', 'warning');
         return false;
@@ -587,10 +582,6 @@ export const useProjectStore = defineStore('project', () => {
         return true;
       }
       if (targetStatus === 'backlog') {
-        if (!isLeader.value) {
-          uiStore.showToast('⚠️ 權限限制：僅專案組長有權將已結案任務打回原型重新派工！', 'warning');
-          return false;
-        }
         task.assigneeId = null;
         task.status = 'backlog';
         task.progress = 0;

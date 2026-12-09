@@ -1,14 +1,11 @@
 <template>
   <div
-    :class="[
-      'kanban-card',
-      { 'pulse-stuck': task.status === 'blocked', 'is-not-draggable': !isDraggable }
-    ]"
-    :draggable="isDraggable"
+    class="kanban-card"
+    :class="{ 'pulse-stuck': task.status === 'blocked' }"
+    draggable="true"
     @dragstart="handleDragStart"
     @dragend="handleDragEnd"
     @click="handleClick"
-    :title="isAssignedToOther && !isLeader ? '此任務已由其他組員接手，您無法拖曳移動' : ''"
   >
     <div class="kanban-card-meta">
       <span :class="['badge', priorityConfig.badgeClass]" style="font-size: 0.7rem;">
@@ -85,7 +82,7 @@
           <AppIcon name="person_add" /> 接手
         </button>
         <button
-          v-else-if="task.status === 'todo' && (isLeader || task.assigneeId === currentUserId || task.collaboratorId === currentUserId)"
+          v-else-if="task.status === 'todo'"
           type="button"
           class="btn btn-primary btn-sm btn-quick"
           style="background-color: var(--color-apricot-dark);"
@@ -94,7 +91,7 @@
           <AppIcon name="play_arrow" /> 開始
         </button>
         <button
-          v-else-if="task.status === 'inprogress' && (isLeader || task.assigneeId === currentUserId || task.collaboratorId === currentUserId)"
+          v-else-if="task.status === 'inprogress'"
           type="button"
           class="btn btn-secondary btn-sm btn-quick"
           @click="projectStore.moveTask(task.id, 'review')"
@@ -189,18 +186,7 @@ const reviewProgress = computed(() => {
   return { approved, total: otherMembers.length };
 });
 
-const isLeader = computed(() => projectStore.isLeader);
 const currentUserId = computed(() => authStore.currentUser?.id);
-
-const isAssignedToOther = computed(() => {
-  if (!props.task.assigneeId) return false;
-  return props.task.assigneeId !== currentUserId.value && props.task.collaboratorId !== currentUserId.value;
-});
-
-const isDraggable = computed(() => {
-  if (isLeader.value) return true;
-  return !isAssignedToOther.value;
-});
 
 function handleClick() {
   uiStore.openModal('modal-task-detail', props.task);
@@ -211,11 +197,6 @@ async function handleQuickApprove() {
 }
 
 function handleDragStart(e: DragEvent) {
-  if (!isDraggable.value) {
-    e.preventDefault();
-    uiStore.showToast('⚠️ 權限限制：此任務已由其他組員接手，僅專案組長有權跨成員重新分派！', 'warning');
-    return;
-  }
   (window as any).__draggingTaskId = props.task.id;
   if (e.dataTransfer) {
     e.dataTransfer.setData('text/plain', props.task.id);

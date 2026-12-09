@@ -15,7 +15,7 @@
 
     <template #actions>
       <button
-        v-if="task && canManage"
+        v-if="task"
         type="button"
         class="btn btn-sm btn-subtle"
         style="white-space: nowrap; flex-shrink: 0;"
@@ -66,7 +66,6 @@
       <div class="lifecycle-bar card" v-else-if="task.status === 'todo'">
         <div><AppIcon name="hourglass_empty" /> 已由 <strong>{{ assigneeName }}</strong> 接手，處於<strong>「待處理」</strong>。準備就緒即可開始！</div>
         <button
-          v-if="canManage"
           type="button"
           class="btn btn-primary btn-sm"
           style="background-color: var(--color-apricot-dark);"
@@ -81,7 +80,6 @@
           <AppIcon name="bolt" /> 任務正在<strong>「進行中」</strong>。{{ projectStore.activeProject?.requireReview === false ? '可在留言分享成果，再標記完成。' : '可在留言分享成果，再交給組員審核。' }}
         </div>
         <button
-          v-if="canManage"
           type="button"
           class="btn btn-secondary btn-sm"
           @click="handleSubmitReview"
@@ -98,7 +96,6 @@
           <strong>需要協助：</strong>{{ task.blocker.needHelpWith }}
         </div>
         <button
-          v-if="canManage"
           type="button"
           class="btn btn-success btn-sm"
           style="margin-top: 0.5rem;"
@@ -458,7 +455,6 @@
     <template #footer>
       <div style="display: flex; justify-content: space-between; width: 100%;">
         <button
-          v-if="canManage"
           type="button"
           class="btn btn-danger btn-sm"
           @click="handleDeleteTask"
@@ -510,11 +506,6 @@ const assigneeName = computed(() => {
 const collaboratorName = computed(() => {
   if (!projectStore.activeProject || !task.value) return '無';
   return projectStore.activeProject.members.find(m => m.id === task.value?.collaboratorId)?.name || '無';
-});
-
-const canManage = computed(() => {
-  if (!task.value || !authStore.currentUser) return false;
-  return projectStore.isLeader || task.value.assigneeId === authStore.currentUser.id;
 });
 
 const isAssignee = computed(() => {

@@ -112,13 +112,11 @@
 <script setup lang="ts">
 import AppIcon from '../common/AppIcon.vue';
 import { ref, computed } from 'vue';
-import { useAuthStore } from '../../stores/auth';
 import { useProjectStore } from '../../stores/project';
 import { useUiStore } from '../../stores/ui';
 import { TASK_STATUS_CONFIG, type Task, type TaskStatusKey } from '../../types';
 import KanbanCard from './KanbanCard.vue';
 
-const authStore = useAuthStore();
 const projectStore = useProjectStore();
 const uiStore = useUiStore();
 
@@ -254,12 +252,6 @@ let cardTouchStartX = 0;
 let cardTouchStartY = 0;
 
 function handleCardTouchStart(e: TouchEvent, task: Task) {
-  const isLeader = projectStore.isLeader;
-  const currentUserId = authStore.currentUser?.id;
-  if (!isLeader && task.assigneeId && task.assigneeId !== currentUserId) {
-    return;
-  }
-
   if (e.touches.length === 1) {
     cardTouchStartX = e.touches[0].clientX;
     cardTouchStartY = e.touches[0].clientY;

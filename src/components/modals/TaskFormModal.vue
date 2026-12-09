@@ -21,7 +21,8 @@
       <div class="student-form-row">
         <div class="form-group">
           <label for="task-form-assignee" class="form-label">誰負責？</label>
-          <select id="task-form-assignee" v-model="form.assigneeId" class="form-select">
+          <select id="task-form-assignee" v-model="form.assigneeId" class="form-select" :disabled="assigneeLocked"
+            :aria-describedby="!isLeader ? 'task-form-assignee-hint' : undefined">
             <option :value="null">先不指定</option>
             <option
               v-for="member in assignableMembers"
@@ -30,7 +31,9 @@
             >{{ member.name }}
             </option>
           </select>
-          <p v-if="!isLeader" class="task-planning-note">你可以自己接手。要指定其他同學，請找組長幫忙。</p>
+          <p v-if="!isLeader" id="task-form-assignee-hint" class="task-planning-note">
+            {{ assigneeLocked ? '目前的分派由組長調整。' : '你可以接手未分派的任務，或釋回自己負責的任務。' }}
+          </p>
         </div>
         <div class="form-group">
           <label for="task-form-due-date" class="form-label">截止日期（選填）</label>
@@ -82,7 +85,7 @@
               <label for="task-form-status" class="form-label">任務狀態</label>
               <select id="task-form-status" :value="effectiveStatus" class="form-select" @change="chooseStatus"
                 :aria-describedby="effectiveStatus === 'backlog' && form.assigneeId ? 'task-form-status-hint' : undefined">
-                <option value="backlog">待分派</option>
+                <option value="backlog" :disabled="assigneeLocked">待分派</option>
                 <option value="todo">待處理</option>
                 <option value="inprogress">進行中</option>
                 <option v-if="showReviewStatus" value="review">待審核</option>
@@ -129,17 +132,18 @@ const isEdit = computed(() => {
 });
 
 const isLeader = computed(() => projectStore.isLeader);
+const assigneeLocked = computed(() => !isLeader.value && !!form.value.expectedAssigneeId
+  && form.value.expectedAssigneeId !== authStore.currentUser?.id);
 const initialStatus = computed<TaskStatusKey | undefined>(() => isEdit.value ? uiStore.modalPayload?.status : undefined);
 const reviewRequired = computed(() => projectStore.activeProject?.requireReview !== false);
 const showReviewStatus = computed(() => initialStatus.value === 'review' || (reviewRequired.value && initialStatus.value === 'inprogress'));
 const showDoneStatus = computed(() => !reviewRequired.value || initialStatus.value === 'done');
 
 const assignableMembers = computed(() => {
-  if (isLeader.value) {
-    return projectStore.activeProject?.members || [];
-  }
-  // 一般組員僅能選擇自己（自我接手）
-  return (projectStore.activeProject?.members || []).filter(m => m.id === authStore.currentUser?.id);
+  const members = projectStore.activeProject?.members ?? [];
+  if (isLeader.value) return members;
+  const id = assigneeLocked.value ? form.value.expectedAssigneeId : authStore.currentUser?.id;
+  return members.filter(member => member.id === id);
 });
 
 interface TaskFormState {
@@ -232,7 +236,7 @@ async function handleSubmit() {
       status,
       phaseId: form.value.phaseId || null
     };
-    if (taskData.status === 'backlog') {
+    if (taskData.status === 'backlog' && !assigneeLocked.value) {
       taskData.assigneeId = null;
     }
     await projectStore.saveTask(taskData);
