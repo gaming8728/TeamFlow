@@ -67,10 +67,11 @@
 .school-heading h2 + .badge { margin-top: 4px; }
 .school-inline-form { align-items: end; }
 .school-inline-form > :is(.form-group, .form-input) { flex: 1 1 200px; min-width: 0; }
-.school-inline-form .btn { min-height: 42px; }
+.school-enrollment-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
 .school-manage-members { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 12px; }
-.school-manage-members .form-group:first-child { flex: 1 1 200px; min-width: 0; }
-.school-manage-members .btn { min-height: 42px; }
+.school-manage-members > .form-group:first-child { flex: 1 1 180px; min-width: 0; }
+:is(.school-inline-form, .school-manage-members) > .form-group { margin-bottom: 0; }
+:is(.school-inline-form, .school-manage-members) :is(.form-input, .form-select, .btn) { min-height: 42px; }
 .school-member-list { list-style: none; padding: 0; }
 .school-member-list li {
   display: flex;
@@ -82,12 +83,13 @@
 }
 .school-member-list li > div { flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; }
 .school-member-list small { display: block; color: var(--text-muted); }
+.school-member-list .school-member-error { flex-basis: 100%; color: var(--color-danger); }
 .school-admin-forms, .school-class-detail, .school-observation, .school-invite-result {
   display: grid;
   min-width: 0;
   gap: 12px;
 }
-.school-admin-forms { grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); }
+.school-admin-forms { grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); }
 .school-invite-result {
   padding: 12px;
   border: 1px solid var(--border-subtle);

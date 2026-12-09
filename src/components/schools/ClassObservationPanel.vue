@@ -1,23 +1,40 @@
 <template>
-  <section class="school-observation" aria-label="班級小組觀察">
+  <section class="school-observation" aria-label="班級學生與小組進度">
     <h4>班級學生</h4>
-    <form class="school-inline-form" @submit.prevent="addStudent">
+    <form class="school-inline-form school-enrollment-form" @submit.prevent="addStudent">
       <div class="form-group">
         <label for="class-student-email" class="form-label">學生的 TeamFlow 信箱</label>
         <input id="class-student-email" v-model.trim="studentEmail" class="form-input" type="email" required maxlength="254"
           placeholder="輸入同校學生的登入信箱" />
       </div>
-      <button type="submit" class="btn btn-primary" :disabled="addingStudent">加入班級</button>
+      <button type="submit" class="btn btn-primary" :disabled="savingRoster || loading">加入班級</button>
     </form>
     <p v-if="enrollmentError" role="alert">{{ enrollmentError }}</p>
     <p v-if="enrollmentMessage" role="status">{{ enrollmentMessage }}</p>
-    <p v-if="observation?.students.length">
-      {{ observation.students.length }} 位學生 · {{ observation.students.map(student => student.name).join('、') }}
-    </p>
-    <p v-else-if="observation">班級還沒有學生。</p>
+    <details v-if="observation || loading" class="student-form-options" open>
+      <summary>學生名單{{ observation ? `（${observation.students.length} 人）` : '' }}</summary>
+      <div class="student-form-fields">
+        <p v-if="!observation">載入學生名單中…</p>
+        <p v-else-if="!observation.students.length">班級還沒有學生。</p>
+        <ul v-else class="school-member-list">
+          <li v-for="student in observation.students" :key="student.id">
+            <div>
+              <strong>{{ student.name }}</strong>
+              <small>{{ student.email }}</small>
+              <small v-if="studentGroups.has(student.id)">小組專題：{{ studentGroups.get(student.id)?.join('、') }}</small>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" :aria-label="`將 ${student.name} 移出班級`"
+              :disabled="savingRoster" @click="removeStudent(student)">
+              {{ removingStudentId === student.id ? '移出中…' : '移出班級' }}
+            </button>
+            <p v-if="removalError?.studentId === student.id" class="school-member-error" role="alert">{{ removalError.message }}</p>
+          </li>
+        </ul>
+      </div>
+    </details>
     <div class="school-heading">
       <h4>班級小組進度</h4>
-      <button type="button" class="btn btn-secondary btn-sm" :disabled="loading" @click="refresh++">
+      <button type="button" class="btn btn-secondary btn-sm" :disabled="loading || savingRoster" @click="refresh++">
         <AppIcon name="refresh" /> 更新進度
       </button>
     </div>
@@ -65,12 +82,13 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { api } from '../../api';
 import { TASK_STATUS_CONFIG, type ClassObservation } from '../../types';
 import AppIcon from '../common/AppIcon.vue';
 
 type ObservedGroup = ClassObservation['groups'][number];
+type ClassStudent = ClassObservation['students'][number];
 
 const props = defineProps<{ classId: string }>();
 const observation = ref<ClassObservation | null>(null);
@@ -79,14 +97,29 @@ const error = ref('');
 const refresh = ref(0);
 const studentEmail = ref('');
 const addingStudent = ref(false);
+const removingStudentId = ref<string | null>(null);
+const removalError = ref<{ studentId: string; message: string } | null>(null);
 const enrollmentError = ref('');
 const enrollmentMessage = ref('');
+const savingRoster = computed(() => addingStudent.value || removingStudentId.value !== null);
+const studentGroups = computed(() => {
+  const groups = new Map<string, string[]>();
+  for (const group of observation.value?.groups ?? []) {
+    for (const member of group.members) {
+      const titles = groups.get(member.id) ?? [];
+      titles.push(group.title);
+      groups.set(member.id, titles);
+    }
+  }
+  return groups;
+});
 
 async function addStudent() {
-  if (addingStudent.value || !studentEmail.value) return;
+  if (savingRoster.value || !studentEmail.value) return;
   addingStudent.value = true;
   enrollmentError.value = '';
   enrollmentMessage.value = '';
+  removalError.value = null;
   try {
     const student = await api.addClassStudent(props.classId, studentEmail.value);
     studentEmail.value = '';
@@ -96,6 +129,23 @@ async function addStudent() {
     enrollmentError.value = failure instanceof Error ? failure.message : '無法加入學生。';
   } finally {
     addingStudent.value = false;
+  }
+}
+
+async function removeStudent(student: ClassStudent) {
+  if (savingRoster.value) return;
+  removingStudentId.value = student.id;
+  removalError.value = null;
+  enrollmentError.value = '';
+  enrollmentMessage.value = '';
+  try {
+    await api.removeClassStudent(props.classId, student.id);
+    enrollmentMessage.value = `已將 ${student.name} 移出班級。`;
+    refresh.value++;
+  } catch (failure) {
+    removalError.value = { studentId: student.id, message: failure instanceof Error ? failure.message : '無法移出學生。' };
+  } finally {
+    removingStudentId.value = null;
   }
 }
 

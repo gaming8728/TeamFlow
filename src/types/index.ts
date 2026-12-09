@@ -60,7 +60,7 @@ export interface SchoolMember {
 export interface ClassObservation {
   id: string;
   name: string;
-  students: { id: string; name: string }[];
+  students: { id: string; name: string; email: string }[];
   groups: {
     id: string;
     title: string;

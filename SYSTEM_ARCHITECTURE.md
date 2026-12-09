@@ -125,9 +125,9 @@ flowchart LR
 
 ## 學校與班級
 
-`src/stores/workspace.ts` 管理個人與班級團隊切換。專題清單與工作區依專題的 `classId` 顯示目前團隊的專題。`src/views/SchoolsView.vue` 獨立提供學校成員管理、班級建立與老師指派。`src/components/schools/ClassObservationPanel.vue` 可加入同校學生，並透過獨立的唯讀 API 顯示班級分工。
+`src/stores/workspace.ts` 管理個人與班級團隊切換。專題清單與工作區依專題的 `classId` 顯示目前團隊的專題。`src/views/SchoolsView.vue` 獨立提供學校成員管理、班級建立與老師指派。`src/components/schools/ClassObservationPanel.vue` 提供負責老師查看、加入和移出班級學生的操作，以及班級分工摘要。
 
-`server/schools.js` 管理學校身分、班級授權與首位管理員開通。`server/db.js` 的 v3 遷移新增學校資料及選填的專題班級參照。`server/provision-school.js` 由 TeamFlow 管理者開通學校與首位管理員，操作方式見 [README.md](README.md)。
+`server/schools.js` 管理學校身分與班級授權。`server/db.js` 的 v3 遷移新增學校資料及選填的專題班級參照。學校及首位管理員由資料庫設定，操作方式見 [README.md](README.md)。
 
 ## ⚡ 檔案閱讀與開發規範 (Developer Guidelines)
 

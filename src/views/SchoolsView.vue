@@ -113,17 +113,6 @@
         </div>
       </section>
     </template>
-    <details class="student-form-options">
-      <summary>開通首位學校管理員</summary>
-      <form class="student-form-fields school-inline-form" @submit.prevent="activateSchool">
-        <div class="form-group">
-          <label for="school-admin-code" class="form-label">管理員開通碼</label>
-          <input id="school-admin-code" v-model.trim="adminCode" class="form-input" required maxlength="64"
-            autocomplete="off" spellcheck="false" />
-        </div>
-        <button type="submit" class="btn btn-primary" :disabled="busy">開通管理員</button>
-      </form>
-    </details>
   </div>
 </template>
 
@@ -149,7 +138,6 @@ onUnmounted(() => lifecycle.abort());
 const busy = ref(false);
 const selectedSchoolId = ref('');
 const selectedClassId = ref('');
-const adminCode = ref('');
 const memberEmail = ref('');
 const memberRole = ref<'teacher' | 'student'>('student');
 const editingMember = ref(false);
@@ -207,17 +195,6 @@ async function submit(action: () => Promise<void>, success?: string) {
   } finally {
     busy.value = false;
   }
-}
-
-function activateSchool() {
-  if (!adminCode.value) return;
-  return submit(async () => {
-    const { schoolId } = await api.joinSchool(adminCode.value);
-    if (lifecycle.signal.aborted) return;
-    adminCode.value = '';
-    await workspace.refresh();
-    if (!lifecycle.signal.aborted) selectedSchoolId.value = schoolId;
-  }, '學校管理員已開通。');
 }
 
 function resetMemberForm() {

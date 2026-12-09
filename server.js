@@ -1146,12 +1146,6 @@ async function handleRequest(req, res) {
         return;
       }
 
-      if (pathname === '/api/schools/join' && method === 'POST') {
-        const body = await parseJsonBody(req);
-        sendJson(res, 200, await schools.acceptInvite(authUser.id, body?.code), { 'Cache-Control': 'private, no-store' });
-        return;
-      }
-
       const schoolRoute = pathname.match(/^\/api\/schools\/([\w-]+)\/(members|classes)$/);
       if (schoolRoute) {
         const [, schoolId, action] = schoolRoute;
@@ -1172,9 +1166,9 @@ async function handleRequest(req, res) {
         }
       }
 
-      const classRoute = pathname.match(/^\/api\/school-classes\/([\w-]+)\/(observation|students|teachers\/([\w-]+))$/);
+      const classRoute = pathname.match(/^\/api\/school-classes\/([\w-]+)\/(observation|students(?:\/([\w-]+))?|teachers\/([\w-]+))$/);
       if (classRoute) {
-        const [, classId, action, teacherId] = classRoute;
+        const [, classId, action, studentId, teacherId] = classRoute;
         const headers = { 'Cache-Control': 'private, no-store' };
         if (action === 'observation' && method === 'GET') {
           sendJson(res, 200, await schools.observeClass(classId, authUser.id), headers);
@@ -1183,6 +1177,11 @@ async function handleRequest(req, res) {
         if (action === 'students' && method === 'PUT') {
           const body = await parseJsonBody(req);
           sendJson(res, 200, await schools.addClassStudent(classId, authUser.id, body?.email), headers);
+          return;
+        }
+        if (studentId && method === 'DELETE') {
+          await schools.removeClassStudent(classId, authUser.id, studentId);
+          sendJson(res, 200, { success: true }, headers);
           return;
         }
         if (teacherId && (method === 'PUT' || method === 'DELETE')) {

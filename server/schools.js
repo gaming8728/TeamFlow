@@ -1,7 +1,6 @@
-const { createHash, randomBytes } = require('node:crypto');
+const { randomBytes } = require('node:crypto');
 const { db } = require('./db');
 
-const STAFF_INVITE_LIFETIME = 7 * 24 * 60 * 60 * 1000;
 const observationPermission = `
   SELECT c.id, c.name FROM school_classes c
   JOIN school_class_members cm ON cm.class_id = c.id
@@ -17,7 +16,6 @@ class SchoolError extends Error {
 }
 
 const statement = (sql, ...args) => ({ sql, args });
-const hashInvite = code => createHash('sha256').update(code).digest('hex');
 
 async function get(tx, sql, ...args) {
   return (await tx.execute(statement(sql, ...args))).rows[0];
@@ -52,33 +50,6 @@ async function requireAdmin(tx, schoolId, userId) {
   const admin = await get(tx,
     "SELECT 1 FROM school_members WHERE school_id = ? AND user_id = ? AND role = 'admin'", schoolId, userId);
   if (!admin) throw new SchoolError(403, '只有該校的管理員可以執行這項操作。');
-}
-
-async function issueAdminInvite(tx, schoolId, email) {
-  await tx.execute(statement("DELETE FROM school_invites WHERE school_id = ? AND role = 'admin'", schoolId));
-  const code = 'TFS-T-' + randomBytes(24).toString('base64url');
-  const expiresAt = Date.now() + STAFF_INVITE_LIFETIME;
-  await tx.execute(statement(`
-    INSERT INTO school_invites (code_hash, school_id, email, role, expires_at) VALUES (?, ?, ?, 'admin', ?)
-  `, hashInvite(code), schoolId, email, expiresAt));
-  return { code, expiresAt: new Date(expiresAt).toISOString() };
-}
-
-async function provisionSchool(schoolId, nameValue, emailValue) {
-  if (typeof schoolId !== 'string' || !/^[a-z0-9][a-z0-9-]{1,63}$/.test(schoolId)) {
-    throw new SchoolError(400, '學校代碼須為 2 至 64 個小寫英文字母、數字或連字號，且以字母或數字開頭。');
-  }
-  const name = cleanName(nameValue);
-  const email = cleanEmail(emailValue);
-  return withWrite(async tx => {
-    const school = await get(tx, 'SELECT name FROM schools WHERE id = ?', schoolId);
-    if (school && school.name !== name) throw new SchoolError(409, '此學校代碼已使用，請確認學校名稱與原設定相同。');
-    if (await get(tx, "SELECT 1 FROM school_members WHERE school_id = ? AND role = 'admin'", schoolId)) {
-      throw new SchoolError(409, '此學校已有管理員，請由管理員直接新增成員。');
-    }
-    await tx.execute(statement('INSERT INTO schools (id, name) VALUES (?, ?) ON CONFLICT(id) DO NOTHING', schoolId, name));
-    return issueAdminInvite(tx, schoolId, email);
-  });
 }
 
 async function setSchoolMember(schoolId, userId, emailValue, role) {
@@ -122,30 +93,6 @@ async function listSchoolMembers(schoolId, userId) {
   ], 'read');
   if (!access.rows.length) throw new SchoolError(403, '只有該校的管理員可以查看成員清單。');
   return members.rows;
-}
-
-async function acceptInvite(userId, value) {
-  const code = typeof value === 'string' ? value.trim() : '';
-  if (!/^TFS-T-[A-Za-z0-9_-]{32}$/.test(code)) throw new SchoolError(404, '管理員開通碼無效或已失效。學生請由老師加入班級。');
-  return withWrite(async tx => {
-    const hash = hashInvite(code);
-    const invite = await get(tx, "SELECT * FROM school_invites WHERE code_hash = ? AND role = 'admin'", hash);
-    if (!invite || invite.expires_at <= Date.now()) {
-      throw new SchoolError(404, '管理員開通碼無效或已失效。老師與學生請由管理員加入學校。');
-    }
-    const schoolId = invite.school_id;
-    if (!await get(tx, 'SELECT 1 FROM users WHERE id = ? AND email = ? COLLATE NOCASE', userId, invite.email)) {
-      throw new SchoolError(403, '請以收到管理員開通碼的電子信箱登入。');
-    }
-    if (await get(tx, "SELECT 1 FROM school_members WHERE school_id = ? AND role = 'admin'", schoolId)) {
-      throw new SchoolError(409, '這所學校已開通管理員。');
-    }
-    const enrolled = await get(tx, 'SELECT 1 FROM school_members WHERE school_id = ? AND user_id = ?', schoolId, userId);
-    if (enrolled) throw new SchoolError(409, '你的帳號已有該校身分。');
-    await tx.execute(statement('DELETE FROM school_invites WHERE code_hash = ?', hash));
-    await tx.execute(statement("INSERT INTO school_members (school_id, user_id, role) VALUES (?, ?, 'admin')", schoolId, userId));
-    return { schoolId };
-  });
 }
 
 async function createClass(schoolId, userId, value) {
@@ -201,6 +148,32 @@ async function addClassStudent(classId, userId, emailValue) {
   });
 }
 
+async function removeClassStudent(classId, userId, studentId) {
+  return withWrite(async tx => {
+    if (!await get(tx, observationPermission, classId, userId)) {
+      throw new SchoolError(403, '只有負責這個班級的老師可以移出學生。');
+    }
+    const student = await get(tx, `
+      SELECT m.school_id FROM school_classes c
+      JOIN school_members m ON m.school_id = c.school_id AND m.role = 'student'
+      WHERE c.id = ? AND m.user_id = ?
+    `, classId, studentId);
+    if (!student) throw new SchoolError(404, '找不到該校的學生帳號。');
+
+    const projectMembership = await get(tx, `
+      SELECT 1 FROM projects p JOIN project_members pm ON pm.project_id = p.id
+      WHERE p.class_id = ? AND pm.user_id = ? LIMIT 1
+    `, classId, studentId);
+    if (projectMembership) {
+      throw new SchoolError(409, '此學生仍參與本班專題。請先處理專題成員關係，再移出班級。');
+    }
+    await tx.execute(statement(
+      'DELETE FROM school_class_members WHERE class_id = ? AND school_id = ? AND user_id = ?',
+      classId, student.school_id, studentId
+    ));
+  });
+}
+
 async function listSchools(userId) {
   const [memberships, classes, assigned] = (await db.batch([
     statement(`
@@ -240,7 +213,7 @@ async function observeClass(classId, userId) {
     statement(observationPermission, classId, userId),
     statement(`
       WITH permitted AS (${observationPermission})
-      SELECT u.id, u.name FROM permitted c JOIN school_class_members cm ON cm.class_id = c.id
+      SELECT u.id, u.name, u.email FROM permitted c JOIN school_class_members cm ON cm.class_id = c.id
       JOIN school_members m ON m.school_id = cm.school_id AND m.user_id = cm.user_id AND m.role = 'student'
       JOIN users u ON u.id = cm.user_id ORDER BY u.name, u.id
     `, classId, userId),
@@ -291,6 +264,6 @@ async function requireClassStudent(tx, classId, userId) {
 }
 
 module.exports = {
-  SchoolError, withWrite, provisionSchool, setSchoolMember, listSchoolMembers, acceptInvite, createClass,
-  setTeacherAssignment, addClassStudent, listSchools, observeClass, requireClassStudent
+  SchoolError, withWrite, setSchoolMember, listSchoolMembers, createClass,
+  setTeacherAssignment, addClassStudent, removeClassStudent, listSchools, observeClass, requireClassStudent
 };

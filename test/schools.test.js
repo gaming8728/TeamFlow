@@ -30,7 +30,6 @@ test('school migration preserves existing project rows', async () => {
 
 test('school onboarding, classroom assignments and student project boundaries', async t => {
   const { db, initSchema } = require('../server/db');
-  const { provisionSchool } = require('../server/schools');
   await initSchema();
   const schedule = global.setInterval;
   const timers = t.mock.method(global, 'setInterval', (...args) => schedule(...args).unref());
@@ -61,18 +60,15 @@ test('school onboarding, classroom assignments and student project boundaries', 
     });
     const data = await response.json();
     const context = `${method} ${path} (${user}): ${data.error ?? ''}`;
-    if (Array.isArray(expected)) {
-      assert.ok(expected.includes(response.status), context);
-      return response.status;
-    }
     assert.equal(response.status, expected, context);
     return data;
   }
-  const join = (user, code, expected = 200) => request('/schools/join', user, { code }, 'POST', expected);
   const assign = (classId, teacher, admin = 'admin', method = 'PUT', expected = 200) =>
     request(`/school-classes/${classId}/teachers/${teacher}`, admin, undefined, method, expected);
   const enroll = (classId, teacher, student, status = 200) =>
     request(`/school-classes/${classId}/students`, teacher, { email: email(student) }, 'PUT', status);
+  const removeStudent = (classId, teacher, student, status = 200) =>
+    request(`/school-classes/${classId}/students/${student}`, teacher, undefined, 'DELETE', status);
   const setMember = (schoolId, admin, account, role, status = 200) =>
     request(`/schools/${schoolId}/members`, admin, { email: email(account), role }, 'PUT', status);
   const observe = (classId, user, expected = 200) =>
@@ -80,18 +76,19 @@ test('school onboarding, classroom assignments and student project boundaries', 
   let classA;
   let classB;
 
-  await t.test('provisions the school and allows only its admin to directly set member roles', async () => {
-    const previous = await provisionSchool('sample-school', 'Sample school', email('admin'));
-    await db.prepare('UPDATE school_invites SET expires_at = ? WHERE code_hash = ?')
-      .run(Date.now() - 1000, createHash('sha256').update(previous.code).digest('hex'));
-    await join('admin', previous.code, 404);
-    const first = await provisionSchool('sample-school', 'Sample school', email('admin'));
-    await join('admin', previous.code, 404);
-    await join('teacher', first.code, 403);
-    const statuses = await Promise.all([join('admin', first.code, [200, 404]), join('admin', first.code, [200, 404])]);
-    assert.deepEqual(statuses.sort(), [200, 404]);
-    await join('admin', first.code, 404);
-    await assert.rejects(provisionSchool('sample-school', 'Sample school', email('outsider')), { statusCode: 409 });
+  await t.test('rejects old admin codes and allows database-assigned admins to manage members', async () => {
+    await db.exec(`
+      INSERT INTO schools (id, name) VALUES
+        ('sample-school', 'Sample school'), ('other-school', 'Other school'), ('legacy-school', 'Legacy school');
+      INSERT INTO school_members (school_id, user_id, role) VALUES
+        ('sample-school', 'admin', 'admin'), ('other-school', 'other-admin', 'admin');
+    `);
+    const oldCode = 'TFS-T-' + 'x'.repeat(32);
+    await db.prepare(`
+      INSERT INTO school_invites (code_hash, school_id, email, role, expires_at)
+      VALUES (?, 'legacy-school', ?, 'admin', ?)
+    `).run(createHash('sha256').update(oldCode).digest('hex'), email('outsider'), Date.now() + 60_000);
+    await request('/schools/join', 'outsider', { code: oldCode }, 'POST', 404);
     await request('/schools', null, undefined, 'GET', 401);
     assert.equal((await request('/schools', 'outsider')).schools.length, 0);
     await setMember('sample-school', 'outsider', 'teacher', 'teacher', 403);
@@ -106,7 +103,6 @@ test('school onboarding, classroom assignments and student project boundaries', 
     const { members } = await request('/schools/sample-school/members', 'admin');
     assert.equal(members.length, 5);
     await request('/schools/sample-school/members', 'teacher', undefined, 'GET', 403);
-    await join('other-admin', (await provisionSchool('other-school', 'Other school', email('other-admin'))).code);
     await setMember('other-school', 'other-admin', 'other-teacher', 'teacher');
     await setMember('sample-school', 'other-admin', 'outsider', 'student', 403);
   });
@@ -136,9 +132,26 @@ test('school onboarding, classroom assignments and student project boundaries', 
     await setMember('sample-school', 'admin', 'teacher', 'teacher');
     await observe(classA.id, 'teacher', 403);
     await assign(classA.id, 'teacher');
-    await join('outsider', 'TFS-C-' + 'x'.repeat(32), 404);
     await observe(classA.id, 'leader', 403);
     await observe(classB.id, 'teacher', 403);
+  });
+
+  await t.test('allows assigned teachers to remove only that class membership', async () => {
+    await enroll(classB.id, 'admin', 'student');
+    await removeStudent(classA.id, 'other-teacher', 'student', 403);
+    await removeStudent(classA.id, 'admin', 'student', 403);
+    await removeStudent(classA.id, 'student', 'leader', 403);
+    await removeStudent(classA.id, 'teacher', 'teacher', 404);
+    await removeStudent(classA.id, 'teacher', 'student');
+    await removeStudent(classA.id, 'teacher', 'student');
+    assert.deepEqual((await observe(classA.id, 'teacher')).students, [
+      { id: 'leader', name: 'leader', email: email('leader') }
+    ]);
+    const [membership] = (await request('/schools', 'student')).schools;
+    assert.equal(membership.role, 'student');
+    assert.deepEqual(membership.classes.map(item => item.id), [classB.id]);
+    await request('/projects', 'student', { title: 'Former class', classId: classA.id }, 'POST', 403);
+    await enroll(classA.id, 'teacher', 'student');
   });
 
   await t.test('limits grouping to classmates and returns only observation data', async () => {
@@ -157,6 +170,8 @@ test('school onboarding, classroom assignments and student project boundaries', 
     }
     await request('/projects/join', 'student', { inviteCode: group.inviteCode }, 'POST', 200);
     await request('/projects/join', 'student', { inviteCode: group.inviteCode }, 'POST', 200);
+    await removeStudent(classA.id, 'teacher', 'leader', 409);
+    await removeStudent(classA.id, 'teacher', 'student', 409);
     await request('/projects/join', 'outsider', { inviteCode: independent.inviteCode }, 'POST', 200);
     const studentProjects = (await request('/projects', 'student')).projects;
     assert.equal(studentProjects.find(project => project.id === group.id).classId, classA.id);
@@ -177,12 +192,13 @@ test('school onboarding, classroom assignments and student project boundaries', 
       assigneeId: 'student', collaboratorId: null, overdue: true
     });
     assert.ok(!JSON.stringify(observation).includes('Unshared note'));
-    assert.ok(!JSON.stringify(observation).includes('@'));
+    assert.ok(!JSON.stringify(observation.groups).includes('@'));
     await request(`/projects/${group.id}`, 'teacher', undefined, 'GET', 403);
     await request(tasksPath, 'teacher', { title: 'Unpermitted change' }, 'POST', 403);
     await observe(classA.id, 'other-teacher', 403);
     await assign(classA.id, 'teacher', 'admin', 'DELETE');
     await observe(classA.id, 'teacher', 403);
     await enroll(classA.id, 'teacher', 'student', 403);
+    await removeStudent(classA.id, 'teacher', 'student', 403);
   });
 });

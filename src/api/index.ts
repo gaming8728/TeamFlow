@@ -176,12 +176,6 @@ class ApiClient {
     return this.request<{ schools: SchoolMembership[] }>('/api/schools', { cache: 'no-store', signal });
   }
 
-  joinSchool(code: string) {
-    return this.request<{ schoolId: string }>('/api/schools/join', {
-      method: 'POST', body: JSON.stringify({ code })
-    });
-  }
-
   listSchoolMembers(schoolId: string, signal?: AbortSignal) {
     return this.request<{ members: SchoolMember[] }>(`/api/schools/${encodeURIComponent(schoolId)}/members`, { cache: 'no-store', signal });
   }
@@ -208,6 +202,11 @@ class ApiClient {
     return this.request<{ id: string; name: string }>(`/api/school-classes/${encodeURIComponent(classId)}/students`, {
       method: 'PUT', body: JSON.stringify({ email })
     });
+  }
+
+  removeClassStudent(classId: string, studentId: string) {
+    return this.request<{ success: boolean }>(`/api/school-classes/${encodeURIComponent(classId)}/students/${encodeURIComponent(studentId)}`,
+      { method: 'DELETE' });
   }
 
   observeClass(classId: string, signal?: AbortSignal) {
