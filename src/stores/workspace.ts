@@ -4,6 +4,8 @@ import { api } from '../api';
 import type { SchoolMembership } from '../types';
 import { readStoredValue, writeStoredValue } from '../utils/browser-storage';
 
+const classNames = new Intl.Collator('zh-TW', { numeric: true });
+
 export const useWorkspaceStore = defineStore('workspace', () => {
   const schools = ref<SchoolMembership[]>([]);
   const activeClassId = ref<string | null>(null);
@@ -11,7 +13,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     .filter(classroom => school.role === 'student' || classroom.canObserve)
     .map(classroom => ({
       id: classroom.id, name: classroom.name, schoolId: school.id, schoolName: school.name, role: school.role
-    }))));
+    }))).sort((a, b) => classNames.compare(a.name, b.name) || classNames.compare(a.schoolName, b.schoolName)));
   const activeClass = computed(() => classTeams.value.find(team => team.id === activeClassId.value));
   const error = ref('');
   const loading = ref(false);

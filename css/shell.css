@@ -250,6 +250,40 @@
 }
 .workspace-option:hover, .workspace-option[aria-pressed="true"] { background: var(--bg-subtle); color: var(--teal); }
 .workspace-option small { display: block; color: var(--text-muted); }
+.form-dropdown { position: relative; min-width: 0; }
+.form-dropdown.task-tools-status { margin-inline-start: auto; max-width: 100%; }
+.form-dropdown > select {
+  position: absolute;
+  width: 1px !important;
+  height: 1px !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  border: 0;
+  clip-path: inset(50%);
+}
+.form-dropdown-trigger.form-select {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  text-align: start;
+}
+.form-dropdown-trigger span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.form-dropdown-trigger:disabled { cursor: default; opacity: .65; }
+.form-dropdown-panel.card {
+  position: fixed;
+  z-index: 1100;
+  inset: auto;
+  margin: 0;
+  padding: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  box-shadow: var(--shadow-md);
+}
+.form-dropdown-panel .workspace-option { grid-template-columns: minmax(0, 1fr) auto; }
+.form-dropdown-panel .workspace-option:focus-visible { outline-offset: -2px; }
+.form-dropdown-panel .workspace-option:disabled { opacity: .55; cursor: default; }
 .shell-tools > .btn-icon,
 .shell-notification-button {
   background: var(--bg-card);

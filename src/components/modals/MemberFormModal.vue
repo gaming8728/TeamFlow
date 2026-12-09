@@ -75,14 +75,16 @@
             placeholder="輸入專長技能名稱 (例如：Figma 介面設計)..."
             @keydown.enter.prevent="addSkill"
           />
-          <select v-model="newSkillLevel" class="form-select" style="width: 140px; font-size: 0.8rem; flex-shrink: 0;">
-            <option :value="null">無星級</option>
-            <option :value="1">★☆☆☆☆ (1星)</option>
-            <option :value="2">★★☆☆☆ (2星)</option>
-            <option :value="3">★★★☆☆ (3星)</option>
-            <option :value="4">★★★★☆ (4星)</option>
-            <option :value="5">★★★★★ (5星)</option>
-          </select>
+          <FormDropdown>
+            <select v-model="newSkillLevel" class="form-select" style="width: 140px; font-size: 0.8rem; flex-shrink: 0;">
+              <option :value="null">無星級</option>
+              <option :value="1">★☆☆☆☆ (1星)</option>
+              <option :value="2">★★☆☆☆ (2星)</option>
+              <option :value="3">★★★☆☆ (3星)</option>
+              <option :value="4">★★★★☆ (4星)</option>
+              <option :value="5">★★★★★ (5星)</option>
+            </select>
+          </FormDropdown>
           <button
             type="button"
             class="dynamic-list-btn-add"
@@ -138,6 +140,7 @@
 </template>
 
 <script setup lang="ts">
+import FormDropdown from '../common/FormDropdown.vue';
 import AppIcon from '../common/AppIcon.vue';
 import { ref, watch } from 'vue';
 import { useAuthStore } from '../../stores/auth';

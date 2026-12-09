@@ -21,16 +21,18 @@
       <div class="student-form-row">
         <div class="form-group">
           <label for="task-form-assignee" class="form-label">誰負責？</label>
-          <select id="task-form-assignee" v-model="form.assigneeId" class="form-select" :disabled="assigneeLocked"
-            :aria-describedby="!isLeader ? 'task-form-assignee-hint' : undefined">
-            <option :value="null">先不指定</option>
-            <option
-              v-for="member in assignableMembers"
-              :key="member.id"
-              :value="member.id"
-            >{{ member.name }}
-            </option>
-          </select>
+          <FormDropdown>
+            <select id="task-form-assignee" v-model="form.assigneeId" class="form-select" :disabled="assigneeLocked"
+              :aria-describedby="!isLeader ? 'task-form-assignee-hint' : undefined">
+              <option :value="null">先不指定</option>
+              <option
+                v-for="member in assignableMembers"
+                :key="member.id"
+                :value="member.id"
+              >{{ member.name }}
+              </option>
+            </select>
+          </FormDropdown>
           <p v-if="!isLeader" id="task-form-assignee-hint" class="task-planning-note">
             {{ assigneeLocked ? '目前的分派由組長調整。' : '你可以接手未分派的任務，或釋回自己負責的任務。' }}
           </p>
@@ -58,21 +60,25 @@
           <div class="student-form-row">
             <div class="form-group">
               <label for="task-form-phase" class="form-label">分區</label>
-              <select id="task-form-phase" v-model="form.phaseId" class="form-select">
-                <option value="">未指定分區</option>
-                <option v-for="phase in projectStore.activeProject?.phases" :key="phase.id" :value="phase.id">
-                  {{ phase.title }}
-                </option>
-              </select>
+              <FormDropdown>
+                <select id="task-form-phase" v-model="form.phaseId" class="form-select">
+                  <option value="">未指定分區</option>
+                  <option v-for="phase in projectStore.activeProject?.phases" :key="phase.id" :value="phase.id">
+                    {{ phase.title }}
+                  </option>
+                </select>
+              </FormDropdown>
             </div>
             <div class="form-group">
               <label for="task-form-priority" class="form-label">優先度</label>
-              <select id="task-form-priority" v-model="form.priority" class="form-select">
-                <option value="urgent">緊急優先</option>
-                <option value="high">高優先度</option>
-                <option value="medium">中優先度</option>
-                <option value="low">低優先度</option>
-              </select>
+              <FormDropdown>
+                <select id="task-form-priority" v-model="form.priority" class="form-select">
+                  <option value="urgent">緊急優先</option>
+                  <option value="high">高優先度</option>
+                  <option value="medium">中優先度</option>
+                  <option value="low">低優先度</option>
+                </select>
+              </FormDropdown>
             </div>
           </div>
           <div class="student-form-row">
@@ -83,15 +89,17 @@
             </div>
             <div class="form-group">
               <label for="task-form-status" class="form-label">任務狀態</label>
-              <select id="task-form-status" :value="effectiveStatus" class="form-select" @change="chooseStatus"
-                :aria-describedby="effectiveStatus === 'backlog' && form.assigneeId ? 'task-form-status-hint' : undefined">
-                <option value="backlog" :disabled="assigneeLocked">待分派</option>
-                <option value="todo">待處理</option>
-                <option value="inprogress">進行中</option>
-                <option v-if="showReviewStatus" value="review">待審核</option>
-                <option v-if="showDoneStatus" value="done">已完成</option>
-                <option value="blocked">暫停/需協助</option>
-              </select>
+              <FormDropdown>
+                <select id="task-form-status" :value="effectiveStatus" class="form-select" @change="chooseStatus"
+                  :aria-describedby="effectiveStatus === 'backlog' && form.assigneeId ? 'task-form-status-hint' : undefined">
+                  <option value="backlog" :disabled="assigneeLocked">待分派</option>
+                  <option value="todo">待處理</option>
+                  <option value="inprogress">進行中</option>
+                  <option v-if="showReviewStatus" value="review">待審核</option>
+                  <option v-if="showDoneStatus" value="done">已完成</option>
+                  <option value="blocked">暫停/需協助</option>
+                </select>
+              </FormDropdown>
               <p v-if="effectiveStatus === 'backlog' && form.assigneeId" id="task-form-status-hint" class="task-planning-note">
                 「待分派」會清除負責人。若要保留指派，請改選「待處理」。
               </p>
@@ -113,6 +121,7 @@
 </template>
 
 <script setup lang="ts">
+import FormDropdown from '../common/FormDropdown.vue';
 import { ref, computed, watch } from 'vue';
 import { useAuthStore } from '../../stores/auth';
 import { useProjectStore } from '../../stores/project';

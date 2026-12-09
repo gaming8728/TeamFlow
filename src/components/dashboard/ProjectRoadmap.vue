@@ -71,9 +71,11 @@
       </div>
 
       <div class="project-roadmap-inspector">
-        <select class="form-select project-roadmap-phase-picker" aria-label="選擇專案階段" :value="activeStage.id" @change="selectStage">
-          <option v-for="stage in stages" :key="stage.id" :value="stage.id">{{ stage.number }}. {{ stage.title }}（{{ stage.visibleTasks.length }}）</option>
-        </select>
+        <FormDropdown>
+          <select class="form-select project-roadmap-phase-picker" aria-label="選擇專案階段" :value="activeStage.id" @change="selectStage">
+            <option v-for="stage in stages" :key="stage.id" :value="stage.id">{{ stage.number }}. {{ stage.title }}（{{ stage.visibleTasks.length }}）</option>
+          </select>
+        </FormDropdown>
         <div class="project-roadmap-stage-summary">
           <h4>{{ activeStage.title }}</h4>
           <p v-if="activeStage.goal" class="project-roadmap-goal" :title="activeStage.goal">{{ activeStage.goal }}</p>
@@ -124,6 +126,7 @@
 </template>
 
 <script setup lang="ts">
+import FormDropdown from '../common/FormDropdown.vue';
 import { computed, ref, watchEffect } from 'vue';
 import { useAuthStore } from '../../stores/auth';
 import { useUiStore } from '../../stores/ui';

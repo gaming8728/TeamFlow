@@ -36,15 +36,17 @@
           <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.85rem; margin-bottom: 0.85rem;">
             <div class="form-group">
               <label for="contribution-category" class="form-label">協助類型 *</label>
-              <select id="contribution-category" v-model="contribForm.category" class="form-select" required>
-                <option value="協同支援">協助組員</option>
-                <option value="Code Review">幫組員檢查成果</option>
-                <option value="疑難排解">協助解決問題</option>
-                <option value="跨組員諮詢">一起討論做法</option>
-                <option value="資料蒐集">蒐集資料</option>
-                <option value="會議紀錄">整理會議紀錄</option>
-                <option value="架構設計">規劃架構</option>
-              </select>
+              <FormDropdown>
+                <select id="contribution-category" v-model="contribForm.category" class="form-select" required>
+                  <option value="協同支援">協助組員</option>
+                  <option value="Code Review">幫組員檢查成果</option>
+                  <option value="疑難排解">協助解決問題</option>
+                  <option value="跨組員諮詢">一起討論做法</option>
+                  <option value="資料蒐集">蒐集資料</option>
+                  <option value="會議紀錄">整理會議紀錄</option>
+                  <option value="架構設計">規劃架構</option>
+                </select>
+              </FormDropdown>
             </div>
 
             <div class="form-group">
@@ -63,15 +65,17 @@
 
             <div class="form-group">
               <label for="contribution-task" class="form-label">相關任務（選填）</label>
-              <select id="contribution-task" v-model="contribForm.taskId" class="form-select">
-                <option value="">不指定任務</option>
-                <option
-                  v-for="task in formattedProjectTasks"
-                  :key="task.id"
-                  :value="task.id"
-                >{{ task.displayTitle }}
-                </option>
-              </select>
+              <FormDropdown>
+                <select id="contribution-task" v-model="contribForm.taskId" class="form-select">
+                  <option value="">不指定任務</option>
+                  <option
+                    v-for="task in formattedProjectTasks"
+                    :key="task.id"
+                    :value="task.id"
+                  >{{ task.displayTitle }}
+                  </option>
+                </select>
+              </FormDropdown>
             </div>
 
             <div class="form-group">
@@ -147,6 +151,7 @@
 </template>
 
 <script setup lang="ts">
+import FormDropdown from '../components/common/FormDropdown.vue';
 import AppIcon from '../components/common/AppIcon.vue';
 import { ref, computed } from 'vue';
 import { useAuthStore } from '../stores/auth';

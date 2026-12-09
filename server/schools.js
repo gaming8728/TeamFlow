@@ -129,6 +129,18 @@ async function setTeacherAssignment(classId, userId, teacherId, assigned) {
   });
 }
 
+async function deleteClass(classId, userId) {
+  await withWrite(async tx => {
+    const classroom = await get(tx, 'SELECT school_id FROM school_classes WHERE id = ?', classId);
+    if (!classroom) throw new SchoolError(404, '找不到班級。');
+    await requireAdmin(tx, classroom.school_id, userId);
+    if (await get(tx, 'SELECT 1 FROM projects WHERE class_id = ? LIMIT 1', classId)) {
+      throw new SchoolError(409, '此班級仍有專題。請先處理這些專題，再刪除班級。');
+    }
+    await tx.execute(statement('DELETE FROM school_classes WHERE id = ?', classId));
+  });
+}
+
 async function addClassStudent(classId, userId, emailValue) {
   const email = cleanEmail(emailValue);
   return withWrite(async tx => {
@@ -198,6 +210,8 @@ async function listSchools(userId) {
       WHERE self.user_id = ? AND self.role = 'admin' AND staff.role = 'teacher'
     `, userId)
   ], 'read')).map(result => result.rows);
+  const byClassName = new Intl.Collator('zh-TW', { numeric: true });
+  classes.sort((a, b) => byClassName.compare(a.name, b.name) || a.id.localeCompare(b.id));
   return memberships.map(school => ({
     id: school.id,
     name: school.name,
@@ -323,7 +337,7 @@ async function requireClassStudent(tx, classId, userId) {
 }
 
 module.exports = {
-  SchoolError, withWrite, setSchoolMember, listSchoolMembers, createClass,
+  SchoolError, withWrite, setSchoolMember, listSchoolMembers, createClass, deleteClass,
   setTeacherAssignment, addClassStudent, removeClassStudent, listSchools, observeClass,
   observeClassProject, classProjectRole, assignedTeacherForTask, requireClassStudent
 };

@@ -266,4 +266,26 @@ test('school onboarding, classroom assignments and student project boundaries', 
     await enroll(classA.id, 'teacher', 'student', 403);
     await removeStudent(classA.id, 'teacher', 'student', 403);
   });
+
+  await t.test('sorts class names by locale and allows only the owning school admin to delete empty classes', async () => {
+    const create = name => request('/schools/sample-school/classes', 'admin', { name });
+    const classes = await Promise.all(['資二三', '國二三', '資二一', '國二二', '資二二', '國二一'].map(create));
+    const createdIds = new Set(classes.map(item => item.id));
+    const [school] = (await request('/schools', 'admin')).schools;
+    assert.deepEqual(school.classes.filter(item => createdIds.has(item.id)).map(item => item.name),
+      ['國二一', '國二二', '國二三', '資二一', '資二二', '資二三']);
+    const emptyClass = classes[0].id;
+    const remove = (classId, user, expected = 200) =>
+      request(`/school-classes/${classId}`, user, undefined, 'DELETE', expected);
+    await assign(emptyClass, 'teacher');
+    await enroll(emptyClass, 'teacher', 'student');
+    await remove(emptyClass, 'teacher', 403);
+    await remove(emptyClass, 'student', 403);
+    await remove(emptyClass, 'other-admin', 403);
+    await remove(classA.id, 'admin', 409);
+    await remove(emptyClass, 'admin');
+    assert.ok(!(await request('/schools', 'admin')).schools[0].classes.some(item => item.id === emptyClass));
+    assert.equal((await db.prepare('SELECT COUNT(*) AS count FROM school_class_members WHERE class_id = ?').get(emptyClass)).count, 0);
+    assert.ok(await db.prepare('SELECT 1 FROM projects WHERE class_id = ?').get(classA.id));
+  });
 });

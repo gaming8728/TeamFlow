@@ -1233,6 +1233,13 @@ async function handleRequest(req, res) {
         return;
       }
 
+      const deleteClassRoute = pathname.match(/^\/api\/school-classes\/([\w-]+)$/);
+      if (deleteClassRoute && method === 'DELETE') {
+        await schools.deleteClass(deleteClassRoute[1], authUser.id);
+        sendJson(res, 200, { success: true }, { 'Cache-Control': 'private, no-store' });
+        return;
+      }
+
       const classRoute = pathname.match(/^\/api\/school-classes\/([\w-]+)\/(observation|students(?:\/([\w-]+))?|teachers\/([\w-]+))$/);
       if (classRoute) {
         const [, classId, action, studentId, teacherId] = classRoute;

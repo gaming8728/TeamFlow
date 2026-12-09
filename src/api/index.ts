@@ -192,6 +192,10 @@ class ApiClient {
     });
   }
 
+  deleteSchoolClass(classId: string) {
+    return this.request<{ success: boolean }>(`/api/school-classes/${encodeURIComponent(classId)}`, { method: 'DELETE' });
+  }
+
   setClassTeacher(classId: string, teacherId: string, assigned: boolean) {
     return this.request<{ success: boolean }>(`/api/school-classes/${encodeURIComponent(classId)}/teachers/${encodeURIComponent(teacherId)}`, {
       method: assigned ? 'PUT' : 'DELETE'

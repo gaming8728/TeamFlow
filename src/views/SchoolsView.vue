@@ -8,9 +8,11 @@
       <div class="school-inline-form">
         <div v-if="workspace.schools.length > 1" class="form-group">
           <label for="managed-school" class="form-label">查看學校</label>
-          <select id="managed-school" v-model="managedSchoolId" class="form-select" :disabled="busy">
-            <option v-for="item in workspace.schools" :key="item.id" :value="item.id">{{ item.name }}</option>
-          </select>
+          <FormDropdown>
+            <select id="managed-school" v-model="managedSchoolId" class="form-select" :disabled="busy">
+              <option v-for="item in workspace.schools" :key="item.id" :value="item.id">{{ item.name }}</option>
+            </select>
+          </FormDropdown>
         </div>
         <button type="button" class="btn btn-secondary btn-sm" :disabled="workspace.loading || busy" @click="refresh">
           更新學校
@@ -32,10 +34,12 @@
             </div>
             <div class="form-group">
               <label for="school-member-role" class="form-label">學校身分</label>
-              <select id="school-member-role" v-model="memberRole" class="form-select">
-                <option value="student">學生</option>
-                <option value="teacher">老師</option>
-              </select>
+              <FormDropdown>
+                <select id="school-member-role" v-model="memberRole" class="form-select">
+                  <option value="student">學生</option>
+                  <option value="teacher">老師</option>
+                </select>
+              </FormDropdown>
             </div>
             <button type="submit" class="btn btn-primary" :disabled="busy">{{ editingMember ? '儲存身分' : '加入學校' }}</button>
             <button v-if="editingMember" type="button" class="btn btn-secondary" :disabled="busy" @click="resetMemberForm">取消</button>
@@ -90,6 +94,8 @@
                 <h2>{{ classroom.name }}</h2>
                 <p>{{ school.name }}</p>
               </div>
+              <button v-if="school.role === 'admin'" type="button" class="btn btn-secondary btn-sm school-delete-class"
+                :disabled="busy" @click="deleteClass(classroom.id, classroom.name)">刪除班級</button>
             </header>
             <template v-if="school.role === 'student'">
               <div class="school-heading">
@@ -137,6 +143,7 @@
 </template>
 
 <script setup lang="ts">
+import FormDropdown from '../components/common/FormDropdown.vue';
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { api } from '../api';
@@ -264,6 +271,20 @@ function assignTeacher(classId: string, teacherId: string, event: Event) {
     await api.setClassTeacher(classId, teacherId, assigned);
     await workspace.refresh();
   });
+}
+
+function deleteClass(classId: string, name: string) {
+  if (!window.confirm(`確定要刪除「${name}」？此班級的學生名單與授課指派也會移除。`)) return;
+  return submit(async () => {
+    await api.deleteSchoolClass(classId);
+    if (lifecycle.signal.aborted) return;
+    selectedClassId.value = '';
+    if (route.query.class === classId) {
+      const { class: _, ...query } = route.query;
+      await router.replace({ name: 'Schools', query });
+    }
+    await workspace.refresh();
+  }, '已刪除班級。');
 }
 
 function openProject(id: string) {

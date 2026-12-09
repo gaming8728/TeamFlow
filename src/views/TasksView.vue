@@ -24,19 +24,23 @@
                   <input v-model="filterKeyword" type="search" class="form-input"
                     aria-label="搜尋任務編號、標題或說明" placeholder="搜尋任務編號、標題或說明…" />
                 </div>
-                <select v-model="filterMember" class="form-select" aria-label="依負責成員篩選">
-                  <option value="all">所有負責成員</option>
-                  <option v-for="member in projectStore.activeProject.members" :key="member.id" :value="member.id">
-                    {{ member.name }}
-                  </option>
-                </select>
-                <select v-model="filterPriority" class="form-select" aria-label="依優先度篩選">
-                  <option value="all">所有優先度</option>
-                  <option value="urgent">緊急優先</option>
-                  <option value="high">高優先度</option>
-                  <option value="medium">中優先度</option>
-                  <option value="low">低優先度</option>
-                </select>
+                <FormDropdown>
+                  <select v-model="filterMember" class="form-select" aria-label="依負責成員篩選">
+                    <option value="all">所有負責成員</option>
+                    <option v-for="member in projectStore.activeProject.members" :key="member.id" :value="member.id">
+                      {{ member.name }}
+                    </option>
+                  </select>
+                </FormDropdown>
+                <FormDropdown>
+                  <select v-model="filterPriority" class="form-select" aria-label="依優先度篩選">
+                    <option value="all">所有優先度</option>
+                    <option value="urgent">緊急優先</option>
+                    <option value="high">高優先度</option>
+                    <option value="medium">中優先度</option>
+                    <option value="low">低優先度</option>
+                  </select>
+                </FormDropdown>
               </div>
               <div class="task-tools-footer">
                 <div v-if="!projectStore.observation" class="task-tools-actions">
@@ -51,15 +55,17 @@
                     <AppIcon name="folder_open" /> 新增分區
                   </button>
                 </div>
-                <select v-model="filterStatus" class="form-select task-tools-status" aria-label="依任務狀態篩選">
-                  <option value="all">所有任務狀態</option>
-                  <option value="backlog">待分派</option>
-                  <option value="todo">待處理</option>
-                  <option value="inprogress">進行中</option>
-                  <option value="review">待審核</option>
-                  <option value="done">已完成</option>
-                  <option value="blocked">暫停/需協助</option>
-                </select>
+                <FormDropdown class="task-tools-status">
+                  <select v-model="filterStatus" class="form-select task-tools-status" aria-label="依任務狀態篩選">
+                    <option value="all">所有任務狀態</option>
+                    <option value="backlog">待分派</option>
+                    <option value="todo">待處理</option>
+                    <option value="inprogress">進行中</option>
+                    <option value="review">待審核</option>
+                    <option value="done">已完成</option>
+                    <option value="blocked">暫停/需協助</option>
+                  </select>
+                </FormDropdown>
               </div>
               <p v-if="!projectStore.observation" class="task-planning-note">AI 幫忙整理分區和任務，組員可以一起確認內容，再安排負責人。</p>
             </div>
@@ -206,6 +212,7 @@
 </template>
 
 <script setup lang="ts">
+import FormDropdown from '../components/common/FormDropdown.vue';
 import { ref, computed, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useRoute, useRouter } from 'vue-router';

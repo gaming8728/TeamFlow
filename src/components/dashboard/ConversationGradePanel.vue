@@ -7,17 +7,21 @@
       <fieldset :disabled="reading || submitting">
         <div class="form-group">
           <label for="conversation-task" class="form-label">評分範圍</label>
-          <select id="conversation-task" v-model="taskId" class="form-select" @change="submissionId = null">
-            <option value="">整個專題</option>
-            <option v-for="task in project.tasks" :key="task.id" :value="task.id">{{ task.title }}</option>
-          </select>
+          <FormDropdown>
+            <select id="conversation-task" v-model="taskId" class="form-select" @change="submissionId = null">
+              <option value="">整個專題</option>
+              <option v-for="task in project.tasks" :key="task.id" :value="task.id">{{ task.title }}</option>
+            </select>
+          </FormDropdown>
         </div>
         <div class="form-group">
           <label for="conversation-source" class="form-label">對話來源</label>
-          <select id="conversation-source" v-model="source" class="form-select" @change="resetSubmission">
-            <option value="link">公開分享連結</option>
-            <option value="file">上傳檔案</option>
-          </select>
+          <FormDropdown>
+            <select id="conversation-source" v-model="source" class="form-select" @change="resetSubmission">
+              <option value="link">公開分享連結</option>
+              <option value="file">上傳檔案</option>
+            </select>
+          </FormDropdown>
         </div>
         <div v-if="source === 'link'" class="form-group">
           <label for="conversation-share-url" class="form-label">Gemini 或 ChatGPT 分享連結</label>
@@ -82,6 +86,7 @@
 </template>
 
 <script setup lang="ts">
+import FormDropdown from '../common/FormDropdown.vue';
 import { computed, nextTick, ref } from 'vue';
 import { api } from '../../api';
 import type { ConversationCriterionId, ConversationGrade, ConversationSubmission, ConversationTranscript, Project } from '../../types';
