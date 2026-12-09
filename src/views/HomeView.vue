@@ -9,33 +9,29 @@
     </header>
 
     <section class="home-hero" aria-labelledby="home-title">
-      <p class="home-theme">為學生打造的公平協作平台</p>
-      <h1 id="home-title">讓每一份努力，都被看見。</h1>
-      <p>TeamFlow 是專為學生打造的小組協作平台，結合 AI 智慧分工、透明化進度追蹤與貢獻紀錄，讓分組合作更加公平、有效率。</p>
+      <h1 id="home-title">分組作業，一起做完。</h1>
+      <p>TeamFlow 讓同學一起分工、追蹤截止日、回報卡關，也能記下幫忙找資料、改簡報等幕後付出。</p>
       <div class="home-actions">
-        <RouterLink :to="{ name: 'Auth' }" class="btn btn-primary">開始我的專題</RouterLink>
-        <RouterLink :to="{ name: 'Home', hash: '#teamflow' }" class="btn btn-secondary">了解 TeamFlow</RouterLink>
+        <RouterLink :to="{ name: 'Auth' }" class="btn btn-primary">建立或加入小組</RouterLink>
+        <RouterLink :to="{ name: 'Home', hash: '#teamflow' }" class="btn btn-secondary">看看怎麼用</RouterLink>
       </div>
     </section>
 
-    <section class="home-section" aria-labelledby="home-problems">
-      <h2 id="home-problems">分組時，你也遇過這些事嗎？</h2>
-      <ul class="home-questions">
-        <li>每次分組都是同一個人在做？</li>
-        <li>不知道其他組員做到哪裡？</li>
-        <li>花了很多時間協助同學，卻沒有人知道？</li>
-        <li>不知道該如何公平分配工作？</li>
-        <li>組員遇到困難，卻不知道如何開口求助？</li>
-      </ul>
+    <section class="home-section" aria-labelledby="home-examples">
+      <h2 id="home-examples">你們可以用 TeamFlow 做什麼？</h2>
+      <div class="home-student-examples">
+        <article v-for="example in examples" :key="example.title" class="card home-mechanism">
+          <h3><AppIcon :name="example.icon" /> {{ example.title }}</h3>
+          <p>{{ example.description }}</p>
+        </article>
+      </div>
     </section>
 
     <section id="teamflow" ref="mechanismsSection" class="home-section" aria-labelledby="home-mechanisms" tabindex="-1">
-      <h2 id="home-mechanisms">公平分工、智慧協作、共同成長</h2>
-      <p>無論是小組專題、分組報告、課堂作業或競賽，都可以從一起規劃、互相協助開始。</p>
+      <h2 id="home-mechanisms">從分工到交成果</h2>
       <div class="home-mechanisms">
         <article v-for="mechanism in mechanisms" :key="mechanism.title" class="card home-mechanism">
           <h3><AppIcon :name="mechanism.icon" /> {{ mechanism.title }}</h3>
-          <p class="home-mechanism-lead">{{ mechanism.lead }}</p>
           <p>{{ mechanism.description }}</p>
         </article>
       </div>
@@ -59,30 +55,32 @@ watchPostEffect(() => {
   }
 });
 
+const examples = [
+  { icon: 'list_alt', title: '國中分組報告', description: '分配找資料、做簡報和上台報告，記下各自要完成的日期。' },
+  { icon: 'view_kanban', title: '高中職探究與專題', description: '把訪談、實驗或原型製作拆成任務，遇到困難就請組員支援。' },
+  { icon: 'group', title: '大學課程與小組專案', description: '安排研究、製作和成果審閱，交件前掌握各項工作的進度。' }
+];
+
 const mechanisms = [
   {
     icon: 'auto_awesome',
-    title: '智慧分工',
-    lead: '讓適合的人，做適合的事。',
+    title: '一起排分工',
     description: '用 AI 協助拆解任務，再一起參考組員的專長、可投入時間和手上工作，討論並調整分工。'
   },
   {
     icon: 'view_kanban',
-    title: '透明協作',
-    lead: '讓團隊進度不再是秘密。',
+    title: '看進度與求助',
     description: '用看板掌握誰負責、何時截止和做到哪裡。遇到卡關時說明需要什麼幫忙，組員就知道從哪裡支援。'
   },
   {
     icon: 'list_alt',
-    title: '貢獻可視化',
-    lead: '讓每一份付出都留下紀錄。',
+    title: '記下幕後貢獻',
     description: '留下完成紀錄、工時和成果。資料整理、幫忙除錯或協助組員，也可以記在自己的幕後貢獻裡。'
   },
   {
     icon: 'group',
-    title: '團隊成長',
-    lead: '讓每一次合作都能共同進步。',
-    description: '和組員一起看成果、給回饋，也可以在 Moru AI 延續專題對話。AI 對話評分可供討論與審核參考。'
+    title: '交件前互相檢查',
+    description: '需要時開啟成果審核。負責人交出成果後，其他組員可看內容、留建議或退回修改。'
   }
 ];
 </script>

@@ -125,6 +125,7 @@
 import AppIcon from '../components/common/AppIcon.vue';
 import { ref, computed, watch } from 'vue';
 import { useRouter } from 'vue-router';
+import { projectInviteLink } from '../utils/project-invite';
 import { useProjectStore } from '../stores/project';
 import { useUiStore } from '../stores/ui';
 import WorkspaceHeader from '../components/layout/WorkspaceHeader.vue';
@@ -190,10 +191,10 @@ async function copyInvite(format: 'code' | 'link') {
   const code = projectStore.activeProject?.inviteCode;
   if (!code) return;
   const label = format === 'link' ? '邀請連結' : '邀請碼';
-  const url = new URL(router.resolve({ name: 'Projects' }).href, window.location.origin);
-  url.hash = new URLSearchParams({ invite: code }).toString();
   try {
-    await navigator.clipboard.writeText(format === 'link' ? url.href : code);
+    await navigator.clipboard.writeText(format === 'link'
+      ? projectInviteLink(router.resolve({ name: 'Projects' }).href, code)
+      : code);
     uiStore.showToast(`已複製${label}。`, 'success');
   } catch {
     uiStore.showToast(`無法複製${label}，請確認瀏覽器允許剪貼簿存取。`, 'warning');

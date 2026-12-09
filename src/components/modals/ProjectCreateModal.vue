@@ -1,5 +1,5 @@
 <template>
-  <ModalWrapper name="modal-project-create" maxWidth="520px">
+  <ModalWrapper name="modal-project-create" maxWidth="520px" :dismissible="!isSubmitting">
     <template #title>
       <span><AppIcon name="add" /> 建立專題</span>
     </template>
@@ -14,46 +14,47 @@
           v-model="title"
           class="form-input"
           required
-          placeholder="例如：智慧校園生活服務 App 專題實作"
+          placeholder="例如：自然課生態報告、校園探究、期末專案"
         />
       </div>
 
       <div class="form-group">
-        <label for="new-project-goal" class="form-label">專題目標</label>
+        <label for="new-project-goal" class="form-label">要交什麼成果？（選填）</label>
         <textarea
           id="new-project-goal"
           v-model="goal"
           class="form-textarea"
-          rows="3"
-          placeholder="例如：讓學生能在兩分鐘內完成教室預約"
+          rows="2"
+          placeholder="例如：8 頁簡報和 5 分鐘口頭報告"
         ></textarea>
       </div>
 
       <div class="form-group">
-        <label for="new-project-description" class="form-label">專題簡介</label>
-        <textarea id="new-project-description" v-model="description" class="form-textarea" rows="3" placeholder="簡述對象、使用場景與預計交付的內容"></textarea>
+        <label for="new-project-due-date" class="form-label">交件日期（選填）</label>
+        <input id="new-project-due-date" type="date" v-model="dueDate" class="form-input" />
       </div>
 
-      <div class="form-row">
-        <div class="form-group" style="flex: 1;">
-          <label for="new-project-start-date" class="form-label">起始日期</label>
-          <input id="new-project-start-date" type="date" v-model="startDate" class="form-input" />
+      <details class="student-form-options">
+        <summary>其他設定（簡介、開始日期、成果審核）</summary>
+        <div class="student-form-fields">
+          <div class="form-group">
+            <label for="new-project-description" class="form-label">專題簡介</label>
+            <textarea id="new-project-description" v-model="description" class="form-textarea" rows="2"
+              placeholder="例如：記下老師的作業要求或你們選題的原因"></textarea>
+          </div>
+          <div class="form-group">
+            <label for="new-project-start-date" class="form-label">開始日期</label>
+            <input id="new-project-start-date" type="date" v-model="startDate" class="form-input" />
+          </div>
+          <label class="checkbox-label">
+            <input type="checkbox" v-model="requireReview" />
+            <span>需要其他組員審核成果後，任務才能完成</span>
+          </label>
         </div>
-        <div class="form-group" style="flex: 1;">
-          <label for="new-project-due-date" class="form-label">預計結案日期</label>
-          <input id="new-project-due-date" type="date" v-model="dueDate" class="form-input" />
-        </div>
-      </div>
-
-      <div class="form-group">
-        <label class="checkbox-label">
-          <input type="checkbox" v-model="requireReview" />
-          <span>需要其他組員審核成果後，任務才能完成</span>
-        </label>
-      </div>
+      </details>
 
       <div class="modal-actions">
-        <button type="button" class="btn btn-secondary" @click="uiStore.closeModal()">
+        <button type="button" class="btn btn-secondary" :disabled="isSubmitting" @click="uiStore.closeModal()">
           取消
         </button>
         <button type="submit" class="btn btn-primary" :disabled="isSubmitting">
@@ -66,7 +67,7 @@
 
 <script setup lang="ts">
 import AppIcon from '../common/AppIcon.vue';
-import { ref } from 'vue';
+import { ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useProjectStore } from '../../stores/project';
 import { useUiStore } from '../../stores/ui';
@@ -79,16 +80,27 @@ const uiStore = useUiStore();
 const title = ref('');
 const goal = ref('');
 const description = ref('');
-const startDate = ref(new Date().toISOString().split('T')[0]);
+const startDate = ref('');
 const dueDate = ref('');
 const requireReview = ref(true);
 const isSubmitting = ref(false);
 
+watch(() => uiStore.activeModal, (modal) => {
+  if (modal !== 'modal-project-create') return;
+  title.value = '';
+  goal.value = '';
+  description.value = '';
+  const today = new Date();
+  startDate.value = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  dueDate.value = '';
+  requireReview.value = true;
+});
+
 async function handleSubmit() {
-  if (!title.value.trim()) return;
+  if (isSubmitting.value || !title.value.trim()) return;
 
   if (startDate.value && dueDate.value && dueDate.value < startDate.value) {
-    uiStore.showToast('⚠️ 預計結案日期不得早於起始日期！請檢查時程設定。', 'warning');
+    uiStore.showToast('交件日期要在開始日期當天或之後。你可以在「其他設定」調整開始日期。', 'warning');
     return;
   }
 
@@ -119,11 +131,6 @@ async function handleSubmit() {
   display: flex;
   flex-direction: column;
   gap: 1rem;
-}
-
-.form-row {
-  display: flex;
-  gap: 0.85rem;
 }
 
 .checkbox-label {

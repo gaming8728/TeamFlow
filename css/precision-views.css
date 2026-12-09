@@ -378,6 +378,49 @@
 .personal-task-timing { white-space: nowrap; }
 .personal-task-empty { color: var(--text-muted); font-size: 0.875rem; }
 
+.student-start {
+  display: grid;
+  gap: 16px;
+  margin-block-end: 16px;
+  padding: clamp(16px, 3vw, 24px);
+  border-inline-start: 3px solid var(--teal);
+}
+.student-start h2 { font-size: 1.25rem; }
+.student-start h3 { font-size: 1rem; margin-block-end: 4px; }
+.student-start p { font-size: 0.875rem; }
+.student-start-step {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.student-start-step + .student-start-step {
+  padding-block-start: 16px;
+  border-block-start: 1px solid var(--border-subtle);
+}
+.student-starter-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.student-start .btn { min-height: 44px; }
+.student-form-options {
+  padding-inline: 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+}
+.student-form-options summary {
+  padding-block: 12px;
+  cursor: pointer;
+  color: var(--text-main);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.student-form-fields { display: grid; gap: 12px; padding-block-end: 12px; }
+.student-form-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: 12px;
+}
+
 .task-phase-heading { margin-bottom: 8px; }
 .task-phase-heading-row, .phase-toggle, .task-phase-actions {
   display: flex;
@@ -426,7 +469,6 @@
   border-radius: var(--radius-lg);
   background: var(--bg-subtle);
 }
-.home-hero .home-theme { color: var(--teal); font-weight: 600; }
 .home-hero h1 {
   font-size: clamp(2rem, 5vw, 4rem);
   line-height: 1.18;
@@ -436,13 +478,11 @@
 .home-hero .home-actions { margin-top: 8px; }
 .home-section { margin-block-start: clamp(32px, 6vw, 72px); scroll-margin-top: 24px; }
 .home-section h2 { font-size: clamp(1.375rem, 3vw, 2rem); margin-block-end: 12px; }
-.home-questions {
+.home-student-examples {
   display: grid;
-  gap: 8px;
-  padding-inline-start: 1.5em;
-  list-style: disc;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr));
+  gap: 16px;
 }
-.home-questions li::marker { color: var(--teal); }
 .home-mechanisms {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
@@ -452,7 +492,6 @@
 .home-mechanism { display: grid; align-content: start; gap: 8px; padding: 20px; }
 .home-mechanism h3 { display: flex; align-items: center; gap: 8px; font-size: 1.125rem; }
 .home-mechanism h3 .app-icon { color: var(--teal); }
-.home-mechanism .home-mechanism-lead { color: var(--text-main); font-weight: 600; }
 .dashboard-workload-note { margin-block-end: 1rem; font-size: 0.8125rem; }
 .blocker-item.card {
   display: grid;

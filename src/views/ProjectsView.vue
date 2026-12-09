@@ -3,11 +3,11 @@
     <header class="overview-heading">
       <div>
         <h1>我的專題</h1>
-        <p>和組員一起分工、掌握進度，完成你們的專題。</p>
+        <p>和同學一起完成分組報告、探究實作或課程專案。</p>
       </div>
       <div class="overview-actions">
         <button type="button" class="btn btn-secondary" @click="uiStore.openModal('modal-project-join')">
-          <AppIcon name="vpn_key" /> 輸入邀請碼
+          <AppIcon name="vpn_key" /> 加入專題
         </button>
         <button type="button" class="btn btn-primary" @click="uiStore.openModal('modal-project-create')">
           <AppIcon name="add" /> 建立專題
@@ -20,8 +20,8 @@
     </div>
     <div v-else-if="!projectStore.projects.length" class="card empty-state">
       <AppIcon name="create_new_folder" class="empty-state-icon" />
-      <h2>你還沒有專題</h2>
-      <p>建立你的第一個專題，或向組員索取邀請碼加入。</p>
+      <h2>你們的小組建好了嗎？</h2>
+      <p>還沒建立的話，可以先用作業名稱開一個專題。已有同學建立，就拿邀請碼或連結加入同一個專題。</p>
     </div>
     <template v-else>
       <section v-if="featuredProjects.length" class="overview-section overview-featured" aria-labelledby="featured-heading">

@@ -32,7 +32,9 @@
       <div class="auth-content">
         <div class="auth-header">
           <h1>{{ linkConfirmation ? '綁定 Google 帳號' : isLoginMode ? '歡迎回到 TeamFlow' : '建立 TeamFlow 帳號' }}</h1>
-          <p v-if="!linkConfirmation" class="auth-subtitle">{{ isLoginMode ? '登入後，就能和組員一起接續專題進度。' : '註冊後就能建立專題，或用邀請碼加入組員的專題。' }}</p>
+          <p v-if="!linkConfirmation && !uiStore.pendingProjectInvite" class="auth-subtitle">
+            {{ isLoginMode ? '登入後，和同學一起處理報告、作業或專題。' : '註冊後就能建立分組作業，或用邀請碼加入同學的小組。' }}
+          </p>
           <p v-if="uiStore.pendingProjectInvite" class="auth-subtitle">登入或註冊後，即可確認是否加入專題。</p>
         </div>
 

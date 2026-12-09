@@ -89,7 +89,7 @@ function handleKeyDown(e: KeyboardEvent) {
   }
   if (e.key !== 'Tab') return;
 
-  const selector = 'a[href], button, input, select, textarea, iframe, [contenteditable="true"], [tabindex]';
+  const selector = 'a[href], button, input, select, textarea, summary, iframe, [contenteditable="true"], [tabindex]';
   const controls = [alongside, panel].flatMap(region => Array.from(
     region?.querySelectorAll<HTMLElement>(selector) ?? []
   )).filter(element => element.tabIndex >= 0 && !element.matches(':disabled')

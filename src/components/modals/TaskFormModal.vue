@@ -1,5 +1,5 @@
 <template>
-  <ModalWrapper name="modal-task-form" maxWidth="560px">
+  <ModalWrapper name="modal-task-form" maxWidth="560px" :dismissible="!isSubmitting">
     <template #title>
       <span>{{ isEdit ? '編輯任務' : '+ 新增任務' }}</span>
     </template>
@@ -18,36 +18,11 @@
         />
       </div>
 
-      <div class="form-row">
-        <div class="form-group" style="flex: 1;">
-          <label for="task-form-phase" class="form-label">所屬階段分區</label>
-          <select id="task-form-phase" v-model="form.phaseId" class="form-select">
-            <option :value="''">（未指定分區 / 核心任務）</option>
-            <option
-              v-for="phase in projectStore.activeProject?.phases"
-              :key="phase.id"
-              :value="phase.id"
-            >{{ phase.title }}
-            </option>
-          </select>
-        </div>
-
-        <div class="form-group" style="flex: 1;">
-          <label for="task-form-priority" class="form-label">優先度</label>
-          <select id="task-form-priority" v-model="form.priority" class="form-select">
-            <option value="urgent">緊急優先</option>
-            <option value="high">高優先度</option>
-            <option value="medium">中優先度</option>
-            <option value="low">低優先度</option>
-          </select>
-        </div>
-      </div>
-
-      <div class="form-row">
-        <div class="form-group" style="flex: 1;">
-          <label for="task-form-assignee" class="form-label">任務負責人</label>
+      <div class="student-form-row">
+        <div class="form-group">
+          <label for="task-form-assignee" class="form-label">誰負責？</label>
           <select id="task-form-assignee" v-model="form.assigneeId" class="form-select">
-            <option :value="null">（未指派 / 待分派）</option>
+            <option :value="null">先不指定</option>
             <option
               v-for="member in assignableMembers"
               :key="member.id"
@@ -55,60 +30,75 @@
             >{{ member.name }}
             </option>
           </select>
-          <span v-if="!isLeader" style="font-size: 0.7rem; color: var(--text-muted); display: block; margin-top: 0.25rem;">
-            你可以自己接手或暫不指派。如需分配給其他組員，請和組長確認。
-          </span>
+          <p v-if="!isLeader" class="task-planning-note">你可以自己接手。要指定其他同學，請找組長幫忙。</p>
         </div>
-
-        <div class="form-group" style="flex: 1;">
-          <label for="task-form-hours" class="form-label">預估工時 (hr)</label>
-          <input
-            id="task-form-hours"
-            type="number"
-            v-model.number="form.estimatedHours"
-            class="form-input"
-            min="1"
-            max="120"
-            required
-          />
-        </div>
-      </div>
-
-      <div class="form-row">
-        <div class="form-group" style="flex: 1;">
-          <label for="task-form-due-date" class="form-label">截止日期</label>
+        <div class="form-group">
+          <label for="task-form-due-date" class="form-label">截止日期（選填）</label>
           <input id="task-form-due-date" type="date" v-model="form.dueDate" class="form-input" />
-        </div>
-        <div class="form-group" style="flex: 1;">
-          <label for="task-form-status" class="form-label">任務狀態</label>
-          <select id="task-form-status" v-model="form.status" class="form-select"
-            :aria-describedby="form.status === 'backlog' && form.assigneeId ? 'task-form-status-hint' : undefined">
-            <option value="backlog">待分派</option>
-            <option value="todo">待處理</option>
-            <option value="inprogress">進行中</option>
-            <option v-if="showReviewStatus" value="review">待審核</option>
-            <option v-if="showDoneStatus" value="done">已完成</option>
-            <option value="blocked">暫停/需協助</option>
-          </select>
-          <p v-if="form.status === 'backlog' && form.assigneeId" id="task-form-status-hint" class="task-planning-note">
-            「待分派」會清除負責人。若要保留指派，請改選「待處理」。
-          </p>
         </div>
       </div>
 
       <div class="form-group">
-        <label for="task-form-description" class="form-label">任務說明與完成條件</label>
+        <label for="task-form-description" class="form-label">做到什麼算完成？（選填）</label>
         <textarea
           id="task-form-description"
           v-model="form.description"
           class="form-textarea"
-          rows="3"
+          rows="2"
           placeholder="例如：整理三位同學的訪談內容，列出共同意見。"
         ></textarea>
       </div>
 
+      <details class="student-form-options" :open="isEdit || !!uiStore.modalPayload?.status">
+        <summary>任務設定（分區、優先度、預估時間、狀態）</summary>
+        <div class="student-form-fields">
+          <div class="student-form-row">
+            <div class="form-group">
+              <label for="task-form-phase" class="form-label">分區</label>
+              <select id="task-form-phase" v-model="form.phaseId" class="form-select">
+                <option value="">未指定分區</option>
+                <option v-for="phase in projectStore.activeProject?.phases" :key="phase.id" :value="phase.id">
+                  {{ phase.title }}
+                </option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="task-form-priority" class="form-label">優先度</label>
+              <select id="task-form-priority" v-model="form.priority" class="form-select">
+                <option value="urgent">緊急優先</option>
+                <option value="high">高優先度</option>
+                <option value="medium">中優先度</option>
+                <option value="low">低優先度</option>
+              </select>
+            </div>
+          </div>
+          <div class="student-form-row">
+            <div class="form-group">
+              <label for="task-form-hours" class="form-label">預估時間（小時）</label>
+              <input id="task-form-hours" v-model.number="form.estimatedHours" type="number" class="form-input"
+                min="1" max="120" required @invalid="revealTaskOptions" />
+            </div>
+            <div class="form-group">
+              <label for="task-form-status" class="form-label">任務狀態</label>
+              <select id="task-form-status" :value="effectiveStatus" class="form-select" @change="chooseStatus"
+                :aria-describedby="effectiveStatus === 'backlog' && form.assigneeId ? 'task-form-status-hint' : undefined">
+                <option value="backlog">待分派</option>
+                <option value="todo">待處理</option>
+                <option value="inprogress">進行中</option>
+                <option v-if="showReviewStatus" value="review">待審核</option>
+                <option v-if="showDoneStatus" value="done">已完成</option>
+                <option value="blocked">暫停/需協助</option>
+              </select>
+              <p v-if="effectiveStatus === 'backlog' && form.assigneeId" id="task-form-status-hint" class="task-planning-note">
+                「待分派」會清除負責人。若要保留指派，請改選「待處理」。
+              </p>
+            </div>
+          </div>
+        </div>
+      </details>
+
       <div class="modal-actions">
-        <button type="button" class="btn btn-secondary" @click="uiStore.closeModal()">
+        <button type="button" class="btn btn-secondary" :disabled="isSubmitting" @click="uiStore.closeModal()">
           取消
         </button>
         <button type="submit" class="btn btn-primary" :disabled="isSubmitting">
@@ -132,6 +122,7 @@ const projectStore = useProjectStore();
 const uiStore = useUiStore();
 
 const isSubmitting = ref(false);
+const automaticStatus = ref(true);
 
 const isEdit = computed(() => {
   return uiStore.activeModal === 'modal-task-form' && !!uiStore.modalPayload?.id;
@@ -175,10 +166,25 @@ const form = ref<TaskFormState>({
   description: ''
 });
 
+const effectiveStatus = computed<TaskStatusKey>(() =>
+  automaticStatus.value ? (form.value.assigneeId ? 'todo' : 'backlog') : form.value.status
+);
+
+function chooseStatus(event: Event) {
+  form.value.status = (event.currentTarget as HTMLSelectElement).value as TaskStatusKey;
+  automaticStatus.value = false;
+}
+
+function revealTaskOptions(event: Event) {
+  const options = (event.currentTarget as HTMLInputElement).closest('details');
+  if (options) options.open = true;
+}
+
 watch(() => uiStore.activeModal, (modalName) => {
   if (modalName === 'modal-task-form') {
     const payload = uiStore.modalPayload as Partial<Task> | null;
     const defaultPhaseId = projectStore.activeProject?.phases[0]?.id || '';
+    automaticStatus.value = !payload?.id && !payload?.status;
 
     if (payload && payload.id) {
       form.value = {
@@ -195,24 +201,25 @@ watch(() => uiStore.activeModal, (modalName) => {
       };
     } else {
       form.value = {
-        title: '',
+        title: payload?.title || '',
         phaseId: payload?.phaseId || defaultPhaseId,
         assigneeId: null,
         priority: 'medium',
         status: payload?.status || 'backlog',
         estimatedHours: 4,
         dueDate: '',
-        description: ''
+        description: payload?.description || ''
       };
     }
   }
 });
 
 async function handleSubmit() {
-  if (!projectStore.activeProject) return;
+  if (!projectStore.activeProject || isSubmitting.value) return;
+  const status = effectiveStatus.value;
 
   // 防呆：當任務狀態為進行中、待審核或已完成時，強制要求指派任務負責人
-  const requiresAssignee = ['inprogress', 'review', 'done'].includes(form.value.status);
+  const requiresAssignee = ['inprogress', 'review', 'done'].includes(status);
   if (requiresAssignee && !form.value.assigneeId) {
     uiStore.showToast('⚠️ 規則限制：「進行中」、「待審核」與「已完成」狀態的任務必須指派任務負責人！', 'warning');
     return;
@@ -222,6 +229,7 @@ async function handleSubmit() {
   try {
     const taskData = {
       ...form.value,
+      status,
       phaseId: form.value.phaseId || null
     };
     if (taskData.status === 'backlog') {
@@ -245,11 +253,6 @@ async function handleSubmit() {
   gap: 1rem;
 }
 
-.form-row {
-  display: flex;
-  gap: 0.85rem;
-}
-
 .modal-actions {
   display: flex;
   justify-content: flex-end;
@@ -257,10 +260,4 @@ async function handleSubmit() {
   margin-top: 0.5rem;
 }
 
-@media (max-width: 640px) {
-  .form-row {
-    flex-direction: column;
-    gap: 0.85rem;
-  }
-}
 </style>

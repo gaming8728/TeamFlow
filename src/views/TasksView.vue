@@ -3,6 +3,30 @@
     <WorkspaceHeader />
 
     <div v-if="projectStore.activeProject" class="tasks-management-wrapper">
+      <section v-if="showStarterTasks || showStarterInvite" class="card student-start" aria-labelledby="student-start-title">
+        <h2 id="student-start-title">開始小組分工</h2>
+        <div v-if="showStarterInvite" class="student-start-step">
+          <div>
+            <h3>邀請同學</h3>
+            <p>把邀請連結貼到班群或傳給組員，大家就能加入同一個專題。</p>
+          </div>
+          <button type="button" class="btn btn-secondary" @click="copyStarterInvite">
+            <AppIcon name="link" /> 複製邀請連結
+          </button>
+        </div>
+        <div v-if="showStarterTasks" class="student-start-step">
+          <div>
+            <h3>新增第一個任務</h3>
+            <p>先選一件要做的事，再填負責人和截止日。也可以用上方的「新增任務」自行填寫。</p>
+          </div>
+          <div class="student-starter-actions" role="group" aria-label="可套用的任務範例">
+            <button v-for="task in starterTasks" :key="task.title" type="button" class="btn btn-secondary"
+              @click="uiStore.openModal('modal-task-form', task)">
+              <AppIcon name="add" /> {{ task.title }}
+            </button>
+          </div>
+        </div>
+      </section>
       <TaskStatusList :key="projectStore.activeProject.id" :project="projectStore.activeProject"
         :tasks="matchingTasks" :phase-groups="isPhaseView ? phaseGroups : undefined">
         <template #controls>
@@ -73,30 +97,13 @@
         </template>
 
         <template #empty>
-          <!-- 專案尚未有任何分區或任務之初始空狀態 -->
-          <div v-if="projectStore.activeProject.phases.length === 0 && unphasedTasks.length === 0" class="empty-state card">
-            <div style="font-size: 2rem; margin-bottom: 0.5rem;"><AppIcon name="folder_open" /></div>
-            <h3 style="font-size: 1.15rem; font-weight: 600; margin-bottom: 0.5rem;">尚未建立階段分區</h3>
-            <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1.25rem;">
-              先產生分區建議，再依分區規劃任務。
-            </p>
-            <div style="display: flex; gap: 0.75rem; justify-content: center;">
-              <button type="button" class="btn btn-ai-sparkle" :disabled="isGenerating" @click="handleAIGeneratePhases">
-                <span><AppIcon name="auto_awesome" /></span> AI 規劃分區
-              </button>
-              <button v-if="canManagePhases" type="button" class="btn btn-secondary" @click="uiStore.openModal('modal-phase-form')">
-                <span><AppIcon name="folder_open" /></span> 新增分區
-              </button>
-            </div>
+          <div v-if="isFiltering" class="empty-state card">
+            <AppIcon name="search" class="empty-state-icon" />
+            <h3>查無符合條件的任務</h3>
+            <p>試試清除搜尋文字或調整篩選條件。</p>
           </div>
-
-          <!-- 搜尋/篩選無任何相符結果時的全局單一空狀態 (避免各分區重複出現 6 個空提示) -->
-          <div v-else class="empty-state card" style="padding: 2.5rem 1rem;">
-            <div style="font-size: 2rem; margin-bottom: 0.5rem;"><AppIcon name="search" /></div>
-            <h3 style="font-size: 1.1rem; font-weight: 600; margin-bottom: 0.35rem;">{{ isFiltering ? '查無符合條件的任務' : '尚未新增任務' }}</h3>
-            <p v-if="isFiltering" style="color: var(--text-muted); font-size: 0.85rem;">
-              目前設定之關鍵字或篩選條件未找到任何任務，請嘗試清除關鍵字或調整篩選項目。
-            </p>
+          <div v-else-if="!showStarterTasks" class="empty-state card">
+            <h3>這裡還沒有任務</h3>
           </div>
         </template>
 
@@ -220,6 +227,7 @@ import AppIcon from '../components/common/AppIcon.vue';
 import TaskListActions from '../components/tasks/TaskListActions.vue';
 import TaskStatusList from '../components/tasks/TaskStatusList.vue';
 import { taskLabel } from '../utils/task-label';
+import { projectInviteLink } from '../utils/project-invite';
 
 const projectStore = useProjectStore();
 const uiStore = useUiStore();
@@ -251,6 +259,31 @@ const sortedPhases = computed(() => {
 const selectedPhase = computed(() => sortedPhases.value.find(phase => phase.id === route.query.phase));
 const visiblePhases = computed(() => selectedPhase.value ? [selectedPhase.value] : sortedPhases.value);
 const isPhaseView = computed(() => groupByPhase.value || !!selectedPhase.value);
+const showStarterTasks = computed(() =>
+  projectStore.activeProject?.status === 'active' && !projectStore.activeProject.tasks.length
+  && !selectedPhase.value && !isFiltering.value
+);
+const showStarterInvite = computed(() => {
+  const project = projectStore.activeProject;
+  return project?.status === 'active' && projectStore.isLeader && project.members.length === 1
+    && !!project.inviteCode && !selectedPhase.value && !isFiltering.value;
+});
+const starterTasks = [
+  { title: '找資料', description: '整理和主題有關的資料，記下來源並分享給組員。' },
+  { title: '完成初稿', description: '先完成負責的簡報、報告或作品初稿，讓組員可以一起看。' },
+  { title: '交件前檢查', description: '對照老師的要求，確認內容、格式和交件方式。' }
+];
+
+async function copyStarterInvite() {
+  const code = projectStore.activeProject?.inviteCode;
+  if (!code) return;
+  try {
+    await navigator.clipboard.writeText(projectInviteLink(router.resolve({ name: 'Projects' }).href, code));
+    uiStore.showToast('已複製邀請連結。', 'success');
+  } catch {
+    uiStore.showToast('無法複製連結，請到「專題設定」查看邀請碼。', 'warning');
+  }
+}
 
 function changeGrouping(byPhase: boolean) {
   groupByPhase.value = byPhase;
@@ -268,10 +301,6 @@ function togglePhaseCollapse(phaseId: string) {
 function getPhaseTasks(phaseId: string): Task[] {
   return (projectStore.activeProject?.tasks || []).filter(t => t.phaseId === phaseId);
 }
-
-const unphasedTasks = computed<Task[]>(() => {
-  return (projectStore.activeProject?.tasks || []).filter(t => !t.phaseId);
-});
 
 const matchingTasks = computed(() => {
   const keyword = filterKeyword.value.trim().toLowerCase();
