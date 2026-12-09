@@ -387,20 +387,36 @@ function readProjectInvite(input) {
 function deduplicateActivities(activitiesList) {
   if (!Array.isArray(activitiesList)) return [];
   const result = [];
+  const seenIds = new Set();
+  const timesByActor = new Map();
+  const windowMs = 3000;
+
   for (const act of activitiesList) {
     if (!act || typeof act !== 'object') continue;
-    const isDup = result.some(prev => {
-      if (prev.id && act.id && prev.id === act.id) return true;
-      if (prev.actorId === act.actorId && prev.action === act.action) {
-        const t1 = new Date(prev.date || 0).getTime();
-        const t2 = new Date(act.date || 0).getTime();
-        if (Math.abs(t1 - t2) < 3000) return true;
+    if (act.id && seenIds.has(act.id)) continue;
+
+    const time = new Date(act.date || 0).getTime();
+    if (Number.isFinite(time)) {
+      let timesByAction = timesByActor.get(act.actorId);
+      if (!timesByAction) {
+        timesByAction = new Map();
+        timesByActor.set(act.actorId, timesByAction);
       }
-      return false;
-    });
-    if (!isDup) {
-      result.push(act);
+      let times = timesByAction.get(act.action);
+      if (!times) {
+        times = new Map();
+        timesByAction.set(act.action, times);
+      }
+
+      // Each bucket holds at most one accepted entry. Only adjacent buckets can overlap the window.
+      const bucket = Math.floor(time / windowMs);
+      const previous = times.get(bucket - 1) ?? -Infinity;
+      const next = times.get(bucket + 1) ?? Infinity;
+      if (times.has(bucket) || Math.abs(time - previous) < windowMs || Math.abs(time - next) < windowMs) continue;
+      times.set(bucket, time);
     }
+    if (act.id) seenIds.add(act.id);
+    result.push(act);
   }
   return result;
 }
@@ -573,9 +589,8 @@ function cleanExpiredTickets() {
     }
   }
 }
-setInterval(cleanExpiredTickets, 60000);
-
 function broadcastSyncEvent(eventData) {
+  if (sseClients.size === 0) return;
   const payload = `data: ${JSON.stringify(eventData)}\n\n`;
   for (const client of sseClients) {
     try {
@@ -601,7 +616,7 @@ async function handleRequest(req, res) {
   const pathname = parsedUrl.pathname;
   const method = req.method.toUpperCase();
 
-  if (pathname.startsWith('/api/')) {
+  if (pathname.startsWith('/api/') && method !== 'OPTIONS') {
     try {
       await initSchema();
     } catch (error) {
@@ -731,7 +746,7 @@ async function handleRequest(req, res) {
           totalTasks: Number(totals.total_tasks),
           completedTasks: Number(totals.completed_tasks),
           memberCount: Number(totals.member_count)
-        }, { 'Cache-Control': 'no-store' });
+        }, { 'Cache-Control': 'public, max-age=0, s-maxage=60' });
         return;
       }
 
@@ -2263,10 +2278,7 @@ async function handleRequest(req, res) {
           }
 
           // 活動紀錄寫入去重：防範短時間內重複寫入一模一樣的 Activity Log
-          let existingActivities = null;
-          if (Array.isArray(body.activities)) {
-            existingActivities = deduplicateActivities(body.activities);
-          }
+          let existingActivities = Array.isArray(body.activities) ? body.activities : null;
           if (body.activityLog) {
             const newAct = {
               id: 'act_' + crypto.randomBytes(6).toString('hex'),
@@ -2283,9 +2295,11 @@ async function handleRequest(req, res) {
               const history = await db.prepare('SELECT activities_json FROM tasks WHERE id = ?').get(taskId);
               existingActivities = JSON.parse(history?.activities_json || '[]');
             }
-            existingActivities = deduplicateActivities([...existingActivities, newAct]);
+            existingActivities.push(newAct);
           }
-          const updatedActivitiesJson = existingActivities === null ? null : JSON.stringify(existingActivities);
+          const updatedActivitiesJson = existingActivities === null
+            ? null
+            : JSON.stringify(deduplicateActivities(existingActivities));
 
           const saved = await db.prepare(`
             UPDATE tasks SET

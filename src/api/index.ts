@@ -215,7 +215,10 @@ class ApiClient {
 
   // --- Auth ---
   getActivitySummary(signal: AbortSignal) {
-    return this.request<ActivitySummary>('/api/public/activity-summary', { cache: 'no-store', signal });
+    return fetch('/api/public/activity-summary', { signal }).then(response => {
+      if (!response.ok) throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+      return response.json() as Promise<ActivitySummary>;
+    });
   }
 
   async login(credentials: { email: string; password: string }): Promise<{ success: boolean; token: string; user: User }> {

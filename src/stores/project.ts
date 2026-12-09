@@ -7,6 +7,9 @@ import { useUiStore } from './ui';
 import { useWorkspaceStore } from './workspace';
 import type { Project, Task, Phase, InvisibleContribution, NotificationItem, SyncStatus } from '../types';
 
+const SYNC_INTERVAL_MS = 30_000;
+const QUIET_SYNC_INTERVAL_MS = 60_000;
+
 export const useProjectStore = defineStore('project', () => {
   const authStore = useAuthStore();
   const uiStore = useUiStore();
@@ -45,7 +48,7 @@ export const useProjectStore = defineStore('project', () => {
 
   // SSE Sync
   let eventSource: EventSource | null = null;
-  let pollingTimer: any = null;
+  let pollingTimer: ReturnType<typeof setTimeout> | null = null;
   let reconnectTimer: any = null;
   let reconnectAttempts = 0;
   let syncGeneration = 0;
@@ -815,11 +818,10 @@ export const useProjectStore = defineStore('project', () => {
   }
 
   async function checkSyncStatus(generation: number) {
-    if (isSyncStarting || document.hidden || !authStore.isLoggedIn) return;
     isSyncStarting = true;
     try {
       const status = await api.getSyncStatus();
-      if (generation !== syncGeneration) return;
+      if (generation !== syncGeneration) return SYNC_INTERVAL_MS;
       const previous = new Map(lastStatus?.projects.map(project => [project.id, project]));
       let refreshSummaries = !lastStatus || previous.size !== status.projects.length;
       const changedDetails = new Set<string>();
@@ -837,23 +839,39 @@ export const useProjectStore = defineStore('project', () => {
       if (refreshSummaries) {
         api.invalidateGet('/api/projects');
         await fetchProjects();
-        if (generation !== syncGeneration) return;
+        if (generation !== syncGeneration) return SYNC_INTERVAL_MS;
       }
       const id = activeProjectId.value;
-      if (needsProjectDetails.value && id && (changedDetails.has(id) || activeProject.value?.id !== id)) {
-        if (!await fetchActiveProject(id, true)) return;
-        if (generation !== syncGeneration) return;
+      const refreshDetail = needsProjectDetails.value && id && (changedDetails.has(id) || activeProject.value?.id !== id);
+      if (id && refreshDetail) {
+        if (!await fetchActiveProject(id, true)) return SYNC_INTERVAL_MS;
+        if (generation !== syncGeneration) return SYNC_INTERVAL_MS;
       }
-      if (status.notifications !== lastStatus?.notifications) {
+      const refreshNotifications = status.notifications !== lastStatus?.notifications;
+      if (refreshNotifications) {
         api.invalidateGet('/api/notifications');
-        if (!await fetchNotifications(!!lastStatus)) return;
+        if (!await fetchNotifications(!!lastStatus)) return SYNC_INTERVAL_MS;
       }
       if (generation === syncGeneration) lastStatus = status;
+      return refreshSummaries || changedDetails.size > 0 || refreshDetail || refreshNotifications
+        ? SYNC_INTERVAL_MS
+        : QUIET_SYNC_INTERVAL_MS;
     } catch {
       // Keep the last applied revisions so the next foreground check retries.
+      return SYNC_INTERVAL_MS;
     } finally {
       if (generation === syncGeneration) isSyncStarting = false;
     }
+  }
+
+  async function pollSyncStatus(generation: number) {
+    if (generation !== syncGeneration || document.hidden || !authStore.isLoggedIn) return;
+    const nextInterval = await checkSyncStatus(generation);
+    if (generation !== syncGeneration || document.hidden || !authStore.isLoggedIn) return;
+    pollingTimer = setTimeout(() => {
+      pollingTimer = null;
+      void pollSyncStatus(generation);
+    }, nextInterval);
   }
 
   function resumeSync() {
@@ -875,10 +893,8 @@ export const useProjectStore = defineStore('project', () => {
     }
 
     if (shortSync) {
-      if (pollingTimer) return;
-      const generation = syncGeneration;
-      pollingTimer = setInterval(() => void checkSyncStatus(generation), 30000);
-      await checkSyncStatus(generation);
+      if (pollingTimer || isSyncStarting) return;
+      await pollSyncStatus(syncGeneration);
       return;
     }
 
@@ -979,7 +995,8 @@ export const useProjectStore = defineStore('project', () => {
       eventSource = null;
     }
     if (pollingTimer) {
-      clearInterval(pollingTimer);
+      if (shortSync) clearTimeout(pollingTimer);
+      else clearInterval(pollingTimer);
       pollingTimer = null;
     }
     if (reconnectTimer) {

@@ -105,7 +105,7 @@ function resetIdleTimer() {
   if (isIdle) {
     // 從閒置中喚醒：若分頁可見且已登入，立即恢復同步並更新資料
     isIdle = false;
-    if (!document.hidden && authStore.isLoggedIn) {
+    if (!document.hidden && projectPage.value) {
       projectStore.resumeSync();
     }
   }
@@ -141,8 +141,8 @@ watch(detailProjectId, id => {
   if (id) void projectStore.fetchActiveProject(id);
 }, { immediate: true });
 
-watch(() => authStore.isLoggedIn, (isLoggedIn) => {
-  if (!isLoggedIn) {
+watch(() => !!projectPage.value, (hasProjectPage) => {
+  if (!hasProjectPage) {
     projectStore.stopRealtimeSync();
     return;
   }
@@ -155,7 +155,7 @@ watch(() => authStore.isLoggedIn, (isLoggedIn) => {
 function handleVisibilityChange() {
   if (document.hidden) {
     projectStore.stopRealtimeSync();
-  } else if (authStore.isLoggedIn) {
+  } else if (projectPage.value) {
     isIdle = false;
     resetIdleTimer();
     projectStore.resumeSync();

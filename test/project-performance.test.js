@@ -46,10 +46,7 @@ test('schema upgrades and project hot paths', async t => {
   const apiInstance = newInstance();
   await apiInstance.initSchema();
   const apiDb = apiInstance.db;
-  const schedule = global.setInterval;
-  const mock = t.mock.method(global, 'setInterval', (...args) => schedule(...args).unref());
   const server = createServer(require('../server'));
-  mock.mock.restore();
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(() => new Promise(resolve => {
@@ -107,6 +104,21 @@ test('schema upgrades and project hot paths', async t => {
     const after = await history.get();
     assert.equal(after.comments_json, before.comments_json);
     assert.equal(JSON.parse(after.activities_json).at(-1).action, 'custom activity');
+  });
+
+  await t.test('activity deduplication retains insertion order and checks both sides of the time window', async () => {
+    const activities = [
+      { id: 'first', actorId: leader, action: 'edit', date: 6000 },
+      { id: 'earlier', actorId: leader, action: 'edit', date: 3001 },
+      { id: 'later', actorId: leader, action: 'edit', date: 8999 },
+      { id: 'boundary', actorId: leader, action: 'edit', date: 3000 },
+      { id: 'first', actorId: member, action: 'review', date: 'invalid' },
+      { id: 'earlier', actorId: member, action: 'edit', date: 6000 },
+      { id: 'invalid-date', actorId: leader, action: 'edit', date: 'invalid' },
+    ];
+    assert.equal((await request('/tasks/task_001', leader, { activities }, 'PUT')).status, 200);
+    const { activities_json } = await apiDb.prepare("SELECT activities_json FROM tasks WHERE id = 'task_001'").get();
+    assert.deepEqual(JSON.parse(activities_json), [activities[0], activities[3], activities[5], activities[6]]);
   });
 
   await t.test('repeat mark-all-read does not bump the notification revision', async () => {
@@ -171,7 +183,7 @@ test('schema upgrades and project hot paths', async t => {
     const url = 'http://127.0.0.1:' + server.address().port + '/api/public/activity-summary';
     const initial = await fetch(url);
     assert.equal(initial.status, 200);
-    assert.equal(initial.headers.get('cache-control'), 'no-store');
+    assert.equal(initial.headers.get('cache-control'), 'public, max-age=0, s-maxage=60');
     assert.deepEqual(await initial.json(), { totalTasks: 1, completedTasks: 0, memberCount: 2 });
 
     const created = await request('/projects', leader, { title: '統計驗證專案' });
