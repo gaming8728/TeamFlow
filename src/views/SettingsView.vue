@@ -1,6 +1,5 @@
 <template>
   <div class="view-container">
-    <WorkspaceHeader />
 
     <div v-if="projectStore.activeProject" class="settings-content">
       <!-- Project Basic Settings -->
@@ -128,7 +127,6 @@ import { useRouter } from 'vue-router';
 import { projectInviteLink } from '../utils/project-invite';
 import { useProjectStore } from '../stores/project';
 import { useUiStore } from '../stores/ui';
-import WorkspaceHeader from '../components/layout/WorkspaceHeader.vue';
 
 const router = useRouter();
 const projectStore = useProjectStore();

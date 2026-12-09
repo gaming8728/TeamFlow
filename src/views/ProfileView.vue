@@ -92,7 +92,7 @@
           <p v-else>{{ workspace.error || '尚未加入學校。' }}</p>
         </section>
         <div class="card profile-access-card">
-          <h2>登入方式與帳號授權</h2>
+          <h2>綁定授權</h2>
           <section class="profile-account-access profile-access-item" aria-labelledby="profile-account-title">
             <div class="profile-account-row">
               <div>
@@ -140,7 +140,12 @@
                 </p>
                 <p v-else-if="moruBusy" role="status">正在讀取授權狀態…</p>
               </div>
-              <AppIcon v-if="moruStatus?.linked" name="verified" class="profile-access-confirmed" />
+              <div v-if="moruStatus?.linked" class="profile-access-actions">
+                <button type="button" class="btn btn-danger btn-sm" :disabled="moruBusy" @click="handleMoruRevoke">
+                  {{ moruBusy ? '解除中…' : '解除授權' }}
+                </button>
+                <AppIcon name="verified" class="profile-access-confirmed" />
+              </div>
               <button v-else-if="moruStatus?.pending" type="button" class="btn btn-secondary btn-sm"
                       :disabled="moruBusy" @click="handleMoruRevoke">
                 {{ moruBusy ? '解除中…' : '解除授權' }}
@@ -151,14 +156,6 @@
               </button>
               <a v-else-if="moruStatus" :href="moruUrl" target="_blank" rel="noopener noreferrer"
                 class="btn btn-secondary btn-sm" aria-label="前往 Moru 進行授權（另開視窗）">前往授權</a>
-            </div>
-            <p v-if="moruStatus?.linked || moruStatus?.pending" class="profile-password-status">
-              解除後，Moru 需要重新取得授權才能查詢你的專題或提交評分。
-            </p>
-            <div v-if="moruStatus?.linked" class="profile-access-secondary-action">
-              <button type="button" class="btn btn-danger btn-sm" :disabled="moruBusy" @click="handleMoruRevoke">
-                {{ moruBusy ? '解除中…' : '解除授權' }}
-              </button>
             </div>
             <p v-if="moruError" class="conversation-error" role="alert">{{ moruError }}</p>
           </section>

@@ -248,8 +248,10 @@
 }
 
 .kanban-board-container {
+  --kanban-column-min-width: 220px;
   display: grid;
-  grid-template-columns: repeat(6, minmax(220px, 1fr));
+  grid-template-columns: repeat(var(--kanban-column-count, 6), minmax(var(--kanban-column-min-width), 1fr));
+  align-items: stretch;
   gap: 0.85rem;
   overflow-x: auto;
   overflow-y: hidden;
@@ -300,13 +302,17 @@
 }
 
 .kanban-col-header {
+  --kanban-header-control-size: 36px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   margin-bottom: 0.75rem;
   padding: 0.2rem 0.25rem;
+  min-block-size: calc(var(--kanban-header-control-size) + 0.4rem);
   flex-shrink: 0;
 }
+
+.kanban-col-header > .btn-icon { block-size: var(--kanban-header-control-size); }
 
 .kanban-col-title {
   font-size: 0.875rem;

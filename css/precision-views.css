@@ -382,18 +382,17 @@
 .workspace-tab .tab-badge { font-family: var(--font-mono); background: var(--bg-hover); color: var(--text-secondary); }
 .workspace-label-short, .project-workspace-disclosure { display: none; }
 
-.app-main .view-container:has(> .project-workspace) { max-width: none; }
+.app-main > .project-workspace ~ .view-container { max-width: none; padding-top: 0; }
 .view-container > :is(.my-tasks-container, .members-view-content, .dashboard-content, .dashboard-skeleton) { margin-inline: auto; }
 .my-tasks-container, .members-view-content { max-width: 64rem; }
 .dashboard-content, .dashboard-skeleton { max-width: 72rem; }
-.kanban-wrapper .kanban-board-container { grid-template-columns: repeat(6, minmax(178px, 1fr)); gap: 12px; }
+.kanban-wrapper .kanban-board-container { --kanban-column-min-width: 178px; gap: 12px; }
 .kanban-wrapper .kanban-col { min-width: 0; box-shadow: none; }
 .kanban-wrapper .kanban-card-footer { flex-wrap: wrap; }
-.view-container > .project-workspace {
-  margin-inline: calc(-1 * var(--page-margin));
+.app-main > .project-workspace {
   padding-inline: var(--page-margin);
 }
-.task-workspace-view > .project-workspace { margin-bottom: 0; }
+.project-workspace.project-workspace--tasks { margin-bottom: 0; }
 .task-view-tools {
   padding: 12px 16px;
   margin-bottom: 24px;
@@ -493,7 +492,7 @@
 .status-task-assignee { font-size: 0.75rem; color: var(--text-muted); grid-column: 1; grid-row: 3; overflow-wrap: anywhere; }
 
 @media (min-width: 901px) {
-  .app-main .view-container:has(> .project-workspace) { padding-top: 24px; }
+  .app-main > .project-workspace { padding-top: 24px; }
   .project-workspace-heading { margin-bottom: 8px; }
   .workspace-tab { min-height: 40px; font-size: 0.8125rem; }
   .status-task-rows { gap: 0; overflow: hidden; border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); }
@@ -885,14 +884,12 @@
 .profile-access-item .profile-account-row h3 { margin: 0; font-size: 0.75rem; }
 .profile-access-item .profile-account-row p { font-size: 0.75rem; }
 .profile-access-item .profile-access-confirmed { color: var(--color-success); }
-.profile-access-secondary-action { display: flex; justify-content: flex-end; margin-top: 8px; }
+.profile-access-actions { display: flex; flex-shrink: 0; align-items: center; gap: 8px; }
 .profile-footer-actions { display: flex; justify-content: flex-end; border-top: 1px solid var(--border-subtle); padding-top: 12px; }
 .profile-projects .empty-list { color: var(--text-muted); font-size: 0.875rem; }
 .moru-connect.card { margin: var(--page-margin) auto; width: min(36rem, calc(100% - 2 * var(--page-margin))); }
 
 @media (max-width: 900px) {
-  .task-workspace-view .workspace-tabs { padding-inline: var(--page-margin); }
-  .project-workspace { margin-top: calc(-1 * var(--page-margin)); }
   .project-workspace-heading {
     position: absolute;
     width: 1px;

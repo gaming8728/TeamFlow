@@ -1,6 +1,5 @@
 <template>
   <div class="view-container">
-    <WorkspaceHeader />
 
     <div v-if="projectStore.activeProject" class="members-view-content">
       <div class="card member-directory">
@@ -103,7 +102,6 @@ import { computed } from 'vue';
 import { useAuthStore } from '../stores/auth';
 import { useProjectStore } from '../stores/project';
 import { useUiStore } from '../stores/ui';
-import WorkspaceHeader from '../components/layout/WorkspaceHeader.vue';
 import UserAvatar from '../components/common/UserAvatar.vue';
 
 const authStore = useAuthStore();

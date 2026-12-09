@@ -1,6 +1,5 @@
 <template>
   <div class="view-container">
-    <WorkspaceHeader />
 
     <div v-if="projectStore.activeProject" class="my-tasks-container">
       <section v-for="group in personalGroups" :key="group.title" class="card personal-task-section">
@@ -158,7 +157,6 @@ import { useAuthStore } from '../stores/auth';
 import { useProjectStore } from '../stores/project';
 import { useUiStore } from '../stores/ui';
 import { taskLabel } from '../utils/task-label';
-import WorkspaceHeader from '../components/layout/WorkspaceHeader.vue';
 import ConversationGradePanel from '../components/dashboard/ConversationGradePanel.vue';
 
 const authStore = useAuthStore();

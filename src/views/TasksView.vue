@@ -1,6 +1,5 @@
 <template>
   <div class="view-container task-workspace-view">
-    <WorkspaceHeader />
 
     <div v-if="projectStore.activeProject" class="tasks-management-wrapper">
       <TaskStatusList :key="projectStore.activeProject.id" :project="projectStore.activeProject"
@@ -220,7 +219,6 @@ import { useProjectStore } from '../stores/project';
 import { useUiStore } from '../stores/ui';
 import { api, type GeneratedPhase } from '../api';
 import type { Task, Phase } from '../types';
-import WorkspaceHeader from '../components/layout/WorkspaceHeader.vue';
 import ModalWrapper from '../components/modals/ModalWrapper.vue';
 import AppIcon from '../components/common/AppIcon.vue';
 import TaskListActions from '../components/tasks/TaskListActions.vue';

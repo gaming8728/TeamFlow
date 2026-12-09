@@ -8,6 +8,7 @@
 
     <!-- Main View Viewport -->
     <main id="main-content" class="app-main" tabindex="-1" :inert="!!uiStore.activeModal">
+      <WorkspaceHeader v-if="isWorkspacePage" :class="{ 'project-workspace--tasks': route.name === 'Tasks' }" />
       <div v-if="projectStore.observation && !projectStore.activeProject" class="view-container">
         <p v-if="observationError" role="alert">{{ observationError }}</p>
         <p v-else role="status">載入專題工作區中…</p>
@@ -54,6 +55,7 @@ import { useProjectStore } from './stores/project';
 import { useUiStore } from './stores/ui';
 
 import Navbar from './components/layout/Navbar.vue';
+import WorkspaceHeader from './components/layout/WorkspaceHeader.vue';
 import ChatWidget from './components/common/ChatWidget.vue';
 import ToastContainer from './components/common/ToastContainer.vue';
 import ConfettiCanvas from './components/common/ConfettiCanvas.vue';
@@ -69,6 +71,7 @@ import ProjectJoinModal from './components/modals/ProjectJoinModal.vue';
 import ProjectInfoModal from './components/modals/ProjectInfoModal.vue';
 
 const route = useRoute();
+const isWorkspacePage = computed(() => ['Dashboard', 'Tasks', 'MyTasks', 'Kanban', 'Members', 'Settings'].includes(String(route.name)));
 const authStore = useAuthStore();
 const projectStore = useProjectStore();
 const uiStore = useUiStore();

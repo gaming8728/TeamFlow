@@ -44,9 +44,10 @@
       </button>
     </div>
 
-    <!-- Kanban Board 6 Columns Container -->
+    <!-- Kanban Board Columns -->
     <div
       class="kanban-board-container"
+      :style="{ '--kanban-column-count': visibleColumns.length }"
       ref="boardContainerRef"
       @touchstart.passive="handleBoardTouchStart"
       @touchend.passive="handleBoardTouchEnd"
@@ -335,6 +336,5 @@ async function handleCardTouchEnd(e: TouchEvent) {
   font-size: 0.8rem;
   border: 1px dashed var(--border-subtle);
   border-radius: var(--radius-md);
-  margin-top: 0.5rem;
 }
 </style>

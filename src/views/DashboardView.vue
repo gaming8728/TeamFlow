@@ -1,6 +1,5 @@
 <template>
   <div class="view-container">
-    <WorkspaceHeader />
 
     <!-- Skeleton Loading 骨架屏：切換專案或載入中時顯示，避免閃爍舊專案畫面 -->
     <div v-if="projectStore.isLoading || !projectStore.activeProject" class="dashboard-skeleton">
@@ -126,7 +125,6 @@ import AppIcon from '../components/common/AppIcon.vue';
 import { computed } from 'vue';
 import { useProjectStore } from '../stores/project';
 import { useUiStore } from '../stores/ui';
-import WorkspaceHeader from '../components/layout/WorkspaceHeader.vue';
 import ProjectRoadmap from '../components/dashboard/ProjectRoadmap.vue';
 
 const projectStore = useProjectStore();
