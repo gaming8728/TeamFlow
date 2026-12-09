@@ -102,15 +102,22 @@
         <template v-if="isPhaseView" #group-header="{ group }">
           <header v-if="group.phase" class="task-phase-heading">
             <div class="task-phase-heading-row">
-              <h2>
-                <button type="button" class="phase-toggle text-action" :aria-expanded="!group.collapsed" @click="togglePhaseCollapse(group.key)">
-                  <AppIcon :name="group.collapsed ? 'chevron_right' : 'expand_more'" />
-                  <strong>{{ group.label }}</strong>
-                  <span class="mono-metadata">
-                    {{ isFiltering ? `${group.tasks.length} / ${group.totalTasks}` : group.tasks.length }}
-                  </span>
+              <div class="task-phase-title">
+                <h2>
+                  <button type="button" class="phase-toggle text-action" :aria-expanded="!group.collapsed" @click="togglePhaseCollapse(group.key)">
+                    <AppIcon :name="group.collapsed ? 'chevron_right' : 'expand_more'" />
+                    <strong>{{ group.label }}</strong>
+                    <span class="mono-metadata">
+                      {{ isFiltering ? `${group.tasks.length} / ${group.totalTasks}` : group.tasks.length }}
+                    </span>
+                  </button>
+                </h2>
+                <button type="button" class="btn btn-icon task-phase-info"
+                  :aria-label="`查看「${group.label}」的分區目標`" aria-haspopup="dialog" title="查看分區目標"
+                  @click="uiStore.openModal('modal-phase-goal', group.phase)">
+                  <AppIcon name="info" />
                 </button>
-              </h2>
+              </div>
 
               <div class="task-phase-actions">
                 <!-- 為目前的分區生成任務 -->
@@ -151,7 +158,6 @@
               </div>
             </div>
 
-            <p v-if="group.phase.goal" class="task-phase-goal"><AppIcon name="flag" /> 分區目標：{{ group.phase.goal }}</p>
           </header>
           <header v-else class="status-task-group-heading">
             <AppIcon name="push_pin" />
@@ -177,6 +183,14 @@
       </p>
       <router-link to="/projects" class="btn btn-primary">前往專案總覽</router-link>
     </div>
+
+    <ModalWrapper name="modal-phase-goal" max-width="480px">
+      <template #title>分區目標</template>
+      <div v-if="goalPhase" class="task-phase-goal">
+        <h2>{{ goalPhase.title }}</h2>
+        <p>{{ goalPhase.goal?.trim() || '此分區尚未設定目標。' }}</p>
+      </div>
+    </ModalWrapper>
 
     <ModalWrapper name="modal-ai-phase-suggestions">
       <template #title>Gemini 分區建議</template>
@@ -219,6 +233,7 @@ const filterStatus = ref('all');
 const filterPriority = ref('all');
 const isGenerating = ref(false);
 const phaseSuggestions = ref<GeneratedPhase[]>([]);
+const goalPhase = computed(() => uiStore.activeModal === 'modal-phase-goal' ? uiStore.modalPayload as Phase : null);
 const canManagePhases = computed(() => projectStore.activeProject?.canManagePhases ?? projectStore.isLeader);
 
 const isFiltering = computed(() => {

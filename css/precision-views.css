@@ -386,11 +386,16 @@
   gap: 8px;
 }
 .task-phase-heading-row { justify-content: space-between; }
-.task-phase-heading-row h2 { min-width: 0; font: 600 0.9375rem/1.5 var(--font-body); }
+.task-phase-title { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.task-phase-title h2 { min-width: 0; font: 600 0.9375rem/1.5 var(--font-body); }
+.task-phase-info { flex: none; }
 .phase-toggle { text-align: start; }
-.phase-toggle > strong, .task-phase-goal { overflow-wrap: anywhere; }
+.phase-toggle > strong { min-width: 0; overflow-wrap: anywhere; }
 .task-phase-actions { gap: 4px; }
-.task-phase-goal, .task-phase-empty {
+.task-phase-goal { overflow-wrap: anywhere; }
+.task-phase-goal h2 { font: 600 0.9375rem/1.5 var(--font-body); }
+.task-phase-goal p { margin-top: 8px; white-space: pre-wrap; }
+.task-phase-empty {
   margin: 4px 0 0;
   color: var(--text-muted);
   overflow-wrap: anywhere;
