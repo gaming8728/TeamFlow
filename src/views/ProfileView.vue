@@ -97,9 +97,12 @@
             <div class="profile-account-row">
               <div>
                 <h3 id="profile-account-title">Google 帳號綁定</h3>
-                <p>{{ authStore.currentUser.googleLinked ? '已綁定 Google 帳號' : '尚未綁定 Google 帳號' }}</p>
+                <p :class="{ 'profile-access-confirmed': authStore.currentUser.googleLinked }">
+                  {{ authStore.currentUser.googleLinked ? '已綁定 Google 帳號' : '尚未綁定 Google 帳號' }}
+                </p>
               </div>
-              <button v-if="!authStore.currentUser.googleLinked" type="button" class="btn btn-secondary btn-sm" :disabled="accountBusy" @click="handleGoogleLink">
+              <AppIcon v-if="authStore.currentUser.googleLinked" name="verified" class="profile-access-confirmed" />
+              <button v-else type="button" class="btn btn-secondary btn-sm" :disabled="accountBusy" @click="handleGoogleLink">
                 綁定帳號
               </button>
             </div>
@@ -108,14 +111,17 @@
             <div class="profile-account-row">
               <div>
                 <h3 id="profile-password-title">Email 登入密碼</h3>
-                <p :class="{ 'password-is-set': authStore.currentUser.hasPassword }">
+                <p :class="{ 'profile-access-confirmed': authStore.currentUser.hasPassword }">
                   {{ authStore.currentUser.hasPassword ? '已設定安全密碼' : '尚未設定密碼' }}
                 </p>
               </div>
-              <AppIcon v-if="authStore.currentUser.hasPassword" name="verified" class="password-is-set" />
+              <AppIcon v-if="authStore.currentUser.hasPassword" name="verified" class="profile-access-confirmed" />
+              <button v-else-if="authStore.currentUser.googleLinked" type="button" class="btn btn-secondary btn-sm"
+                :aria-expanded="showPasswordForm" aria-controls="profile-password-form" :disabled="accountBusy"
+                @click="showPasswordForm = !showPasswordForm">{{ showPasswordForm ? '收合' : '設定密碼' }}</button>
             </div>
-            <form v-if="!authStore.currentUser.hasPassword && authStore.currentUser.googleLinked"
-              class="profile-password-form" @submit.prevent="handleSetPassword">
+            <form v-if="!authStore.currentUser.hasPassword && authStore.currentUser.googleLinked && showPasswordForm"
+              id="profile-password-form" class="profile-password-form" @submit.prevent="handleSetPassword">
               <p class="profile-password-status">設定密碼後，也可以用上方的 Email 登入。</p>
               <label for="profile-new-password" class="form-label">設定登入密碼</label>
               <input id="profile-new-password" v-model="newPassword" class="form-input" type="password" autocomplete="new-password" minlength="6" required />
@@ -129,12 +135,13 @@
             <div class="profile-account-row">
               <div>
                 <h3 id="profile-moru-title">Moru 授權狀態</h3>
-                <p v-if="moruStatus" role="status">
+                <p v-if="moruStatus" role="status" :class="{ 'profile-access-confirmed': moruStatus.linked }">
                   {{ moruStatus.linked ? '已授權 Moru' : moruStatus.pending ? '有未完成的 Moru 授權' : '尚未授權 Moru 串接' }}
                 </p>
                 <p v-else-if="moruBusy" role="status">正在讀取授權狀態…</p>
               </div>
-              <button v-if="moruStatus?.linked || moruStatus?.pending" type="button" class="btn btn-danger btn-sm"
+              <AppIcon v-if="moruStatus?.linked" name="verified" class="profile-access-confirmed" />
+              <button v-else-if="moruStatus?.pending" type="button" class="btn btn-secondary btn-sm"
                       :disabled="moruBusy" @click="handleMoruRevoke">
                 {{ moruBusy ? '解除中…' : '解除授權' }}
               </button>
@@ -148,6 +155,11 @@
             <p v-if="moruStatus?.linked || moruStatus?.pending" class="profile-password-status">
               解除後，Moru 需要重新取得授權才能查詢你的專題或提交評分。
             </p>
+            <div v-if="moruStatus?.linked" class="profile-access-secondary-action">
+              <button type="button" class="btn btn-danger btn-sm" :disabled="moruBusy" @click="handleMoruRevoke">
+                {{ moruBusy ? '解除中…' : '解除授權' }}
+              </button>
+            </div>
             <p v-if="moruError" class="conversation-error" role="alert">{{ moruError }}</p>
           </section>
 
@@ -211,6 +223,7 @@ const workspace = useWorkspaceStore();
 
 const avatarFileInputRef = ref<HTMLInputElement | null>(null);
 const accountBusy = ref(false);
+const showPasswordForm = ref(false);
 const newPassword = ref('');
 const confirmPassword = ref('');
 const moruStatus = ref<MoruLinkStatus | null>(null);
@@ -290,6 +303,7 @@ async function handleSetPassword() {
   accountBusy.value = true;
   try {
     await authStore.setInitialPassword(newPassword.value);
+    showPasswordForm.value = false;
     newPassword.value = '';
     confirmPassword.value = '';
     uiStore.showToast('已設定登入密碼。現在也可以用 Email 和密碼登入。', 'success');

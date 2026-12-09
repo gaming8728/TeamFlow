@@ -884,7 +884,8 @@
 .profile-access-item .profile-account-row { justify-content: space-between; }
 .profile-access-item .profile-account-row h3 { margin: 0; font-size: 0.75rem; }
 .profile-access-item .profile-account-row p { font-size: 0.75rem; }
-.profile-access-item .password-is-set { color: var(--color-success); }
+.profile-access-item .profile-access-confirmed { color: var(--color-success); }
+.profile-access-secondary-action { display: flex; justify-content: flex-end; margin-top: 8px; }
 .profile-footer-actions { display: flex; justify-content: flex-end; border-top: 1px solid var(--border-subtle); padding-top: 12px; }
 .profile-projects .empty-list { color: var(--text-muted); font-size: 0.875rem; }
 .moru-connect.card { margin: var(--page-margin) auto; width: min(36rem, calc(100% - 2 * var(--page-margin))); }
