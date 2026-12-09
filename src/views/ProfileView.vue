@@ -25,8 +25,8 @@
       <div class="profile-info-wrap">
         <div class="profile-name-row">
           <h1 class="profile-name">{{ authStore.currentUser.name }}</h1>
-          <span v-if="projectStore.projects.length" class="badge badge-sage">
-            {{ projectStore.projects.some(project => project.createdBy === authStore.currentUser?.id) ? '專案組長' : '協作成員' }}
+          <span v-if="projectStore.workspaceProjects.length" class="badge badge-sage">
+            {{ projectStore.workspaceProjects.some(project => project.createdBy === authStore.currentUser?.id) ? '專案組長' : '協作成員' }}
           </span>
         </div>
         <div class="profile-email">{{ authStore.currentUser.email }}</div>
@@ -50,13 +50,13 @@
             <h2 id="profile-schools-title">學校身分</h2>
             <RouterLink :to="{ name: 'Schools' }" class="text-action">前往學校</RouterLink>
           </div>
-          <ul v-if="schoolMemberships.length">
-            <li v-for="school in schoolMemberships" :key="school.id">
+          <ul v-if="workspace.schools.length">
+            <li v-for="school in workspace.schools" :key="school.id">
               <span>{{ school.name }}</span>
               <span class="badge badge-sage">{{ SCHOOL_ROLE_LABELS[school.role] }}</span>
             </li>
           </ul>
-          <p v-else>{{ schoolStatus }}</p>
+          <p v-else>{{ workspace.error || '尚未加入學校。' }}</p>
         </section>
         <div class="profile-details-grid">
           <div class="card detail-box">
@@ -66,7 +66,7 @@
 
           <div class="card detail-box">
             <div class="detail-label">參與專案總數</div>
-            <div class="detail-val">{{ projectStore.projects.length }} <small>個專案</small></div>
+            <div class="detail-val">{{ projectStore.workspaceProjects.length }} <small>個專案</small></div>
           </div>
         </div>
 
@@ -161,13 +161,13 @@
     <section class="card profile-projects" aria-labelledby="profile-projects-title">
       <h2 id="profile-projects-title">我所參與的專案清單</h2>
 
-      <div v-if="projectStore.projects.length === 0" class="empty-list">
+      <div v-if="projectStore.workspaceProjects.length === 0" class="empty-list">
         尚未加入任何專案
       </div>
 
       <div v-else class="project-items-list">
         <div
-          v-for="project in projectStore.projects"
+          v-for="project in projectStore.workspaceProjects"
           :key="project.id"
           class="project-item-row"
         >
@@ -188,13 +188,14 @@
 </template>
 
 <script setup lang="ts">
-import { onActivated, onDeactivated, onMounted, ref, watch } from 'vue';
+import { onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { api } from '../api';
 import { useAuthStore } from '../stores/auth';
 import { useProjectStore } from '../stores/project';
 import { useUiStore } from '../stores/ui';
-import { SCHOOL_ROLE_LABELS, type MoruLinkStatus, type SchoolMembership } from '../types';
+import { useWorkspaceStore } from '../stores/workspace';
+import { SCHOOL_ROLE_LABELS, type MoruLinkStatus } from '../types';
 import AppIcon from '../components/common/AppIcon.vue';
 import UserAvatar from '../components/common/UserAvatar.vue';
 import { moruUrl } from '../utils/moru';
@@ -204,6 +205,7 @@ const route = useRoute();
 const authStore = useAuthStore();
 const projectStore = useProjectStore();
 const uiStore = useUiStore();
+const workspace = useWorkspaceStore();
 
 const avatarFileInputRef = ref<HTMLInputElement | null>(null);
 const accountBusy = ref(false);
@@ -212,28 +214,6 @@ const confirmPassword = ref('');
 const moruStatus = ref<MoruLinkStatus | null>(null);
 const moruBusy = ref(false);
 const moruError = ref('');
-const schoolMemberships = ref<SchoolMembership[]>([]);
-const schoolStatus = ref('載入學校身分中…');
-const profileActive = ref(false);
-
-onActivated(() => { profileActive.value = true; });
-onDeactivated(() => { profileActive.value = false; });
-
-watch([profileActive, () => authStore.currentUser?.id], async ([active, userId], _, onCleanup) => {
-  schoolMemberships.value = [];
-  if (!active || !userId) return;
-  schoolStatus.value = '載入學校身分中…';
-  const controller = new AbortController();
-  onCleanup(() => controller.abort());
-  try {
-    const { schools } = await api.listSchools(controller.signal);
-    if (controller.signal.aborted) return;
-    schoolMemberships.value = schools;
-    schoolStatus.value = '尚未加入學校。';
-  } catch {
-    if (!controller.signal.aborted) schoolStatus.value = '暫時無法載入學校身分。';
-  }
-}, { immediate: true });
 
 async function loadMoruStatus() {
   if (moruBusy.value) return;

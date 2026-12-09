@@ -2,6 +2,7 @@ import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
 import { api } from '../api';
 import { useProjectStore } from './project';
+import { useWorkspaceStore } from './workspace';
 import type { User } from '../types';
 
 export const useAuthStore = defineStore('auth', () => {
@@ -46,6 +47,7 @@ export const useAuthStore = defineStore('auth', () => {
     try {
       const res = await api.login(credentials);
       if (res && res.success) {
+        useWorkspaceStore().startSession(res.user.id);
         currentUser.value = res.user;
         token.value = res.token;
         return res;
@@ -65,6 +67,7 @@ export const useAuthStore = defineStore('auth', () => {
     try {
       const res = await api.register(userData);
       if (res && res.success) {
+        useWorkspaceStore().startSession(res.user.id);
         currentUser.value = res.user;
         token.value = res.token;
         return res;
@@ -81,6 +84,7 @@ export const useAuthStore = defineStore('auth', () => {
     isLoading.value = true;
     try {
       const { user, token: sessionToken } = await api.finishGoogleLogin(confirmation);
+      useWorkspaceStore().startSession(user.id);
       currentUser.value = user;
       token.value = sessionToken;
     } finally {
@@ -90,6 +94,7 @@ export const useAuthStore = defineStore('auth', () => {
 
   async function logout() {
     api.abortAll();
+    useWorkspaceStore().reset(true);
     const projectStore = useProjectStore();
     projectStore.resetAll();
 

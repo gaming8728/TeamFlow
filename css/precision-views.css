@@ -68,6 +68,20 @@
 .school-inline-form { align-items: end; }
 .school-inline-form > :is(.form-group, .form-input) { flex: 1 1 200px; min-width: 0; }
 .school-inline-form .btn { min-height: 42px; }
+.school-manage-members { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 12px; }
+.school-manage-members .form-group:first-child { flex: 1 1 200px; min-width: 0; }
+.school-manage-members .btn { min-height: 42px; }
+.school-member-list { list-style: none; padding: 0; }
+.school-member-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-block: 8px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.school-member-list li > div { flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; }
+.school-member-list small { display: block; color: var(--text-muted); }
 .school-admin-forms, .school-class-detail, .school-observation, .school-invite-result {
   display: grid;
   min-width: 0;
@@ -526,12 +540,6 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr));
   gap: 16px;
-}
-.home-mechanisms {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
-  gap: 16px;
-  margin-top: 20px;
 }
 .home-mechanism { display: grid; align-content: start; gap: 8px; padding: 20px; }
 .home-mechanism h3 { display: flex; align-items: center; gap: 8px; font-size: 1.125rem; }

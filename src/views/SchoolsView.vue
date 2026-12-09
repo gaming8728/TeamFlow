@@ -2,53 +2,56 @@
   <div class="view-container schools-view">
     <header class="overview-heading">
       <div>
-        <h1>學校</h1>
-        <p>加入班級、和同學分組，或查看你負責的班級進度。</p>
+        <h1>{{ school?.name ?? '學校' }}</h1>
+        <p v-if="school">{{ SCHOOL_ROLE_LABELS[school.role] }} · 學校與班級</p>
       </div>
-      <button type="button" class="btn btn-secondary btn-sm" :disabled="loading || busy" @click="refreshSchools">
+      <button type="button" class="btn btn-secondary btn-sm" :disabled="workspace.loading || busy" @click="refresh">
         <AppIcon name="refresh" /> 更新學校
       </button>
     </header>
+    <p v-if="workspace.error" role="alert">{{ workspace.error }}</p>
 
-    <form class="card school-card school-inline-form" @submit.prevent="join">
-      <div class="form-group">
-        <label for="school-join-code" class="form-label">學校或班級邀請碼</label>
-        <input id="school-join-code" v-model.trim="joinCode" class="form-input" required maxlength="64"
-          autocomplete="off" spellcheck="false" placeholder="貼上收到的邀請碼" />
-      </div>
-      <button type="submit" class="btn btn-primary" :disabled="busy">接受邀請</button>
-    </form>
-
-    <p v-if="loading" role="status">載入學校中…</p>
-    <div v-if="loadError" class="school-inline-form">
-      <p role="alert">{{ loadError }}</p>
-      <button type="button" class="btn btn-secondary btn-sm" :disabled="busy" @click="loadSchools()">重試</button>
-    </div>
-    <p v-if="!loading && !loadError && !memberships.length">尚未加入學校。請向老師索取邀請碼。</p>
-
-    <template v-if="school">
-      <section class="card school-card" aria-labelledby="school-context-title">
-        <div class="school-heading">
-          <div>
-            <h2 id="school-context-title">{{ school.name }}</h2>
-            <span class="badge badge-sage">{{ SCHOOL_ROLE_LABELS[school.role] }}</span>
-          </div>
-          <div v-if="memberships.length > 1" class="form-group">
-            <label for="school-selector" class="form-label">切換學校</label>
-            <select id="school-selector" v-model="selectedSchoolId" class="form-select" :disabled="busy" @change="resetSelection">
-              <option v-for="item in memberships" :key="item.id" :value="item.id">{{ item.name }}</option>
-            </select>
-          </div>
+    <template v-if="!school">
+      <section class="card school-card" aria-labelledby="school-teams-title">
+        <h2 id="school-teams-title">學校團隊</h2>
+        <p v-if="!workspace.schools.length">尚未加入學校。請提供 TeamFlow 登入信箱給學校管理員。</p>
+        <div v-else class="overview-actions">
+          <button v-for="item in workspace.schools" :key="item.id" type="button" class="btn btn-secondary"
+            @click="workspace.select(item.id)">{{ item.name }}</button>
         </div>
-
-        <div v-if="school.role === 'admin'" class="school-admin-forms">
-          <form class="school-inline-form" @submit.prevent="inviteTeacher(school.id)">
+        <details class="student-form-options">
+          <summary>開通首位學校管理員</summary>
+          <form class="student-form-fields school-inline-form" @submit.prevent="activateSchool">
             <div class="form-group">
-              <label for="teacher-invite-email" class="form-label">老師電子信箱</label>
-              <input id="teacher-invite-email" v-model.trim="teacherEmail" class="form-input" required type="email"
-                maxlength="254" placeholder="輸入老師的登入信箱" />
+              <label for="school-admin-code" class="form-label">管理員開通碼</label>
+              <input id="school-admin-code" v-model.trim="adminCode" class="form-input" required maxlength="64"
+                autocomplete="off" spellcheck="false" />
             </div>
-            <button type="submit" class="btn btn-secondary" :disabled="busy">產生老師邀請</button>
+            <button type="submit" class="btn btn-primary" :disabled="busy">開通管理員</button>
+          </form>
+        </details>
+      </section>
+    </template>
+
+    <template v-else>
+      <section v-if="school.role === 'admin'" :key="school.id" class="card school-card" aria-labelledby="school-admin-title">
+        <h2 id="school-admin-title">學校管理</h2>
+        <div class="school-admin-forms">
+          <form class="school-manage-members" @submit.prevent="saveMember(school.id)">
+            <div class="form-group">
+              <label for="school-member-email" class="form-label">成員的 TeamFlow 信箱</label>
+              <input id="school-member-email" v-model.trim="memberEmail" class="form-input" required type="email"
+                maxlength="254" placeholder="輸入已註冊的信箱" />
+            </div>
+            <div class="form-group">
+              <label for="school-member-role" class="form-label">學校身分</label>
+              <select id="school-member-role" v-model="memberRole" class="form-select">
+                <option value="student">學生</option>
+                <option value="teacher">老師</option>
+              </select>
+            </div>
+            <button type="submit" class="btn btn-primary" :disabled="busy">{{ editingMember ? '儲存身分' : '加入學校' }}</button>
+            <button v-if="editingMember" type="button" class="btn btn-secondary" :disabled="busy" @click="resetMemberForm">取消</button>
           </form>
           <form class="school-inline-form" @submit.prevent="createClass(school.id)">
             <div class="form-group">
@@ -56,28 +59,38 @@
               <input id="school-class-name" v-model.trim="className" class="form-input" required maxlength="100"
                 placeholder="例如：二年甲班自然探究" />
             </div>
-            <button type="submit" class="btn btn-primary" :disabled="busy">建立班級</button>
+            <button type="submit" class="btn btn-secondary" :disabled="busy">建立班級</button>
           </form>
         </div>
-
-        <div v-if="staffInvite" class="school-invite-result">
-          <label for="new-teacher-code" class="form-label">老師邀請碼</label>
-          <div class="school-inline-form">
-            <input id="new-teacher-code" class="form-input" readonly :value="staffInvite.code" @focus="selectCode" />
-            <button type="button" class="btn btn-secondary" @click="copyCode(staffInvite.code)">複製</button>
+        <details class="student-form-options">
+          <summary>學校成員{{ members.length ? `（${members.length} 人）` : '' }}</summary>
+          <div class="student-form-fields">
+            <p v-if="memberError" role="alert">{{ memberError }}</p>
+            <ul v-else class="school-member-list">
+              <li v-for="member in members" :key="member.id">
+                <div>
+                  <strong>{{ member.name }}</strong>
+                  <small>{{ member.email }}</small>
+                </div>
+                <span class="badge badge-sage">{{ SCHOOL_ROLE_LABELS[member.role] }}</span>
+                <button v-if="member.role !== 'admin'" type="button" class="btn btn-secondary btn-sm"
+                  :aria-label="`調整${member.name}的身分`" :disabled="busy" @click="editMember(member)">調整身分</button>
+              </li>
+            </ul>
           </div>
-          <p>請私下交給受邀的老師。有效期限 {{ formatExpiry(staffInvite.expiresAt) }}，接受一次後失效。</p>
-        </div>
+        </details>
       </section>
 
       <section class="card school-card" aria-labelledby="school-classes-title">
         <h2 id="school-classes-title">{{ school.role === 'teacher' ? '負責的班級' : '班級' }}</h2>
-        <p v-if="!school.classes.length">{{ school.role === 'teacher' ? '目前還沒有指派班級。' : '目前還沒有班級。' }}</p>
+        <p v-if="!school.classes.length">
+          {{ school.role === 'teacher' ? '目前還沒有指派班級。' : school.role === 'student' ? '請老師將你加入班級。' : '目前還沒有班級。' }}
+        </p>
         <div v-else class="school-class-layout">
           <ul class="school-class-list" aria-label="選擇班級">
             <li v-for="item in school.classes" :key="item.id">
               <button type="button" class="btn btn-secondary" :aria-pressed="classroom?.id === item.id"
-                :disabled="busy" @click="selectClass(item.id)">{{ item.name }}</button>
+                :disabled="busy" @click="selectedClassId = item.id">{{ item.name }}</button>
             </li>
           </ul>
           <div v-if="classroom" class="school-class-detail">
@@ -100,32 +113,14 @@
             <template v-else>
               <section v-if="school.role === 'admin'" class="school-teacher-assignments" aria-label="負責老師">
                 <h4>負責老師</h4>
-                <label v-for="teacher in school.teachers" :key="teacher.id" class="school-assignment">
+                <label v-for="teacher in teachers" :key="teacher.id" class="school-assignment">
                   <input type="checkbox" :checked="classroom.teacherIds.includes(teacher.id)" :disabled="busy"
                     @change="assignTeacher(classroom.id, teacher.id, $event)" />
                   {{ teacher.name }}
                 </label>
               </section>
-              <p v-if="!classroom.canObserve">指派給你的班級會顯示小組分工與進度。</p>
-              <template v-else>
-                <div class="school-heading">
-                  <div>
-                    <h4>邀請學生</h4>
-                    <p>{{ classroom.hasStudentInvite ? '更新後，舊邀請碼會失效。已加入的學生可繼續使用。' : '產生邀請碼後，交給這個班級的學生。' }}</p>
-                  </div>
-                  <button type="button" class="btn btn-secondary btn-sm" :disabled="busy" @click="generateStudentInvite(classroom.id)">
-                    {{ classroom.hasStudentInvite ? '更新學生邀請碼' : '產生學生邀請碼' }}
-                  </button>
-                </div>
-                <div v-if="studentInvites[classroom.id]" class="school-invite-result">
-                  <label for="new-student-code" class="form-label">學生邀請碼</label>
-                  <div class="school-inline-form">
-                    <input id="new-student-code" class="form-input" readonly :value="studentInvites[classroom.id]" @focus="selectCode" />
-                    <button type="button" class="btn btn-secondary" @click="copyCode(studentInvites[classroom.id])">複製</button>
-                  </div>
-                </div>
-                <ClassObservationPanel :key="classroom.id" :class-id="classroom.id" />
-              </template>
+              <ClassObservationPanel v-if="classroom.canObserve" :key="classroom.id" :class-id="classroom.id" />
+              <p v-else>指派給你的班級會顯示學生名單、小組分工與進度。</p>
             </template>
           </div>
         </div>
@@ -135,151 +130,136 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { api } from '../api';
 import AppIcon from '../components/common/AppIcon.vue';
 import ClassObservationPanel from '../components/schools/ClassObservationPanel.vue';
 import { useProjectStore } from '../stores/project';
 import { useUiStore } from '../stores/ui';
-import { SCHOOL_ROLE_LABELS, type SchoolMembership } from '../types';
+import { useWorkspaceStore } from '../stores/workspace';
+import { SCHOOL_ROLE_LABELS, type SchoolMember } from '../types';
 
 const uiStore = useUiStore();
 const projectStore = useProjectStore();
+const workspace = useWorkspaceStore();
 const router = useRouter();
-const controller = new AbortController();
-const memberships = ref<SchoolMembership[]>([]);
-const loading = ref(true);
-const loadError = ref('');
+const lifecycle = new AbortController();
+onMounted(() => void workspace.refresh());
+onUnmounted(() => lifecycle.abort());
+
 const busy = ref(false);
-const selectedSchoolId = ref('');
 const selectedClassId = ref('');
-const joinCode = ref('');
-const teacherEmail = ref('');
+const adminCode = ref('');
+const memberEmail = ref('');
+const memberRole = ref<'teacher' | 'student'>('student');
+const editingMember = ref(false);
 const className = ref('');
-const staffInvite = ref<{ code: string; expiresAt: string } | null>(null);
-const studentInvites = ref<Record<string, string>>({});
+const members = ref<SchoolMember[]>([]);
+const memberError = ref('');
+const refreshMembers = ref(0);
 
-const school = computed(() => memberships.value.find(item => item.id === selectedSchoolId.value));
+const school = computed(() => workspace.activeSchool);
 const classroom = computed(() => school.value?.classes.find(item => item.id === selectedClassId.value) ?? school.value?.classes[0]);
-const classProjects = computed(() => projectStore.projects.filter(project => project.classId === classroom.value?.id));
+const classProjects = computed(() => projectStore.workspaceProjects.filter(project => project.classId === classroom.value?.id));
+const teachers = computed(() => members.value.filter(member => member.role !== 'student'));
 
-async function loadSchools(schoolId = selectedSchoolId.value, classId = selectedClassId.value) {
-  loading.value = true;
-  loadError.value = '';
-  try {
-    const { schools } = await api.listSchools(controller.signal);
-    if (controller.signal.aborted) return;
-    memberships.value = schools;
-    selectedSchoolId.value = schools.find(item => item.id === schoolId)?.id ?? schools[0]?.id ?? '';
-    selectedClassId.value = classId;
-  } catch {
-    if (controller.signal.aborted) return;
-    memberships.value = [];
-    loadError.value = '暫時無法載入學校，請重試。';
-  } finally {
-    loading.value = false;
-  }
-}
-
-onMounted(() => void loadSchools());
-onUnmounted(() => controller.abort());
-
-function resetSelection() {
+watch(() => school.value?.id, () => {
   selectedClassId.value = '';
-  staffInvite.value = null;
-  studentInvites.value = {};
-  teacherEmail.value = '';
   className.value = '';
+  resetMemberForm();
+});
+
+watch([() => school.value?.id, () => school.value?.role, refreshMembers], async ([id, role], _, onCleanup) => {
+  members.value = [];
+  memberError.value = '';
+  if (!id || role !== 'admin') return;
+  const controller = new AbortController();
+  onCleanup(() => controller.abort());
+  try {
+    const result = await api.listSchoolMembers(id, controller.signal);
+    if (!controller.signal.aborted) members.value = result.members;
+  } catch (error) {
+    if (!controller.signal.aborted) memberError.value = error instanceof Error ? error.message : '無法載入學校成員。';
+  }
+}, { immediate: true });
+
+async function refresh() {
+  await workspace.refresh();
+  refreshMembers.value++;
 }
 
-function refreshSchools() {
-  studentInvites.value = {};
-  return loadSchools();
-}
-
-function selectClass(id: string) {
-  selectedClassId.value = id;
-}
-
-async function submit(action: () => Promise<void>) {
+async function submit(action: () => Promise<void>, success?: string) {
   if (busy.value) return;
   busy.value = true;
   try {
     await action();
+    if (success && !lifecycle.signal.aborted) uiStore.showToast(success, 'success');
   } catch (error) {
-    if (!controller.signal.aborted) uiStore.showToast(error instanceof Error ? error.message : '操作失敗，請稍後重試。', 'danger');
+    if (!lifecycle.signal.aborted) uiStore.showToast(error instanceof Error ? error.message : '操作失敗，請稍後重試。', 'danger');
   } finally {
     busy.value = false;
   }
 }
 
-function join() {
-  if (!joinCode.value) return;
+function activateSchool() {
+  if (!adminCode.value) return;
   return submit(async () => {
-    const { schoolId, classId, role } = await api.joinSchool(joinCode.value);
-    if (controller.signal.aborted) return;
-    joinCode.value = '';
-    resetSelection();
-    await loadSchools(schoolId, classId ?? '');
-    if (!controller.signal.aborted) uiStore.showToast(role === 'student' ? '已加入班級。' : '已取得學校的老師身分。', 'success');
-  });
+    const { schoolId } = await api.joinSchool(adminCode.value);
+    if (lifecycle.signal.aborted) return;
+    adminCode.value = '';
+    await workspace.refresh();
+    if (!lifecycle.signal.aborted) workspace.select(schoolId);
+  }, '學校管理員已開通。');
 }
 
-function inviteTeacher(schoolId: string) {
-  if (!teacherEmail.value) return;
+function resetMemberForm() {
+  memberEmail.value = '';
+  memberRole.value = 'student';
+  editingMember.value = false;
+}
+
+function editMember(member: SchoolMember) {
+  if (member.role === 'admin') return;
+  memberEmail.value = member.email;
+  memberRole.value = member.role;
+  editingMember.value = true;
+  void nextTick(() => document.getElementById('school-member-role')?.focus());
+}
+
+function saveMember(schoolId: string) {
+  if (!memberEmail.value) return;
   return submit(async () => {
-    staffInvite.value = null;
-    staffInvite.value = await api.inviteSchoolTeacher(schoolId, teacherEmail.value);
-    teacherEmail.value = '';
-  });
+    await api.setSchoolMember(schoolId, memberEmail.value, memberRole.value);
+    if (lifecycle.signal.aborted || workspace.activeSchoolId !== schoolId) return;
+    resetMemberForm();
+    await refresh();
+  }, '已儲存學校成員身分。');
 }
 
 function createClass(schoolId: string) {
   if (!className.value) return;
   return submit(async () => {
     const created = await api.createSchoolClass(schoolId, className.value);
+    if (lifecycle.signal.aborted || workspace.activeSchoolId !== schoolId) return;
     className.value = '';
-    await loadSchools(schoolId, created.id);
-  });
+    await workspace.refresh();
+    selectedClassId.value = created.id;
+  }, '已建立班級。');
 }
 
-async function assignTeacher(classId: string, teacherId: string, event: Event) {
+function assignTeacher(classId: string, teacherId: string, event: Event) {
   const checkbox = event.currentTarget as HTMLInputElement;
   const assigned = checkbox.checked;
   checkbox.checked = !assigned;
-  await submit(async () => {
-    await api.setClassTeacher(classId, teacherId, assigned);
-    await loadSchools(selectedSchoolId.value, classId);
-  });
-}
-
-function generateStudentInvite(classId: string) {
   return submit(async () => {
-    const { code } = await api.createClassInvite(classId);
-    studentInvites.value[classId] = code;
-    await loadSchools(selectedSchoolId.value, classId);
+    await api.setClassTeacher(classId, teacherId, assigned);
+    await workspace.refresh();
   });
 }
 
 function openProject(id: string) {
   void projectStore.setActiveProject(id);
   void router.push({ name: 'Tasks' });
-}
-
-function selectCode(event: FocusEvent) {
-  (event.currentTarget as HTMLInputElement).select();
-}
-
-const dateFormat = new Intl.DateTimeFormat('zh-TW', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Taipei' });
-const formatExpiry = (value: string) => dateFormat.format(new Date(value));
-
-async function copyCode(code: string) {
-  try {
-    await navigator.clipboard.writeText(code);
-    uiStore.showToast('已複製邀請碼。', 'success');
-  } catch {
-    uiStore.showToast('無法自動複製，請選取邀請碼後手動複製。', 'warning');
-  }
 }
 </script>

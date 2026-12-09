@@ -2,7 +2,7 @@ const [schoolId, name, adminEmail] = process.argv.slice(2);
 
 async function main() {
   if (!schoolId || !name || !adminEmail || process.argv.length !== 5) {
-    throw new Error('用法：node server/provision-school.js <school-id> "<學校名稱>" <管理老師信箱>');
+    throw new Error('用法：node server/provision-school.js <school-id> "<學校名稱>" <管理員信箱>');
   }
 
   const { db, initSchema } = require('./db');

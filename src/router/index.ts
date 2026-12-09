@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router';
 import { useAuthStore } from '../stores/auth';
 import { useUiStore } from '../stores/ui';
+import { useWorkspaceStore } from '../stores/workspace';
 import { afterLoginLocation, rememberMoruLink } from './moru-link';
 
 import ProjectsView from '../views/ProjectsView.vue';
@@ -84,8 +85,7 @@ const router = createRouter({
   history: createWebHistory(),
   routes,
   scrollBehavior(to, from, savedPosition) {
-    if (to.name === 'Home') return savedPosition ?? (to.hash === '#teamflow' ? { el: to.hash } : { top: 0 });
-    if (from.name === 'Home') return savedPosition ?? { top: 0 };
+    if (to.name === 'Home' || from.name === 'Home') return savedPosition ?? { top: 0 };
   }
 });
 
@@ -111,6 +111,7 @@ router.beforeEach(async (to) => {
   // Public routes
   if (to.name === 'Home') {
     if (authStore.isLoggedIn) return { name: 'Projects' };
+    if (to.hash === '#teamflow') return { name: 'Home', query: to.query, replace: true };
     return;
   }
 
@@ -123,6 +124,9 @@ router.beforeEach(async (to) => {
   if (!authStore.isLoggedIn) {
     if (to.name === 'MoruConnect') rememberMoruLink(to.query);
     return { name: 'Auth' };
+  }
+  if (to.name !== 'MoruConnect' && authStore.currentUser) {
+    await useWorkspaceStore().initialize(authStore.currentUser.id);
   }
 });
 

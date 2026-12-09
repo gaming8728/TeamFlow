@@ -5,7 +5,7 @@
 import { readStoredValue, writeStoredValue } from '../utils/browser-storage';
 import type { ActivitySummary, User, Project, Task, Phase, InvisibleContribution, NotificationItem, SyncStatus } from '../types';
 import type { ConversationGrade, ConversationGradePage, ConversationSubmission, MoruLinkRequest, MoruLinkStatus } from '../types';
-import type { ClassObservation, SchoolMembership, SchoolRole } from '../types';
+import type { ClassObservation, SchoolMember, SchoolMembership } from '../types';
 
 export type GeneratedTask = Pick<Task, 'phaseId' | 'title' | 'description' | 'estimatedHours' | 'priority' | 'difficulty' | 'requiredSkills'>;
 export type GeneratedPhase = Pick<Phase, 'title' | 'goal' | 'order'>;
@@ -177,14 +177,18 @@ class ApiClient {
   }
 
   joinSchool(code: string) {
-    return this.request<{ schoolId: string; classId: string | null; role: SchoolRole }>('/api/schools/join', {
+    return this.request<{ schoolId: string }>('/api/schools/join', {
       method: 'POST', body: JSON.stringify({ code })
     });
   }
 
-  inviteSchoolTeacher(schoolId: string, email: string) {
-    return this.request<{ code: string; expiresAt: string }>(`/api/schools/${encodeURIComponent(schoolId)}/teacher-invites`, {
-      method: 'POST', body: JSON.stringify({ email })
+  listSchoolMembers(schoolId: string, signal?: AbortSignal) {
+    return this.request<{ members: SchoolMember[] }>(`/api/schools/${encodeURIComponent(schoolId)}/members`, { cache: 'no-store', signal });
+  }
+
+  setSchoolMember(schoolId: string, email: string, role: 'teacher' | 'student') {
+    return this.request<SchoolMember>(`/api/schools/${encodeURIComponent(schoolId)}/members`, {
+      method: 'PUT', body: JSON.stringify({ email, role })
     });
   }
 
@@ -200,8 +204,10 @@ class ApiClient {
     });
   }
 
-  createClassInvite(classId: string) {
-    return this.request<{ code: string }>(`/api/school-classes/${encodeURIComponent(classId)}/student-invite`, { method: 'POST' });
+  addClassStudent(classId: string, email: string) {
+    return this.request<{ id: string; name: string }>(`/api/school-classes/${encodeURIComponent(classId)}/students`, {
+      method: 'PUT', body: JSON.stringify({ email })
+    });
   }
 
   observeClass(classId: string, signal?: AbortSignal) {

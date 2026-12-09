@@ -55,6 +55,7 @@
       </div>
 
       <div class="shell-tools">
+        <WorkspaceSwitcher />
         <div v-if="route.name === 'Projects' || isWorkspace" class="shell-search"
           :class="{ 'shell-search--open': searchOpen, 'shell-search--workspace': isWorkspace }">
           <AppIcon name="search" />
@@ -106,6 +107,7 @@ import BrandMark from '../common/BrandMark.vue';
 import ThemeToggle from '../common/ThemeToggle.vue';
 import UserAvatar from '../common/UserAvatar.vue';
 import NotificationsDropdown from './NotificationsDropdown.vue';
+import WorkspaceSwitcher from './WorkspaceSwitcher.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -128,11 +130,11 @@ const title = computed(() => {
   if (route.name === 'MoruConnect') return 'Moru 授權';
   return '我的專題';
 });
-const quickProjects = computed(() => projectStore.projects.filter(project => projectStore.pinnedProjectIds.includes(project.id)));
+const quickProjects = computed(() => projectStore.workspaceProjects.filter(project => projectStore.pinnedProjectIds.includes(project.id)));
 const accountRole = computed(() => {
   if (isWorkspace.value && projectStore.activeProject) return projectStore.isLeader ? '專案組長' : '協作成員';
-  if (!projectStore.projects.length) return '';
-  return projectStore.projects.some(project => project.createdBy === authStore.currentUser?.id) ? '專案組長' : '協作成員';
+  if (!projectStore.workspaceProjects.length) return '';
+  return projectStore.workspaceProjects.some(project => project.createdBy === authStore.currentUser?.id) ? '專案組長' : '協作成員';
 });
 
 const searchLabel = computed(() => isWorkspace.value ? '搜尋任務編號或標題' : '搜尋專題名稱');

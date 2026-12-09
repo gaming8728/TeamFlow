@@ -430,7 +430,7 @@ async function getFullProject(projectId, requestingUserId = null) {
   invQuery += ' ORDER BY ic.date DESC';
 
   const [[projectRow], memberRows, phaseRows, taskRows, invRows, noteRows, aiLogRows] = await readBatch([
-    { sql: 'SELECT * FROM projects WHERE id = ?', args: [projectId] },
+    { sql: 'SELECT p.*, c.school_id FROM projects p LEFT JOIN school_classes c ON c.id = p.class_id WHERE p.id = ?', args: [projectId] },
     { sql: `
       SELECT u.id, u.name, u.email, u.avatar, u.avatar_color,
              COALESCE(pm.member_role, u.role, '專案組員') as role,
@@ -535,6 +535,7 @@ async function getFullProject(projectId, requestingUserId = null) {
   return {
     id: projectRow.id,
     classId: projectRow.class_id,
+    schoolId: projectRow.school_id,
     inviteCode: projectInviteCode(projectRow),
     title: projectRow.title,
     description: projectRow.description || '',
@@ -1151,18 +1152,27 @@ async function handleRequest(req, res) {
         return;
       }
 
-      const schoolRoute = pathname.match(/^\/api\/schools\/([\w-]+)\/(teacher-invites|classes)$/);
-      if (schoolRoute && method === 'POST') {
+      const schoolRoute = pathname.match(/^\/api\/schools\/([\w-]+)\/(members|classes)$/);
+      if (schoolRoute) {
         const [, schoolId, action] = schoolRoute;
-        const body = await parseJsonBody(req);
-        const result = action === 'teacher-invites'
-          ? await schools.inviteTeacher(schoolId, authUser.id, body?.email)
-          : await schools.createClass(schoolId, authUser.id, body?.name);
-        sendJson(res, 201, result, { 'Cache-Control': 'private, no-store' });
-        return;
+        const headers = { 'Cache-Control': 'private, no-store' };
+        if (action === 'members' && method === 'GET') {
+          sendJson(res, 200, { members: await schools.listSchoolMembers(schoolId, authUser.id) }, headers);
+          return;
+        }
+        if (action === 'members' && method === 'PUT') {
+          const body = await parseJsonBody(req);
+          sendJson(res, 200, await schools.setSchoolMember(schoolId, authUser.id, body?.email, body?.role), headers);
+          return;
+        }
+        if (action === 'classes' && method === 'POST') {
+          const body = await parseJsonBody(req);
+          sendJson(res, 201, await schools.createClass(schoolId, authUser.id, body?.name), headers);
+          return;
+        }
       }
 
-      const classRoute = pathname.match(/^\/api\/school-classes\/([\w-]+)\/(observation|student-invite|teachers\/([\w-]+))$/);
+      const classRoute = pathname.match(/^\/api\/school-classes\/([\w-]+)\/(observation|students|teachers\/([\w-]+))$/);
       if (classRoute) {
         const [, classId, action, teacherId] = classRoute;
         const headers = { 'Cache-Control': 'private, no-store' };
@@ -1170,8 +1180,9 @@ async function handleRequest(req, res) {
           sendJson(res, 200, await schools.observeClass(classId, authUser.id), headers);
           return;
         }
-        if (action === 'student-invite' && method === 'POST') {
-          sendJson(res, 201, await schools.rotateClassInvite(classId, authUser.id), headers);
+        if (action === 'students' && method === 'PUT') {
+          const body = await parseJsonBody(req);
+          sendJson(res, 200, await schools.addClassStudent(classId, authUser.id, body?.email), headers);
           return;
         }
         if (teacherId && (method === 'PUT' || method === 'DELETE')) {
@@ -1289,10 +1300,11 @@ async function handleRequest(req, res) {
       if (pathname === '/api/projects' && method === 'GET') {
         const [projectRows, taskStatsRows, memberRows] = await readBatch([
           { sql: `
-              SELECT p.id, p.class_id, p.invite_code, p.title, p.description, p.goal, p.status,
+              SELECT p.id, p.class_id, c.school_id, p.invite_code, p.title, p.description, p.goal, p.status,
                      p.start_date, p.due_date, p.require_review, p.created_by, p.created_at
               FROM projects p
               JOIN project_members pm ON p.id = pm.project_id
+              LEFT JOIN school_classes c ON c.id = p.class_id
               WHERE pm.user_id = ?
               ORDER BY p.created_at DESC
             `, args: [authUser.id] },
@@ -1348,6 +1360,7 @@ async function handleRequest(req, res) {
           return {
             id: p.id,
             classId: p.class_id,
+            schoolId: p.school_id,
             inviteCode: projectInviteCode(p),
             title: p.title,
             description: p.description || '',

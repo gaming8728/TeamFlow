@@ -31,7 +31,7 @@ export interface User {
 export type SchoolRole = 'admin' | 'teacher' | 'student';
 
 export const SCHOOL_ROLE_LABELS: Record<SchoolRole, string> = {
-  admin: '管理老師',
+  admin: '管理員',
   teacher: '老師',
   student: '學生'
 };
@@ -40,7 +40,6 @@ export interface SchoolClass {
   id: string;
   name: string;
   canObserve: boolean;
-  hasStudentInvite: boolean;
   teacherIds: string[];
 }
 
@@ -48,13 +47,20 @@ export interface SchoolMembership {
   id: string;
   name: string;
   role: SchoolRole;
-  teachers: { id: string; name: string }[];
   classes: SchoolClass[];
+}
+
+export interface SchoolMember {
+  id: string;
+  name: string;
+  email: string;
+  role: SchoolRole;
 }
 
 export interface ClassObservation {
   id: string;
   name: string;
+  students: { id: string; name: string }[];
   groups: {
     id: string;
     title: string;
@@ -211,6 +217,7 @@ export interface InvisibleContribution {
 export interface Project {
   id: string;
   classId?: string | null;
+  schoolId?: string | null;
   title: string;
   description?: string;
   goal?: string;

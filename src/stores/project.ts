@@ -4,13 +4,16 @@ import { ref, computed, toRaw, watch } from 'vue';
 import { api, ClaimConflict, type GeneratedTask, type GeneratedPhase } from '../api';
 import { useAuthStore } from './auth';
 import { useUiStore } from './ui';
+import { useWorkspaceStore } from './workspace';
 import type { Project, Task, Phase, InvisibleContribution, NotificationItem, SyncStatus } from '../types';
 
 export const useProjectStore = defineStore('project', () => {
   const authStore = useAuthStore();
   const uiStore = useUiStore();
+  const workspace = useWorkspaceStore();
 
   const projects = ref<Project[]>([]);
+  const workspaceProjects = computed(() => projects.value.filter(project => (project.schoolId ?? null) === workspace.activeSchoolId));
   const activeProjectId = ref<string | null>(readStoredValue('teamflow_active_project_id') || null);
   const activeProject = ref<Project | null>(null);
   const notifications = ref<NotificationItem[]>([]);
@@ -69,13 +72,19 @@ export const useProjectStore = defineStore('project', () => {
 
   const needsProjectDetails = ref(false);
 
-  function applySummaries(items: Project[]) {
-    projects.value = items;
-    if (!items.some(project => project.id === activeProjectId.value)) {
-      activeProjectId.value = items[0]?.id ?? null;
+  function alignActiveProject() {
+    if (!workspaceProjects.value.some(project => project.id === activeProjectId.value)) {
+      detailRequest++;
+      activeProjectId.value = workspaceProjects.value[0]?.id ?? null;
       activeProject.value = null;
       writeStoredValue('teamflow_active_project_id', activeProjectId.value);
     }
+  }
+  watch(() => workspace.activeSchoolId, alignActiveProject);
+
+  function applySummaries(items: Project[]) {
+    projects.value = items;
+    alignActiveProject();
   }
 
   async function fetchProjects() {
@@ -99,14 +108,14 @@ export const useProjectStore = defineStore('project', () => {
     return fetchProjects();
   }
 
-  async function fetchActiveProject(projectId: string, isSilent = false) {
+  async function fetchActiveProject(projectId: string, isSilent = false, openInWorkspace = false) {
     if (!projectId) return;
     const request = ++detailRequest;
 
     // SWR 機制：若記憶體中有快取資料，先立即回填，避免切換頁面時呈現空白卡頓
     const cached = api.getCachedData<{ success: boolean; project: Project }>(`/api/projects/${projectId}`);
     if (cached && cached.success && cached.project) {
-      if (activeProjectId.value === cached.project.id) {
+      if (activeProjectId.value === cached.project.id && (cached.project.schoolId ?? null) === workspace.activeSchoolId) {
         activeProject.value = cached.project;
         activeProjectId.value = cached.project.id;
       }
@@ -117,6 +126,16 @@ export const useProjectStore = defineStore('project', () => {
       if (res && res.success && res.project) {
         // 確保返回的專案與當前選取的 ID 相符，防止競態條件覆蓋
         if (request === detailRequest && activeProjectId.value === res.project.id) {
+          const schoolId = res.project.schoolId ?? null;
+          if (schoolId !== workspace.activeSchoolId) {
+            if (!openInWorkspace) return;
+            if (schoolId && !workspace.schools.some(school => school.id === schoolId)) {
+              await workspace.refresh();
+              if (request !== detailRequest) return;
+            }
+            if (!workspace.select(schoolId)) return;
+          }
+          if (openInWorkspace && !projects.value.some(project => project.id === projectId)) projects.value.push(res.project);
           activeProject.value = res.project;
           activeProjectId.value = res.project.id;
           writeStoredValue('teamflow_active_project_id', res.project.id);
@@ -132,19 +151,21 @@ export const useProjectStore = defineStore('project', () => {
   }
 
   function setActiveProject(projectId: string) {
+    const summary = projects.value.find(project => project.id === projectId);
+    if (summary && (summary.schoolId ?? null) !== workspace.activeSchoolId) workspace.select(summary.schoolId ?? null);
     if (activeProjectId.value !== projectId) {
       activeProjectId.value = projectId;
       writeStoredValue('teamflow_active_project_id', projectId);
 
       // 若快取中已有目標專案，直接毫秒級切換；若無快取才暫時將 activeProject 置為 null 以便呈現 skeleton
       const cached = api.getCachedData<{ success: boolean; project: Project }>(`/api/projects/${projectId}`);
-      if (cached && cached.success && cached.project) {
+      if (cached?.success && cached.project && (cached.project.schoolId ?? null) === workspace.activeSchoolId) {
         activeProject.value = cached.project;
       } else {
         activeProject.value = null;
       }
     }
-    return fetchActiveProject(projectId);
+    return fetchActiveProject(projectId, false, true);
   }
 
   function resetAll() {
@@ -187,12 +208,8 @@ export const useProjectStore = defineStore('project', () => {
     if (res && res.success) {
       projects.value = projects.value.filter(p => p.id !== projectId);
       if (activeProjectId.value === projectId) {
-        if (projects.value.length > 0) {
-          setActiveProject(projects.value[0].id);
-        } else {
-          activeProject.value = null;
-          activeProjectId.value = null;
-        }
+        alignActiveProject();
+        if (activeProjectId.value) void fetchActiveProject(activeProjectId.value);
       }
       uiStore.showToast('專案已成功刪除！', 'info');
     }
@@ -1002,6 +1019,7 @@ export const useProjectStore = defineStore('project', () => {
 
   return {
     projects,
+    workspaceProjects,
     activeProjectId,
     activeProject,
     notifications,

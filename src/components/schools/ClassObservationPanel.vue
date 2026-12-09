@@ -1,5 +1,20 @@
 <template>
   <section class="school-observation" aria-label="班級小組觀察">
+    <h4>班級學生</h4>
+    <form class="school-inline-form" @submit.prevent="addStudent">
+      <div class="form-group">
+        <label for="class-student-email" class="form-label">學生的 TeamFlow 信箱</label>
+        <input id="class-student-email" v-model.trim="studentEmail" class="form-input" type="email" required maxlength="254"
+          placeholder="輸入同校學生的登入信箱" />
+      </div>
+      <button type="submit" class="btn btn-primary" :disabled="addingStudent">加入班級</button>
+    </form>
+    <p v-if="enrollmentError" role="alert">{{ enrollmentError }}</p>
+    <p v-if="enrollmentMessage" role="status">{{ enrollmentMessage }}</p>
+    <p v-if="observation?.students.length">
+      {{ observation.students.length }} 位學生 · {{ observation.students.map(student => student.name).join('、') }}
+    </p>
+    <p v-else-if="observation">班級還沒有學生。</p>
     <div class="school-heading">
       <h4>班級小組進度</h4>
       <button type="button" class="btn btn-secondary btn-sm" :disabled="loading" @click="refresh++">
@@ -62,6 +77,27 @@ const observation = ref<ClassObservation | null>(null);
 const loading = ref(true);
 const error = ref('');
 const refresh = ref(0);
+const studentEmail = ref('');
+const addingStudent = ref(false);
+const enrollmentError = ref('');
+const enrollmentMessage = ref('');
+
+async function addStudent() {
+  if (addingStudent.value || !studentEmail.value) return;
+  addingStudent.value = true;
+  enrollmentError.value = '';
+  enrollmentMessage.value = '';
+  try {
+    const student = await api.addClassStudent(props.classId, studentEmail.value);
+    studentEmail.value = '';
+    enrollmentMessage.value = `已加入${student.name}。`;
+    refresh.value++;
+  } catch (failure) {
+    enrollmentError.value = failure instanceof Error ? failure.message : '無法加入學生。';
+  } finally {
+    addingStudent.value = false;
+  }
+}
 
 watch([() => props.classId, refresh], async ([classId], _, onCleanup) => {
   const controller = new AbortController();

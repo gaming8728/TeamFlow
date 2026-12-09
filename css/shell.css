@@ -198,6 +198,41 @@
 .shell-back-link .app-icon { display: none; }
 .shell-crumb-divider { color: var(--text-muted); font-size: 1rem; }
 .shell-tools { flex: none; }
+.workspace-switcher { position: relative; }
+.workspace-switcher summary { list-style: none; }
+.workspace-switcher summary::-webkit-details-marker { display: none; }
+.workspace-switcher-label { max-width: clamp(4rem, 12vw, 10rem); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.workspace-switcher-panel {
+  position: absolute;
+  inset-block-start: calc(100% + 8px);
+  inset-inline-end: 0;
+  z-index: 2;
+  width: min(15rem, 60vw);
+  max-height: min(65dvh, 24rem);
+  padding: 6px;
+  overflow: auto;
+  box-shadow: var(--shadow-md);
+}
+.workspace-option {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+  color: var(--text-main);
+  font: inherit;
+  font-size: 0.875rem;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.workspace-option:hover, .workspace-option[aria-pressed="true"] { background: var(--bg-subtle); color: var(--teal); }
+.workspace-option small { display: block; color: var(--text-muted); }
 .shell-tools > .btn-icon,
 .shell-notification-button {
   background: var(--bg-card);
@@ -305,6 +340,7 @@
 }
 
 @media (max-width: 600px) {
+  .workspace-switcher-panel { inset-inline: auto -48px; }
   .shell-tools .shell-search-toggle { display: inline-flex; }
   .shell-search { display: none; }
   .shell-search--open {
