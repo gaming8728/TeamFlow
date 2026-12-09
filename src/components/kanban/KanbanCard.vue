@@ -2,7 +2,7 @@
   <div
     class="kanban-card"
     :class="{ 'pulse-stuck': task.status === 'blocked' }"
-    draggable="true"
+    :draggable="!projectStore.observation"
     @dragstart="handleDragStart"
     @dragend="handleDragEnd"
     @click="handleClick"
@@ -72,6 +72,7 @@
           <AppIcon name="group" /> 審核 {{ reviewProgress.approved }}/{{ reviewProgress.total }}
         </span>
 
+        <template v-if="!projectStore.observation">
         <!-- Quick lifecycle buttons -->
         <button
           v-if="task.status === 'backlog'"
@@ -119,6 +120,7 @@
           >
             <AppIcon name="check" /> 審核通過
           </button>
+        </template>
         </template>
       </div>
     </div>

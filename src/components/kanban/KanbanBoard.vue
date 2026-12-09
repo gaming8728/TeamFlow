@@ -73,7 +73,7 @@
           </div>
 
           <button
-            v-if="col.key !== 'review' && (col.key !== 'done' || projectStore.activeProject?.requireReview === false)"
+            v-if="!projectStore.observation && col.key !== 'review' && (col.key !== 'done' || projectStore.activeProject?.requireReview === false)"
             type="button"
             class="btn btn-icon btn-sm"
             title="在此欄新增任務"
@@ -252,6 +252,7 @@ let cardTouchStartX = 0;
 let cardTouchStartY = 0;
 
 function handleCardTouchStart(e: TouchEvent, task: Task) {
+  if (projectStore.observation) return;
   if (e.touches.length === 1) {
     cardTouchStartX = e.touches[0].clientX;
     cardTouchStartY = e.touches[0].clientY;

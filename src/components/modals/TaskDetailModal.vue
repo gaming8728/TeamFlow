@@ -15,7 +15,7 @@
 
     <template #actions>
       <button
-        v-if="task"
+        v-if="task && !projectStore.observation"
         type="button"
         class="btn btn-sm btn-subtle"
         style="white-space: nowrap; flex-shrink: 0;"
@@ -58,7 +58,7 @@
       <!-- Lifecycle Action Bar -->
       <div class="lifecycle-bar card" v-if="task.status === 'backlog'">
         <div><AppIcon name="push_pin" /> 這項任務還沒有人接手。</div>
-        <button type="button" class="btn btn-primary btn-sm" @click="handleClaimTask">
+        <button v-if="!projectStore.observation" type="button" class="btn btn-primary btn-sm" @click="handleClaimTask">
           <AppIcon name="person_add" /> 由我接手此任務
         </button>
       </div>
@@ -70,6 +70,7 @@
           class="btn btn-primary btn-sm"
           style="background-color: var(--color-apricot-dark);"
           @click="handleStartTask"
+          v-if="!projectStore.observation"
         >
           <AppIcon name="play_arrow" /> 開始進行任務
         </button>
@@ -83,6 +84,7 @@
           type="button"
           class="btn btn-secondary btn-sm"
           @click="handleSubmitReview"
+          v-if="!projectStore.observation"
         >
           {{ projectStore.activeProject?.requireReview === false ? '標記完成' : '提交成果審核' }}
         </button>
@@ -100,6 +102,7 @@
           class="btn btn-success btn-sm"
           style="margin-top: 0.5rem;"
           @click="handleResolveBlocker"
+          v-if="!projectStore.observation"
         >
           <AppIcon name="check" /> 排除障礙並恢復進行
         </button>
@@ -122,7 +125,7 @@
           <AppIcon name="warning" /> 你是任務負責人，請等其他組員審核成果。
         </div>
 
-        <div class="review-form" v-else>
+        <div class="review-form" v-else-if="!projectStore.observation">
           <textarea
             v-model="reviewFeedback"
             class="form-textarea"
@@ -161,7 +164,7 @@
         </div>
 
         <!-- Add checklist item on top -->
-        <div class="dynamic-list-input-row">
+        <div v-if="!projectStore.observation" class="dynamic-list-input-row">
           <input
             type="text"
             v-model="newChecklistText"
@@ -192,6 +195,7 @@
                 <input
                   type="checkbox"
                   :checked="item.done"
+                  :disabled="!!projectStore.observation"
                   @change="toggleChecklistItem(item)"
                 />
                 <span :class="{ 'done-text': item.done }" style="font-size: 0.875rem;">{{ item.text }}</span>
@@ -202,6 +206,7 @@
               class="dynamic-list-btn-remove"
               title="刪除此項目"
               @click="removeChecklistItem(idx)"
+              v-if="!projectStore.observation"
             >
               －
             </button>
@@ -235,12 +240,13 @@
               :title="isEditingDirectHours ? '確認儲存' : '直接修改累計工時'"
               style="cursor: pointer; background: none; border: none; font-size: 0.85rem;"
               @click="toggleEditDirectHours"
+              v-if="!projectStore.observation"
             >
               <AppIcon :name="isEditingDirectHours ? 'check' : 'edit'" />
             </button>
           </div>
         </div>
-        <div class="hours-row" style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+        <div v-if="!projectStore.observation" class="hours-row" style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
           <input
             type="number"
             v-model.number="logHoursInput"
@@ -289,7 +295,7 @@
         </div>
 
         <!-- Comment Input Box -->
-        <div class="comment-input-box card" style="position: relative;">
+        <div v-if="!projectStore.observation || projectStore.observation.canComment" class="comment-input-box card" style="position: relative;">
           <!-- Mention Autocomplete Menu -->
           <div
             v-if="showMentionMenu && mentionCandidates.length > 0"
@@ -313,6 +319,7 @@
           <textarea
             ref="commentTextareaRef"
             v-model="commentTextInput"
+            :maxlength="projectStore.observation ? 2000 : undefined"
             class="form-textarea comment-textarea"
             placeholder="輸入留言、提問或回報進度，輸入 @ 可提及組員..."
             @input="handleCommentInput"
@@ -326,7 +333,7 @@
           </div>
 
           <div class="comment-input-footer">
-            <div style="display: flex; gap: 0.4rem; align-items: center;">
+            <div v-if="!projectStore.observation" style="display: flex; gap: 0.4rem; align-items: center;">
               <input
                 type="file"
                 ref="fileInputRef"
@@ -458,6 +465,7 @@
           type="button"
           class="btn btn-danger btn-sm"
           @click="handleDeleteTask"
+          v-if="!projectStore.observation"
         >
           <AppIcon name="delete" /> 刪除任務
         </button>
@@ -795,7 +803,7 @@ async function handleSendComment() {
 }
 
 function canDeleteComment(commentEvt: any): boolean {
-  if (!authStore.currentUser) return false;
+  if (!authStore.currentUser || projectStore.observation) return false;
   return projectStore.isLeader || commentEvt.memberId === authStore.currentUser.id;
 }
 

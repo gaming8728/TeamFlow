@@ -39,7 +39,7 @@
                 </select>
               </div>
               <div class="task-tools-footer">
-                <div class="task-tools-actions">
+                <div v-if="!projectStore.observation" class="task-tools-actions">
                   <button type="button" class="btn btn-secondary btn-sm task-tools-ai" :disabled="isGenerating" @click="handleAIGeneratePhases">
                     <AppIcon name="auto_awesome" /> AI 規劃分區
                   </button>
@@ -61,14 +61,14 @@
                   <option value="blocked">暫停/需協助</option>
                 </select>
               </div>
-              <p class="task-planning-note">AI 幫忙整理分區和任務，組員可以一起確認內容，再安排負責人。</p>
+              <p v-if="!projectStore.observation" class="task-planning-note">AI 幫忙整理分區和任務，組員可以一起確認內容，再安排負責人。</p>
             </div>
           </section>
         </template>
         <template #before-groups>
           <div v-if="selectedPhase" class="task-phase-selection">
             <span>任務分區：<strong>{{ selectedPhase.title }}</strong></span>
-            <RouterLink :to="{ name: 'Tasks' }" class="btn btn-secondary btn-sm">查看所有分區</RouterLink>
+            <RouterLink :to="{ name: 'Tasks', query: { ...route.query, phase: undefined } }" class="btn btn-secondary btn-sm">查看所有分區</RouterLink>
           </div>
         </template>
 
@@ -103,7 +103,7 @@
                 </button>
               </div>
 
-              <div class="task-phase-actions">
+              <div v-if="!projectStore.observation" class="task-phase-actions">
                 <!-- 為目前的分區生成任務 -->
                 <button
                   type="button"
@@ -148,9 +148,9 @@
           </header>
         </template>
         <template #empty-group>
-          <p class="task-phase-empty">此分區尚無任務，可用「+ 快速建立」新增。</p>
+          <p class="task-phase-empty">此分區尚無任務。<template v-if="!projectStore.observation">可用「+ 快速建立」新增。</template></p>
         </template>
-        <template v-if="isPhaseView" #task-actions="{ task }">
+        <template v-if="isPhaseView && !projectStore.observation" #task-actions="{ task }">
           <TaskListActions :key="task.id" :task="task" @delete="handleDeleteTask" />
         </template>
       </TaskStatusList>
@@ -265,7 +265,7 @@ const isPhaseView = computed(() => groupByPhase.value || !!selectedPhase.value);
 
 function changeGrouping(byPhase: boolean) {
   groupByPhase.value = byPhase;
-  if (!byPhase && selectedPhase.value) void router.replace({ name: 'Tasks' });
+  if (!byPhase && selectedPhase.value) void router.replace({ name: 'Tasks', query: { ...route.query, phase: undefined } });
 }
 
 function togglePhaseCollapse(phaseId: string) {

@@ -33,8 +33,7 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/schools/classes/:classId/projects/:projectId',
     name: 'SchoolProject',
-    component: () => import('../views/SchoolProjectView.vue'),
-    props: true
+    redirect: to => ({ name: 'Tasks', query: { observe: String(to.params.projectId), class: String(to.params.classId) } })
   },
   {
     path: '/board',

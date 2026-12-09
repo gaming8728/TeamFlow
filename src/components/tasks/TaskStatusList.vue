@@ -103,8 +103,8 @@ const groups = computed<TaskGroup[]>(() => props.phaseGroups ?? order.map(key =>
 const visibleTasks = computed(() => groups.value.flatMap(group => group.collapsed ? [] : group.tasks));
 const selected = computed(() => visibleTasks.value.find(task => task.id === selectedId.value) ?? visibleTasks.value[0]);
 const progress = computed(() => Math.round(props.project.tasks.filter(task => task.status === 'done').length / Math.max(props.project.tasks.length, 1) * 100));
-const canUpdateChecklist = computed(() => projectStore.isLeader || selected.value?.assigneeId === authStore.currentUser?.id
-  || selected.value?.collaboratorId === authStore.currentUser?.id);
+const canUpdateChecklist = computed(() => !projectStore.observation && (projectStore.isLeader
+  || selected.value?.assigneeId === authStore.currentUser?.id || selected.value?.collaboratorId === authStore.currentUser?.id));
 
 function member(task: Task) {
   return props.project.members.find(person => person.id === task.assigneeId);

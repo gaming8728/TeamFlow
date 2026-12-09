@@ -19,6 +19,8 @@ export const useProjectStore = defineStore('project', () => {
   const workspaceProjects = computed(() => projects.value.filter(project => (project.classId ?? null) === workspace.activeClassId));
   const activeProjectId = ref<string | null>(readStoredValue('teamflow_active_project_id') || null);
   const activeProject = ref<Project | null>(null);
+  const observation = ref<{ projectId: string; classId: string; project?: Project; canComment?: boolean } | null>(null);
+  const displayedProject = computed(() => observation.value ? observation.value.project ?? null : activeProject.value);
   const notifications = ref<NotificationItem[]>([]);
   const isLoading = ref(false);
   const pinStorageKey = computed(() => authStore.currentUser ? `teamflow_pins_${authStore.currentUser.id}` : null);
@@ -280,6 +282,7 @@ export const useProjectStore = defineStore('project', () => {
 
   // --- Task Operations (支援樂觀更新與失敗回滾) ---
   async function saveTask({ expectedAssigneeId, ...taskData }: Partial<Task> & { expectedAssigneeId?: string | null }) {
+    if (observation.value) return;
     const project = activeProject.value;
     if (!project) return;
     let savedTask: Task | undefined;
@@ -345,6 +348,7 @@ export const useProjectStore = defineStore('project', () => {
   const pendingClaims = new Set<string>();
 
   async function moveTask(taskId: string, targetStatus: Task['status']) {
+    if (observation.value) return false;
     if (!activeProject.value) return false;
     const storedTask = activeProject.value.tasks.find(t => t.id === taskId);
     if (!storedTask) return false;
@@ -611,10 +615,11 @@ export const useProjectStore = defineStore('project', () => {
 
   // --- Task Comments ---
   async function saveTaskComment(taskId: string, commentData: { text: string; attachment?: any; mentions?: string[] }) {
-    if (!activeProject.value) return;
+    const project = displayedProject.value;
+    if (!project?.tasks.some(task => task.id === taskId) || (observation.value && !observation.value.canComment)) return;
     const res = await api.addTaskComment(taskId, commentData);
     if (res && res.success) {
-      const task = activeProject.value.tasks.find(t => t.id === taskId);
+      const task = displayedProject.value?.id === project.id ? displayedProject.value.tasks.find(t => t.id === taskId) : undefined;
       if (task) {
         if (!task.comments) task.comments = [];
         if (!task.activities) task.activities = [];
@@ -1029,7 +1034,8 @@ export const useProjectStore = defineStore('project', () => {
     projects,
     workspaceProjects,
     activeProjectId,
-    activeProject,
+    activeProject: displayedProject,
+    observation,
     notifications,
     isLoading,
     pinnedProjectIds,

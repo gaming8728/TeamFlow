@@ -1190,6 +1190,37 @@ async function handleRequest(req, res) {
         }
       }
 
+      const observationWorkspace = pathname.match(/^\/api\/school-classes\/([\w-]+)\/projects\/([\w-]+)\/workspace$/);
+      if (observationWorkspace && method === 'GET') {
+        const [, classId, projectId] = observationWorkspace;
+        const role = await schools.classProjectRole(classId, projectId, authUser.id);
+        const headers = { 'Cache-Control': 'private, no-store' };
+        if (!role) {
+          sendJson(res, 403, { error: '你無法檢視這個班級專題。' }, headers);
+          return;
+        }
+        const project = await getFullProject(projectId, authUser.id);
+        if (!project || project.classId !== classId) {
+          sendJson(res, 404, { error: '找不到這個班級專題。' }, headers);
+          return;
+        }
+        delete project.inviteCode;
+        delete project.collaborationNotes;
+        project.invisibleContributions = [];
+        project.aiLogs = [];
+        project.aiRecommendationLogs = [];
+        project.canManagePhases = false;
+        for (const member of project.members) delete member.email;
+        if (role === 'admin') {
+          for (const task of project.tasks) {
+            task.comments = [];
+            task.activities = (task.activities || []).filter(activity => activity.type !== 'comment');
+          }
+        }
+        sendJson(res, 200, { project, canComment: role === 'teacher' || role === 'student' }, headers);
+        return;
+      }
+
       const classProjectRoute = pathname.match(/^\/api\/school-classes\/([\w-]+)\/projects\/([\w-]+)$/);
       if (classProjectRoute) {
         const [, classId, projectId] = classProjectRoute;

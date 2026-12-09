@@ -309,6 +309,10 @@ const assignedTeacherForTask = `
   WHERE cm.class_id = p.class_id AND cm.user_id = ? AND m.role = 'teacher'
 `;
 
+async function classProjectRole(classId, projectId, userId) {
+  return (await db.prepare(classProjectAccess).get(userId, classId, projectId))?.viewer_role;
+}
+
 async function requireClassStudent(tx, classId, userId) {
   const student = await get(tx, `
     SELECT 1 FROM school_class_members cm JOIN school_members m
@@ -321,5 +325,5 @@ async function requireClassStudent(tx, classId, userId) {
 module.exports = {
   SchoolError, withWrite, setSchoolMember, listSchoolMembers, createClass,
   setTeacherAssignment, addClassStudent, removeClassStudent, listSchools, observeClass,
-  observeClassProject, assignedTeacherForTask, requireClassStudent
+  observeClassProject, classProjectRole, assignedTeacherForTask, requireClassStudent
 };

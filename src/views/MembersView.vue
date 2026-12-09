@@ -63,7 +63,7 @@
 
               <!-- Edit button: 僅本人可編輯自己的組員檔案（即使為組長亦不可編輯他人） -->
               <button
-                v-if="member.id === authStore.currentUser?.id"
+                v-if="!projectStore.observation && member.id === authStore.currentUser?.id"
                 type="button"
                 class="btn btn-subtle btn-sm btn-edit-own"
                 @click="uiStore.openModal('modal-member-form', { member, isGlobal: false })"

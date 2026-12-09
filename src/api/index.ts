@@ -5,7 +5,7 @@
 import { readStoredValue, writeStoredValue } from '../utils/browser-storage';
 import type { ActivitySummary, User, Project, Task, Phase, InvisibleContribution, NotificationItem, SyncStatus } from '../types';
 import type { ConversationGrade, ConversationGradePage, ConversationSubmission, MoruLinkRequest, MoruLinkStatus } from '../types';
-import type { ClassObservation, ClassProjectObservation, SchoolMember, SchoolMembership, TaskComment, TaskActivity, TaskDiscussionComment } from '../types';
+import type { ClassObservation, SchoolMember, SchoolMembership, TaskComment, TaskActivity } from '../types';
 
 export type GeneratedTask = Pick<Task, 'phaseId' | 'title' | 'description' | 'estimatedHours' | 'priority' | 'difficulty' | 'requiredSkills'>;
 export type GeneratedPhase = Pick<Phase, 'title' | 'goal' | 'order'>;
@@ -213,9 +213,10 @@ class ApiClient {
     return this.request<ClassObservation>(`/api/school-classes/${encodeURIComponent(classId)}/observation`, { cache: 'no-store', signal });
   }
 
-  observeClassProject(classId: string, projectId: string, signal?: AbortSignal) {
-    return this.request<ClassProjectObservation>(
-      `/api/school-classes/${encodeURIComponent(classId)}/projects/${encodeURIComponent(projectId)}`, { cache: 'no-store', signal }
+  observeProjectWorkspace(classId: string, projectId: string, signal: AbortSignal) {
+    return this.request<{ project: Project; canComment: boolean }>(
+      `/api/school-classes/${encodeURIComponent(classId)}/projects/${encodeURIComponent(projectId)}/workspace`,
+      { cache: 'no-store', signal }
     );
   }
 
@@ -395,12 +396,6 @@ class ApiClient {
   }
 
   // --- Task Comments ---
-  getTaskDiscussion(taskId: string, signal?: AbortSignal) {
-    return this.request<{ comments: TaskDiscussionComment[] }>(
-      `/api/tasks/${encodeURIComponent(taskId)}/comments`, { cache: 'no-store', signal }
-    );
-  }
-
   async addTaskComment(taskId: string, commentData: { text: string; attachment?: any; mentions?: string[] }, signal?: AbortSignal): Promise<{
     success: boolean;
     comment: TaskComment;

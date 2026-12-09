@@ -242,6 +242,13 @@ test('school onboarding, classroom assignments and student project boundaries', 
     assert.equal(discussion.comments[0].attachmentName, 'draft.txt');
     assert.ok(!JSON.stringify(discussion).includes('attachment payload'));
     assert.equal(discussion.comments[1].text, comment.text);
+    const workspacePath = viewPath + '/workspace';
+    const teacherWorkspace = await request(workspacePath, 'teacher');
+    assert.equal(teacherWorkspace.canComment, true);
+    assert.equal(teacherWorkspace.project.tasks.find(item => item.id === task.id).comments.at(-1).id, comment.id);
+    assert.equal(teacherWorkspace.project.members[0].email, undefined);
+    assert.equal(teacherWorkspace.project.inviteCode, undefined);
+    await request(workspacePath, 'other-teacher', undefined, 'GET', 403);
     const { notifications } = await request('/notifications', 'student');
     assert.ok(notifications.some(item => item.taskId === task.id && item.senderId === 'teacher'));
     await request(commentsPath + '/' + comment.id, 'teacher', undefined, 'DELETE', 403);
@@ -251,6 +258,7 @@ test('school onboarding, classroom assignments and student project boundaries', 
     assert.equal((await request(viewPath, 'teacher')).title, group.title);
     await observe(classA.id, 'other-teacher', 403);
     await assign(classA.id, 'teacher', 'admin', 'DELETE');
+    await request(workspacePath, 'teacher', undefined, 'GET', 403);
     await request(viewPath, 'teacher', undefined, 'GET', 403);
     await request(commentsPath, 'teacher', undefined, 'GET', 403);
     await request(commentsPath, 'teacher', { text: 'Assignment revoked' }, 'POST', 403);

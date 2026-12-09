@@ -111,14 +111,14 @@
           </li>
         </ul>
         <p v-else class="project-roadmap-empty">{{ activeStage.tasks.length ? '這個階段沒有符合篩選的任務。' : '這個階段尚無任務。' }}</p>
-        <RouterLink :to="{ name: 'Tasks', query: activeStage.id ? { phase: activeStage.id } : {} }" class="project-roadmap-link">
+        <RouterLink :to="{ name: 'Tasks', query: { ...$route.query, phase: activeStage.id || undefined } }" class="project-roadmap-link">
           {{ activeStage.id ? '查看階段任務' : '前往任務清單' }} <span aria-hidden="true">→</span>
         </RouterLink>
       </div>
     </div>
     <p v-else class="project-roadmap-empty">
       尚未建立階段分區。
-      <RouterLink :to="{ name: 'Tasks' }">前往任務清單</RouterLink>
+      <RouterLink :to="{ name: 'Tasks', query: { ...$route.query, phase: undefined } }">前往任務清單</RouterLink>
     </p>
   </section>
 </template>

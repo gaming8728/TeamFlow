@@ -174,10 +174,6 @@ export interface TaskActivity {
   date: string;
 }
 
-export type TaskDiscussionComment = Pick<TaskComment, 'id' | 'authorName' | 'authorRole' | 'text' | 'date'> & {
-  attachmentName?: string;
-};
-
 export interface TaskReview {
   id: string;
   reviewerId: string;

@@ -7,10 +7,13 @@
           <ProjectInfoButton :project="projectStore.activeProject" class="workspace-desktop-info" />
           <span :class="['badge', projectStatus.badgeClass]">{{ projectStatus.label }}</span>
           <span class="mono-metadata" :title="deadlineLabel">{{ progress }}% 完成</span>
+          <span v-if="projectStore.observation" class="badge badge-slate">檢視模式</span>
         </div>
       </div>
 
-      <div class="project-workspace-actions">
+      <RouterLink v-if="projectStore.observation" class="btn btn-secondary btn-sm"
+        :to="{ name: 'Schools', query: { class: projectStore.observation.classId } }">返回班級</RouterLink>
+      <div v-else class="project-workspace-actions">
         <button
           type="button"
           class="btn btn-primary btn-sm"
@@ -22,7 +25,7 @@
     </div>
 
     <nav ref="tabBar" class="workspace-tabs" aria-label="專題工作區分頁">
-      <RouterLink v-for="tab in tabs" :key="tab.path" :to="tab.path" class="workspace-tab">
+      <RouterLink v-for="tab in visibleTabs" :key="tab.path" :to="{ path: tab.path, query: observationQuery }" class="workspace-tab">
         <AppIcon :name="tab.icon" />
         <span class="workspace-label-full">{{ tab.label }}</span>
         <span class="workspace-label-short">{{ tab.short }}</span>
@@ -74,6 +77,10 @@ const tabs = [
   { path: '/members', label: '團隊成員', short: '團隊成員', icon: 'group' },
   { path: '/settings', label: '專題設定', short: '專題設定', icon: 'settings' }
 ];
+const visibleTabs = computed(() => projectStore.observation
+  ? tabs.filter(tab => tab.path !== '/settings' && tab.path !== '/my-tasks') : tabs);
+const observationQuery = computed(() => projectStore.observation
+  ? { observe: projectStore.observation.projectId, class: projectStore.observation.classId } : {});
 
 const projectStatus = computed(() => {
   switch (projectStore.activeProject?.status) {

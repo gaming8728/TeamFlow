@@ -8,9 +8,14 @@
 
     <!-- Main View Viewport -->
     <main id="main-content" class="app-main" tabindex="-1" :inert="!!uiStore.activeModal">
-      <router-view v-slot="{ Component }">
+      <div v-if="projectStore.observation && !projectStore.activeProject" class="view-container">
+        <p v-if="observationError" role="alert">{{ observationError }}</p>
+        <p v-else role="status">載入專題工作區中…</p>
+        <RouterLink :to="{ name: 'Schools', query: { class: projectStore.observation.classId } }">返回班級</RouterLink>
+      </div>
+      <router-view v-else v-slot="{ Component }">
         <Transition name="page">
-          <keep-alive exclude="AuthView,SchoolsView,SchoolProjectView">
+          <keep-alive exclude="AuthView,SchoolsView">
             <component :is="Component" />
           </keep-alive>
         </Transition>
@@ -41,7 +46,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { api } from './api';
 import { useRoute } from 'vue-router';
 import { useAuthStore } from './stores/auth';
 import { useProjectStore } from './stores/project';
@@ -120,9 +126,31 @@ function resetIdleTimer() {
 
 const userActivityEvents = ['mousemove', 'keydown', 'click', 'scroll', 'touchstart'];
 
+const observationError = ref('');
+watch([() => route.query.class, () => route.query.observe, () => authStore.isLoggedIn,
+  () => ['Tasks', 'Dashboard', 'Kanban', 'Members'].includes(String(route.name))],
+async ([classId, projectId, loggedIn, supported], _, onCleanup) => {
+  projectStore.observation = null;
+  observationError.value = '';
+  if (!loggedIn || !supported || typeof classId !== 'string' || typeof projectId !== 'string') return;
+  if (uiStore.activeModal) uiStore.closeModal();
+  const controller = new AbortController();
+  onCleanup(() => {
+    controller.abort();
+    if (uiStore.activeModal) uiStore.closeModal();
+  });
+  projectStore.observation = { classId, projectId };
+  try {
+    const result = await api.observeProjectWorkspace(classId, projectId, controller.signal);
+    if (!controller.signal.aborted) projectStore.observation = { classId, projectId, ...result };
+  } catch (error) {
+    if (!controller.signal.aborted) observationError.value = error instanceof Error ? error.message : '無法載入專題。';
+  }
+}, { immediate: true, flush: 'sync' });
+
 const projectPage = computed(() => {
   if (!authStore.isLoggedIn || !route.name || route.name === 'Auth' || route.name === 'MoruConnect') return null;
-  return ['Projects', 'Profile', 'Schools', 'SchoolProject'].includes(String(route.name)) ? 'summary' : 'detail';
+  return projectStore.observation || ['Projects', 'Profile', 'Schools'].includes(String(route.name)) ? 'summary' : 'detail';
 });
 
 watch(projectPage, page => {

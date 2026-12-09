@@ -251,38 +251,8 @@
 }
 :is(.class-roster, .school-project-task)[open] summary::after { transform: rotate(225deg); }
 .class-roster-body { display: grid; gap: 12px; padding: 4px 14px 14px; }
-.school-project-view { display: grid; gap: 16px; min-width: 0; }
-.school-project-banner .class-project-alerts { margin-block-start: 8px; }
-.school-project-content {
-  display: grid;
-  grid-template-columns: minmax(200px, 1fr) minmax(0, 2fr);
-  align-items: start;
-  gap: 16px;
-}
-.school-project-text { white-space: pre-wrap; overflow-wrap: anywhere; }
-.school-task-group, .school-project-task-body { display: grid; gap: 8px; }
-.school-project-task {
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-}
-.school-project-task summary:hover, .class-roster summary:hover { background: var(--bg-subtle); }
-.school-project-task summary strong { flex: 1 1 120px; min-width: 0; }
-.school-project-task-body { padding: 8px 14px 14px; }
-.school-task-checklist, .school-note-list { list-style: none; padding: 0; margin: 0; }
-.school-task-checklist li { display: flex; align-items: baseline; gap: 6px; font-size: .875rem; overflow-wrap: anywhere; }
-.school-task-checklist [role="img"] { color: var(--teal); flex: none; font-size: 16px; }
-.school-task-discussion { display: grid; gap: 10px; margin-block-start: 6px; padding-block-start: 12px; border-block-start: 1px solid var(--border-subtle); }
-.school-task-discussion h4 { display: flex; align-items: center; gap: 8px; }
-.school-note-form { display: grid; justify-items: end; gap: 8px; }
-.school-note-form .form-label { justify-self: start; margin: 0; }
-.school-note-form textarea { width: 100%; resize: vertical; }
-.school-note-list li { display: grid; gap: 4px; border-block-start: 1px solid var(--border-subtle); padding-block: 12px; }
-.school-note-list li:last-child { padding-block-end: 0; }
-.school-note-byline { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 8px; overflow-wrap: anywhere; }
-.school-note-byline > div { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
-.school-note-byline time { color: var(--text-muted); font-size: .75rem; }
 @media (max-width: 720px) {
-  .school-class-layout, .school-project-content { grid-template-columns: minmax(0, 1fr); }
+  .school-class-layout { grid-template-columns: minmax(0, 1fr); }
   .school-class-list { display: flex; flex-wrap: wrap; }
   .school-class-list .school-class-chevron { display: none; }
 }

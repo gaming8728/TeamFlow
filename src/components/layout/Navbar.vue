@@ -52,7 +52,8 @@
     <header class="shell-topbar">
       <div class="shell-breadcrumb">
         <span v-if="!isWorkspace" class="brand-mark shell-mobile-brand"><AppIcon name="layers" /></span>
-        <RouterLink v-if="isWorkspace" to="/projects" class="shell-back-link" aria-label="返回我的專題">
+        <RouterLink v-if="isWorkspace" :to="projectStore.observation ? { name: 'Schools', query: { class: projectStore.observation.classId } } : '/projects'" class="shell-back-link"
+          :aria-label="projectStore.observation ? '返回班級' : '返回我的專題'">
           <AppIcon name="arrow_back" /><span>我的專題</span>
         </RouterLink>
         <AppIcon v-if="isWorkspace" name="chevron_right" class="shell-crumb-divider" />
@@ -75,7 +76,7 @@
           <AppIcon :name="searchOpen ? 'close' : 'search'" />
         </button>
         <ThemeToggle />
-        <button v-if="isWorkspace && projectStore.activeProject" type="button" class="btn btn-primary shell-mobile-create"
+        <button v-if="isWorkspace && projectStore.activeProject && !projectStore.observation" type="button" class="btn btn-primary shell-mobile-create"
           aria-label="新增任務" @click="uiStore.openModal('modal-task-form')">
           <AppIcon name="add" />
         </button>
@@ -152,7 +153,10 @@ const searchText = computed({
   set(value: string) {
     if (isWorkspace.value) {
       uiStore.taskSearch = value;
-      if (route.name !== 'Tasks' || route.query.phase) void router.push({ name: 'Tasks' });
+      if (route.name !== 'Tasks' || route.query.phase) {
+        const { phase, ...query } = route.query;
+        void router.push({ name: 'Tasks', query });
+      }
     } else {
       uiStore.projectSearch = value;
     }
