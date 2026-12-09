@@ -286,3 +286,29 @@ export interface SyncStatus {
   notifications: number;
   projects: { id: string; summary: number; detail: number; personal: number }[];
 }
+
+export interface AiChatImage {
+  mimeType: string;
+  data: string;
+  name?: string;
+}
+
+export interface AiChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  text: string;
+  image?: AiChatImage | null;
+  createdAt: string;
+}
+
+export interface AiChatStatus {
+  success: boolean;
+  available: boolean;
+  model: string;
+}
+
+export interface AiChatResponse {
+  success: boolean;
+  reply: string;
+  model: string;
+}

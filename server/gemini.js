@@ -162,4 +162,92 @@ async function generateTasks(project, phases, existingTasks) {
   return tasks;
 }
 
-module.exports = { geminiModel, generateJson, generatePhases, generateTasks };
+function geminiChatModel() {
+  return process.env.GEMINI_CHAT_MODEL?.trim() || geminiModel();
+}
+
+const ALLOWED_IMAGE_MIMES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
+const MAX_CHAT_TURNS = 20;
+const MAX_CHAT_TEXT_LENGTH = 6000;
+const MAX_CHAT_IMAGE_BASE64 = 4_500_000;
+
+async function generateChatReply(messages, {
+  systemInstruction: customSystemInstruction,
+  apiKey,
+  model = geminiChatModel(),
+  timeoutMs = 30_000,
+  maxOutputTokens = 2048
+} = {}) {
+  const key = apiKey || process.env.GEMINI_API_KEY?.trim() || process.env.GOOGLE_API_KEY?.trim();
+  if (!key) throw generationError('尚未設定 Gemini API 金鑰，請聯絡管理員。', 503);
+
+  const normalized = [];
+  for (const item of Array.isArray(messages) ? messages.slice(-MAX_CHAT_TURNS) : []) {
+    if (!item || typeof item !== 'object') continue;
+    const role = item.role === 'assistant' || item.role === 'model' ? 'model' : 'user';
+    const parts = [];
+    const text = typeof item.text === 'string' ? item.text.trim().slice(0, MAX_CHAT_TEXT_LENGTH) : '';
+    if (text) parts.push({ text });
+    if (role === 'user' && item.image && typeof item.image === 'object') {
+      const mimeType = typeof item.image.mimeType === 'string' ? item.image.mimeType.trim().toLowerCase() : '';
+      const rawData = typeof item.image.data === 'string' ? item.image.data.trim() : '';
+      const data = rawData.replace(/^data:[^;]+;base64,/, '');
+      if (ALLOWED_IMAGE_MIMES.has(mimeType) && data && data.length <= MAX_CHAT_IMAGE_BASE64 && /^[A-Za-z0-9+/=]+$/.test(data)) {
+        parts.push({ inlineData: { mimeType, data } });
+      }
+    }
+    if (!parts.length) continue;
+    normalized.push({ role, parts });
+  }
+
+  if (!normalized.length || normalized[normalized.length - 1].role !== 'user') {
+    throw generationError('請輸入對話內容後再送出。', 400);
+  }
+
+  const defaultChatInstruction = [
+    '你是 MORU，TeamFlow 小組專題協作平台的可愛 AI 助理。',
+    '預設使用親切、清晰、有條理的繁體中文回覆（若使用者使用其他語言則跟隨該語言）。',
+    '擅長發想靈感、潤飾報告文字、協助寫程式與除錯、解釋概念，以及提供專題分工與進度建議。',
+    '回覆請精簡好讀，善用條列與程式碼區塊。'
+  ].join('\n');
+
+  const signal = AbortSignal.timeout(timeoutMs);
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+  try {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      redirect: 'error',
+      signal,
+      body: JSON.stringify({
+        contents: normalized,
+        systemInstruction: { parts: [{ text: customSystemInstruction || defaultChatInstruction }] },
+        generationConfig: { maxOutputTokens, temperature: 0.7 }
+      })
+    });
+    if (!response.ok) {
+      console.warn('[Gemini Chat] HTTP status:', response.status);
+      if (response.status === 429) throw generationError('AI 請求量暫時達上限，請稍候幾秒再試。', 429);
+      if (response.status === 401 || response.status === 403) throw generationError('Gemini API 金鑰未獲授權，請聯絡管理員檢查金鑰設定。');
+      if (response.status === 404) throw generationError('Gemini 模型無法使用，請聯絡管理員檢查 GEMINI_MODEL 設定。');
+      throw generationError('AI 服務暫時無法回覆，請稍後再試。');
+    }
+
+    const result = await response.json();
+    const candidate = result.candidates?.[0];
+    const reply = candidate?.content?.parts?.filter(part => !part.thought).map(part => part.text || '').join('').trim() || '';
+    if (!reply) {
+      if (candidate?.finishReason === 'SAFETY' || result.promptFeedback?.blockReason) {
+        throw generationError('這則內容觸發了安全過濾，請換個方式提問。', 400);
+      }
+      throw generationError('AI 未回傳有效內容，請再試一次。');
+    }
+    return { reply, model };
+  } catch (error) {
+    if (error.statusCode) throw error;
+    if (signal.aborted || error.name === 'TimeoutError') throw generationError('AI 回覆逾時，請稍後再試。', 504);
+    throw generationError('無法連線至 AI 服務，請稍後再試。');
+  }
+}
+
+module.exports = { geminiModel, geminiChatModel, generateJson, generatePhases, generateTasks, generateChatReply };

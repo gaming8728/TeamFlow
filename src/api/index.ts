@@ -3,7 +3,7 @@
  */
 
 import { readStoredValue, writeStoredValue } from '../utils/browser-storage';
-import type { ActivitySummary, User, Project, Task, Phase, InvisibleContribution, NotificationItem, SyncStatus } from '../types';
+import type { ActivitySummary, User, Project, Task, Phase, InvisibleContribution, NotificationItem, SyncStatus, AiChatStatus, AiChatResponse } from '../types';
 import type { ConversationGrade, ConversationGradePage, ConversationSubmission, MoruLinkRequest, MoruLinkStatus } from '../types';
 
 export type GeneratedTask = Pick<Task, 'phaseId' | 'title' | 'description' | 'estimatedHours' | 'priority' | 'difficulty' | 'requiredSkills'>;
@@ -443,6 +443,21 @@ class ApiClient {
     return await this.request(`/api/projects/${encodeURIComponent(projectId)}/phases`, {
       method: 'POST',
       body: JSON.stringify({ phases })
+    });
+  }
+
+  // --- Built-in MORU AI Chat ---
+  async aiChatStatus(): Promise<AiChatStatus> {
+    return await this.request('/api/ai/chat/status', { cache: 'no-store' });
+  }
+
+  async aiChat(
+    messages: { role: 'user' | 'assistant'; text: string; image?: { mimeType: string; data: string } | null }[],
+    projectId?: string | null
+  ): Promise<AiChatResponse> {
+    return await this.request('/api/ai/chat', {
+      method: 'POST',
+      body: JSON.stringify({ messages, projectId: projectId || null })
     });
   }
 }
