@@ -3,7 +3,7 @@
     <WorkspaceHeader />
     <KanbanBoard v-if="projectStore.activeProject" />
     <div v-else class="empty-state card">
-      <p>請先由「專案總覽」選擇或建立一個專案。</p>
+      <p>請先到「我的專題」選擇或建立專題。</p>
     </div>
   </div>
 </template>

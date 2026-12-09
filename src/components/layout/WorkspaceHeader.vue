@@ -23,7 +23,7 @@
       </div>
     </div>
 
-    <nav ref="tabBar" class="workspace-tabs" aria-label="專案工作區分頁">
+    <nav ref="tabBar" class="workspace-tabs" aria-label="專題工作區分頁">
       <RouterLink v-for="tab in tabs" :key="tab.path" :to="tab.path" class="workspace-tab">
         <AppIcon :name="tab.icon" />
         <span class="workspace-label-full">{{ tab.label }}</span>
@@ -33,7 +33,7 @@
       </RouterLink>
     </nav>
     <details v-if="route.name === 'Dashboard'" class="project-workspace-disclosure">
-      <summary>專案資訊 <span :class="['badge', projectStatus.badgeClass]">{{ projectStatus.label }}</span></summary>
+      <summary>專題資訊 <span :class="['badge', projectStatus.badgeClass]">{{ projectStatus.label }}</span></summary>
       <p v-if="projectStore.activeProject.description || projectStore.activeProject.goal">
         {{ projectStore.activeProject.description || projectStore.activeProject.goal }}
       </p>
@@ -71,12 +71,12 @@ watchPostEffect(() => {
 });
 
 const tabs = [
-  { path: '/dashboard', label: '專案儀表板', short: '專案儀表板', icon: 'dashboard' },
-  { path: '/tasks', label: '任務清單管理', short: '任務清單', icon: 'format_list_bulleted' },
-  { path: '/my-tasks', label: '個人任務管理', short: '個人任務', icon: 'person' },
+  { path: '/dashboard', label: '團隊進度', short: '團隊進度', icon: 'dashboard' },
+  { path: '/tasks', label: '任務清單', short: '任務清單', icon: 'format_list_bulleted' },
+  { path: '/my-tasks', label: '我的任務', short: '我的任務', icon: 'person' },
   { path: '/board', label: '任務看板', short: '任務看板', icon: 'view_kanban' },
-  { path: '/members', label: '組員與合作概況', short: '組員概況', icon: 'group' },
-  { path: '/settings', label: '專案設定', short: '專案設定', icon: 'settings' }
+  { path: '/members', label: '團隊成員', short: '團隊成員', icon: 'group' },
+  { path: '/settings', label: '專題設定', short: '專題設定', icon: 'settings' }
 ];
 
 const projectStatus = computed(() => {
@@ -92,7 +92,7 @@ const daysRemaining = computed(() => {
 });
 const deadlineLabel = computed(() => {
   if (daysRemaining.value === 999) return '';
-  return daysRemaining.value >= 0 ? `剩餘 ${daysRemaining.value} 天` : `已逾期 ${Math.abs(daysRemaining.value)} 天`;
+  return daysRemaining.value >= 0 ? `剩餘 ${daysRemaining.value} 天` : `已超過截止日 ${Math.abs(daysRemaining.value)} 天`;
 });
 const progress = computed(() => {
   const tasks = projectStore.activeProject?.tasks || [];

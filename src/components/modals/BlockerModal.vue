@@ -1,32 +1,34 @@
 <template>
   <ModalWrapper name="modal-blocker-prompt" maxWidth="480px">
     <template #title>
-      <span><AppIcon name="warning" /> 填寫卡關求助資訊</span>
+      <span><AppIcon name="warning" /> 告訴組員你需要什麼協助</span>
     </template>
 
     <form @submit.prevent="handleSubmit" class="blocker-form">
       <p style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.45;">
-        任務遇到技術或資源瓶頸時，填寫清楚的卡關原因能協助專案組長與其他組員及時介入支援！
+        說明你卡在哪裡、希望組員怎麼幫忙，大家就知道可以從哪裡開始。
       </p>
 
       <div class="form-group">
-        <label class="form-label">卡關原因說明 *</label>
+        <label for="blocker-reason" class="form-label">遇到了什麼困難？ *</label>
         <textarea
+          id="blocker-reason"
           v-model="reason"
           class="form-textarea"
           rows="3"
           required
-          placeholder="例如：缺少 API 規格說明、第三方服務連線失敗..."
+          placeholder="例如：訪談時間還沒約好，報告缺少這一段的資料"
         ></textarea>
       </div>
 
       <div class="form-group">
-        <label class="form-label">需要何種協助或由誰支援</label>
+        <label for="blocker-help" class="form-label">希望組員怎麼幫忙？</label>
         <textarea
+          id="blocker-help"
           v-model="needHelpWith"
           class="form-textarea"
           rows="2"
-          placeholder="例如：急需組長協助協調後端提供測試用帳號..."
+          placeholder="例如：請一位組員幫忙聯絡受訪同學"
         ></textarea>
       </div>
 
@@ -34,8 +36,8 @@
         <button type="button" class="btn btn-secondary" @click="uiStore.closeModal()">
           取消
         </button>
-        <button type="submit" class="btn btn-danger" :disabled="isSubmitting">
-          標記為卡關求助
+        <button type="submit" class="btn btn-primary" :disabled="isSubmitting">
+          送出求助
         </button>
       </div>
     </form>
@@ -78,7 +80,7 @@ async function handleSubmit() {
       resolved: false
     };
     await projectStore.saveTask(task);
-    uiStore.showToast(`任務「${task.title}」已標記為卡關求助！`, 'warning');
+    uiStore.showToast(`任務「${task.title}」已標記為需要協助。`, 'warning');
     uiStore.closeModal();
   } catch (err: any) {
     uiStore.showToast('標記失敗：' + err.message, 'danger');

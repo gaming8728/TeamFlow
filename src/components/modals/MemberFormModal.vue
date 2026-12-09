@@ -22,7 +22,7 @@
 
       <div class="form-row">
         <div class="form-group" style="flex: 1;">
-          <label class="form-label">每週可用承載工時 (小時)</label>
+          <label class="form-label">每週可投入時間（小時）</label>
           <input
             type="number"
             v-model.number="capacity"

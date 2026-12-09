@@ -47,7 +47,7 @@
       <div class="profile-main-column">
         <div class="profile-details-grid">
           <div class="card detail-box">
-            <div class="detail-label">每週可用承載工時</div>
+            <div class="detail-label">每週可投入時間</div>
             <div class="detail-val">{{ authStore.currentUser.weeklyCapacityHours ?? 15 }} <small>hr / 週</small></div>
           </div>
 

@@ -4,9 +4,9 @@
 
     <div v-if="projectStore.activeProject" class="members-view-content">
       <div class="card member-directory">
-        <table aria-label="團隊成員與任務進度">
+        <table aria-label="團隊成員與負責的任務">
           <thead>
-            <tr><th scope="col">團隊成員</th><th scope="col">專案角色</th><th scope="col">負責任務</th><th scope="col">完成進度</th></tr>
+            <tr><th scope="col">團隊成員</th><th scope="col">專案角色</th><th scope="col">負責任務</th><th scope="col">負責任務的進度</th></tr>
           </thead>
           <tbody>
             <tr v-for="member in sortedMembers" :key="member.id">
@@ -21,10 +21,10 @@
         </table>
       </div>
       <details class="member-details">
-        <summary>成員技能、工時與個人設定</summary>
+        <summary>組員專長與可投入時間</summary>
         <!-- Members Grid -->
         <div class="section-title-row">
-          <h3><AppIcon name="group" /> 專案成員與權限分工概況</h3>
+          <h3><AppIcon name="group" /> 團隊成員</h3>
           <span class="badge badge-slate">{{ projectStore.activeProject.members.length }} 位成員</span>
         </div>
 
@@ -68,18 +68,18 @@
                 class="btn btn-subtle btn-sm btn-edit-own"
                 @click="uiStore.openModal('modal-member-form', { member, isGlobal: false })"
               >
-                <AppIcon name="edit" /> 編輯組員檔案
+                <AppIcon name="edit" /> 編輯我的組員資料
               </button>
             </div>
 
             <div class="member-card-body">
               <div class="member-meta-item">
-                <span class="meta-label">每週可用承載工時</span>
+                <span class="meta-label">每週可投入時間</span>
                 <span class="meta-val">{{ member.weeklyCapacityHours || 15 }} hr / 週</span>
               </div>
 
               <div class="member-meta-item" v-if="member.skills && member.skills.length > 0">
-                <span class="meta-label">專業技能與特長</span>
+                <span class="meta-label">擅長的事</span>
                 <div class="skills-tags">
                   <span v-for="(skill, idx) in member.skills" :key="idx" class="badge badge-slate skill-pill">
                     <span>{{ parseSkill(skill).name }}</span>

@@ -6,11 +6,11 @@
       <TaskStatusList :key="projectStore.activeProject.id" :project="projectStore.activeProject"
         :tasks="matchingTasks" :phase-groups="isPhaseView ? phaseGroups : undefined">
         <template #controls>
-          <section class="task-view-tools" aria-label="篩選與分區管理">
+          <section class="task-view-tools" aria-label="篩選與規劃分區">
             <div class="task-tools-heading">
               <button type="button" class="text-action task-tools-disclosure" :aria-expanded="toolsExpanded"
                 aria-controls="task-tools-content" @click="toolsExpanded = !toolsExpanded">
-                <AppIcon :name="toolsExpanded ? 'expand_more' : 'chevron_right'" /> 篩選與分區管理
+                <AppIcon :name="toolsExpanded ? 'expand_more' : 'chevron_right'" /> 篩選與規劃分區
               </button>
               <div class="segmented-control task-grouping-options" role="group" aria-label="任務分組方式">
                 <button type="button" :aria-pressed="!isPhaseView" @click="changeGrouping(false)">依狀態</button>
@@ -41,10 +41,10 @@
               <div class="task-tools-footer">
                 <div class="task-tools-actions">
                   <button type="button" class="btn btn-secondary btn-sm task-tools-ai" :disabled="isGenerating" @click="handleAIGeneratePhases">
-                    <AppIcon name="auto_awesome" /> AI 智慧生成分區
+                    <AppIcon name="auto_awesome" /> AI 規劃分區
                   </button>
                   <button type="button" class="btn btn-secondary btn-sm task-tools-ai" :disabled="isGenerating" @click="handleAIGenerateTasks()">
-                    <AppIcon name="auto_awesome" /> AI 智慧生成任務
+                    <AppIcon name="auto_awesome" /> AI 拆解任務
                   </button>
                   <button v-if="canManagePhases" type="button" class="btn btn-secondary btn-sm"
                     @click="uiStore.openModal('modal-phase-form')">
@@ -61,6 +61,7 @@
                   <option value="blocked">暫停/需協助</option>
                 </select>
               </div>
+              <p class="task-planning-note">AI 幫忙整理分區和任務，組員可以一起確認內容，再安排負責人。</p>
             </div>
           </section>
         </template>
@@ -81,7 +82,7 @@
             </p>
             <div style="display: flex; gap: 0.75rem; justify-content: center;">
               <button type="button" class="btn btn-ai-sparkle" :disabled="isGenerating" @click="handleAIGeneratePhases">
-                <span><AppIcon name="auto_awesome" /></span> AI 智慧生成分區
+                <span><AppIcon name="auto_awesome" /></span> AI 規劃分區
               </button>
               <button v-if="canManagePhases" type="button" class="btn btn-secondary" @click="uiStore.openModal('modal-phase-form')">
                 <span><AppIcon name="folder_open" /></span> 新增分區
@@ -124,11 +125,11 @@
                 <button
                   type="button"
                   class="btn btn-secondary btn-sm"
-                  title="針對此階段分區智慧生成任務"
+                  title="用 AI 拆解此分區的任務"
                   :disabled="isGenerating"
                   @click="handleAIGenerateTasks(group.phase)"
                 >
-                  <AppIcon name="auto_awesome" /> AI 智慧生成任務
+                  <AppIcon name="auto_awesome" /> AI 拆解任務
                 </button>
                 <button
                   type="button"
@@ -179,9 +180,9 @@
       <div style="font-size: 2.5rem; margin-bottom: 0.5rem;"><AppIcon name="folder_open" /></div>
       <h3 style="font-size: 1.15rem; font-weight: 600; margin-bottom: 0.5rem;">尚未選擇專案</h3>
       <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1.25rem;">
-        請先由「專案總覽」建立或進入一個專案，即可在此管理該專案的所有分區與任務清單。
+        請先到「我的專題」選擇或建立專題，再查看分區和任務。
       </p>
-      <router-link to="/projects" class="btn btn-primary">前往專案總覽</router-link>
+      <router-link to="/projects" class="btn btn-primary">前往我的專題</router-link>
     </div>
 
     <ModalWrapper name="modal-phase-goal" max-width="480px">

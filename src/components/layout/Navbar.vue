@@ -2,7 +2,7 @@
   <div class="shell-navigation">
     <aside id="desktop-sidebar" class="shell-sidebar" aria-label="桌面側邊欄">
       <div class="shell-sidebar-header">
-        <RouterLink class="app-brand" to="/projects" aria-label="TeamFlow 專案總覽" title="TeamFlow 專案總覽"><BrandMark show-version /></RouterLink>
+        <RouterLink class="app-brand" to="/projects" aria-label="TeamFlow 我的專題" title="TeamFlow 我的專題"><BrandMark show-version /></RouterLink>
         <button type="button" class="btn btn-icon shell-sidebar-toggle"
           :aria-label="sidebarToggleLabel" :title="sidebarToggleLabel" :aria-expanded="!uiStore.isSidebarCollapsed"
           aria-controls="desktop-sidebar" @click="uiStore.toggleSidebar">
@@ -20,7 +20,7 @@
       </nav>
 
       <section v-if="quickProjects.length" class="shell-quick-projects" aria-labelledby="quick-projects-title">
-        <h2 id="quick-projects-title">釘選專案</h2>
+        <h2 id="quick-projects-title">釘選專題</h2>
         <button v-for="project in quickProjects" :key="project.id" type="button" class="shell-link"
           :aria-current="isWorkspace && project.id === projectStore.activeProjectId ? 'true' : undefined"
           :title="project.title" @click="openProject(project.id)">
@@ -47,8 +47,8 @@
     <header class="shell-topbar">
       <div class="shell-breadcrumb">
         <span v-if="!isWorkspace" class="brand-mark shell-mobile-brand"><AppIcon name="layers" /></span>
-        <RouterLink v-if="isWorkspace" to="/projects" class="shell-back-link" aria-label="返回專案總覽">
-          <AppIcon name="arrow_back" /><span>專案總覽</span>
+        <RouterLink v-if="isWorkspace" to="/projects" class="shell-back-link" aria-label="返回我的專題">
+          <AppIcon name="arrow_back" /><span>我的專題</span>
         </RouterLink>
         <AppIcon v-if="isWorkspace" name="chevron_right" class="shell-crumb-divider" />
         <span class="shell-truncate">{{ title }}</span>
@@ -63,7 +63,7 @@
           <kbd aria-hidden="true">{{ searchShortcut }}</kbd>
         </div>
         <button v-if="route.name === 'Projects'" ref="searchButton" type="button" class="btn btn-icon shell-search-toggle"
-          :aria-label="searchOpen ? '關閉搜尋' : '搜尋專案'" :aria-expanded="searchOpen"
+          :aria-label="searchOpen ? '關閉搜尋' : '搜尋專題'" :aria-expanded="searchOpen"
           @click="searchOpen ? closeSearch() : focusSearch()">
           <AppIcon :name="searchOpen ? 'close' : 'search'" />
         </button>
@@ -115,16 +115,16 @@ const uiStore = useUiStore();
 const sidebarToggleLabel = computed(() => uiStore.isSidebarCollapsed ? '展開側邊欄' : '收合側邊欄');
 
 const navigation = [
-  { to: '/projects', icon: 'folder_open', label: '專案總覽' },
-  { to: '/tasks', icon: 'view_kanban', label: '專案工作區' },
+  { to: '/projects', icon: 'folder_open', label: '我的專題' },
+  { to: '/tasks', icon: 'view_kanban', label: '專題工作區' },
   { to: '/profile', icon: 'person', label: '個人中心' }
 ];
 const isWorkspace = computed(() => ['Kanban', 'Tasks', 'Dashboard', 'MyTasks', 'Members', 'Settings'].some(name => route.name === name));
 const title = computed(() => {
-  if (isWorkspace.value) return projectStore.activeProject?.title || '專案工作區';
+  if (isWorkspace.value) return projectStore.activeProject?.title || '專題工作區';
   if (route.name === 'Profile') return '個人中心';
   if (route.name === 'MoruConnect') return 'Moru 授權';
-  return '專案總覽';
+  return '我的專題';
 });
 const quickProjects = computed(() => projectStore.projects.filter(project => projectStore.pinnedProjectIds.includes(project.id)));
 const accountRole = computed(() => {
@@ -133,7 +133,7 @@ const accountRole = computed(() => {
   return projectStore.projects.some(project => project.createdBy === authStore.currentUser?.id) ? '專案組長' : '協作成員';
 });
 
-const searchLabel = computed(() => isWorkspace.value ? '搜尋任務編號或標題' : '搜尋專案名稱');
+const searchLabel = computed(() => isWorkspace.value ? '搜尋任務編號或標題' : '搜尋專題名稱');
 const searchShortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K';
 const searchText = computed({
   get: () => isWorkspace.value ? uiStore.taskSearch : uiStore.projectSearch,

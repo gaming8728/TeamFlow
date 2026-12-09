@@ -3,8 +3,8 @@
     <aside class="auth-editorial">
       <div class="app-brand"><BrandMark show-version /></div>
       <div class="auth-editorial-copy">
-        <h2>讓跨領域團隊的每個推進，都有清楚脈絡。</h2>
-        <p>從專案總覽、任務分工到即時進度追蹤，以高對比、低干擾的工作區設計，減少團隊對齊成本。</p>
+        <h2>讓每一份努力，都被看見。</h2>
+        <p>和組員一起規劃任務、分享進度，也記下每一次互相幫忙。</p>
         <section class="auth-activity" aria-labelledby="auth-activity-title" aria-live="polite">
           <div class="auth-activity-heading">
             <h3 id="auth-activity-title">團隊協作概況</h3>
@@ -21,18 +21,19 @@
           </dl>
         </section>
       </div>
-      <div class="auth-editorial-caption"><span>跨領域專案協作與任務追蹤平台</span><span>{{ year }}</span></div>
+      <div class="auth-editorial-caption"><span>公平分工、智慧協作、共同成長</span><span>{{ year }}</span></div>
     </aside>
     <div class="auth-panel">
       <div class="auth-toolbar">
         <div class="app-brand"><BrandMark show-version /></div>
+        <RouterLink :to="{ name: 'Home' }" class="btn btn-secondary btn-sm">了解 TeamFlow</RouterLink>
         <ThemeToggle />
       </div>
       <div class="auth-content">
         <div class="auth-header">
           <h1>{{ linkConfirmation ? '綁定 Google 帳號' : isLoginMode ? '歡迎回到 TeamFlow' : '建立 TeamFlow 帳號' }}</h1>
-          <p v-if="!linkConfirmation" class="auth-subtitle">{{ isLoginMode ? '登入您的工作區帳號，或使用下方展示帳號快速體驗。' : '註冊後即可建立專案或加入團隊。' }}</p>
-          <p v-if="uiStore.pendingProjectInvite" class="auth-subtitle">登入或註冊後，即可確認是否加入專案。</p>
+          <p v-if="!linkConfirmation" class="auth-subtitle">{{ isLoginMode ? '登入後，就能和組員一起接續專題進度。' : '註冊後就能建立專題，或用邀請碼加入組員的專題。' }}</p>
+          <p v-if="uiStore.pendingProjectInvite" class="auth-subtitle">登入或註冊後，即可確認是否加入專題。</p>
         </div>
 
         <!-- Auth Mode Tabs -->

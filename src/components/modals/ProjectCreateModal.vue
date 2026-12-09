@@ -1,12 +1,12 @@
 <template>
   <ModalWrapper name="modal-project-create" maxWidth="520px">
     <template #title>
-      <span><AppIcon name="auto_awesome" /> 建立新專案</span>
+      <span><AppIcon name="add" /> 建立專題</span>
     </template>
 
     <form @submit.prevent="handleSubmit" class="project-create-form">
       <div class="form-group">
-        <label for="new-project-title" class="form-label">專案名稱 *</label>
+        <label for="new-project-title" class="form-label">專題名稱 *</label>
         <input
           id="new-project-title"
           data-initial-focus
@@ -19,7 +19,7 @@
       </div>
 
       <div class="form-group">
-        <label for="new-project-goal" class="form-label">專案目標</label>
+        <label for="new-project-goal" class="form-label">專題目標</label>
         <textarea
           id="new-project-goal"
           v-model="goal"
@@ -30,7 +30,7 @@
       </div>
 
       <div class="form-group">
-        <label for="new-project-description" class="form-label">專案簡介</label>
+        <label for="new-project-description" class="form-label">專題簡介</label>
         <textarea id="new-project-description" v-model="description" class="form-textarea" rows="3" placeholder="簡述對象、使用場景與預計交付的內容"></textarea>
       </div>
 
@@ -48,7 +48,7 @@
       <div class="form-group">
         <label class="checkbox-label">
           <input type="checkbox" v-model="requireReview" />
-          <span>啟用「雙軌成果審查機制」（任務需經組員審查通過方可結案）</span>
+          <span>需要其他組員審核成果後，任務才能完成</span>
         </label>
       </div>
 
@@ -57,7 +57,7 @@
           取消
         </button>
         <button type="submit" class="btn btn-primary" :disabled="isSubmitting">
-          {{ isSubmitting ? '建立中...' : '建立專案' }}
+          {{ isSubmitting ? '建立中…' : '建立專題' }}
         </button>
       </div>
     </form>

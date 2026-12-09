@@ -33,15 +33,15 @@
           <span class="meta-val">{{ task.dueDate || '無期限' }}</span>
         </div>
         <div class="meta-item">
-          <span class="meta-label">負責人員</span>
+          <span class="meta-label">任務負責人</span>
           <span class="meta-val">{{ assigneeName }}</span>
         </div>
         <div class="meta-item">
-          <span class="meta-label">協同成員</span>
+          <span class="meta-label">協助組員</span>
           <span class="meta-val">{{ collaboratorName }}</span>
         </div>
         <div class="meta-item">
-          <span class="meta-label">工時狀況</span>
+          <span class="meta-label">實際／預估工時</span>
           <span class="meta-val">{{ task.actualHours || 0 }} / {{ task.estimatedHours || 2 }} hr</span>
         </div>
         <div class="meta-item meta-item-phase">
@@ -57,7 +57,7 @@
 
       <!-- Lifecycle Action Bar -->
       <div class="lifecycle-bar card" v-if="task.status === 'backlog'">
-        <div><AppIcon name="push_pin" /> 目前處於<strong>「待分派」</strong>，尚未有人員接手。</div>
+        <div><AppIcon name="push_pin" /> 這項任務還沒有人接手。</div>
         <button type="button" class="btn btn-primary btn-sm" @click="handleClaimTask">
           <AppIcon name="person_add" /> 由我接手此任務
         </button>
@@ -78,7 +78,7 @@
 
       <div class="lifecycle-bar card" v-else-if="task.status === 'inprogress'">
         <div>
-          <AppIcon name="bolt" /> 任務正在<strong>「進行中」</strong>。{{ projectStore.activeProject?.requireReview === false ? '登記成果後即可結案。' : '完成後請登記成果並提交給組員進行審核。' }}
+          <AppIcon name="bolt" /> 任務正在<strong>「進行中」</strong>。{{ projectStore.activeProject?.requireReview === false ? '可在留言分享成果，再標記完成。' : '可在留言分享成果，再交給組員審核。' }}
         </div>
         <button
           v-if="canManage"
@@ -111,18 +111,18 @@
       <!-- Review Action Panel -->
       <div class="review-panel card" v-if="task.status === 'review'">
         <div class="review-header">
-          <strong><AppIcon name="list_alt" /> 成果雙軌審核結案</strong>
+          <strong><AppIcon name="list_alt" /> 成果審核</strong>
           <span class="badge badge-sage" v-if="reviewProgress && reviewProgress.total > 0">
             審核進度：{{ reviewProgress.approved }}/{{ reviewProgress.total }} 人通過
           </span>
           <span class="badge badge-slate" v-else>待審核中</span>
         </div>
         <p style="font-size: 0.8rem; color: var(--text-muted); margin: 0.35rem 0 0.75rem;">
-          為落實團隊分工不均防治，任務成果需經由其他成員審核核准後方可結案。
+          請其他組員一起確認成果，並留下具體的修改建議。
         </p>
 
         <div v-if="isAssignee" class="alert-box-muted" style="background-color: var(--color-warm-gray); border-radius: 8px; padding: 0.75rem 1rem; color: var(--text-muted); font-size: 0.825rem;">
-          <AppIcon name="warning" /> 您是本任務的負責人，依分工規範不可自審自批，請等待其他組員完成審核。
+          <AppIcon name="warning" /> 你是任務負責人，請等其他組員審核成果。
         </div>
 
         <div class="review-form" v-else>
@@ -139,7 +139,7 @@
               :disabled="isSubmittingReview"
               @click="handleReviewAction('rejected')"
             >
-              <AppIcon name="undo" /> 審查退回修改
+              <AppIcon name="undo" /> 請負責人修改
             </button>
             <button
               type="button"
@@ -148,7 +148,7 @@
               :disabled="isSubmittingReview"
               @click="handleReviewAction('approved')"
             >
-              <AppIcon name="check" /> 審查通過結案
+              <AppIcon name="check" /> 審核通過
             </button>
           </div>
         </div>
@@ -215,7 +215,7 @@
       <!-- Actual Hours Logging -->
       <div class="section-container">
         <div class="section-header">
-          <span style="font-weight: 600; font-size: 0.9rem;"><AppIcon name="schedule" /> 實際工時回報 (Actual Hours)</span>
+          <span style="font-weight: 600; font-size: 0.9rem;"><AppIcon name="schedule" /> 記錄實際工時</span>
           <div style="display: flex; align-items: center; gap: 0.5rem;">
             <span style="font-size: 0.8rem; color: var(--text-muted);">
               已累計：
@@ -265,7 +265,7 @@
       <!-- Comments & Activity Stream -->
       <div class="section-container">
         <div class="stream-header-row">
-          <span style="font-weight: 600; font-size: 0.9rem;"><AppIcon name="chat_bubble_outline" /> 任務討論與活動日誌</span>
+          <span style="font-weight: 600; font-size: 0.9rem;"><AppIcon name="chat_bubble_outline" /> 任務討論與活動紀錄</span>
           <div class="stream-tabs">
             <button
               type="button"
@@ -373,7 +373,7 @@
               :class="['review-card', evt.result === 'approved' ? 'approved' : 'rejected']"
             >
               <div style="display: flex; justify-content: space-between;">
-                <strong>{{ evt.result === 'approved' ? '審查通過結案' : '審查退回修改' }}</strong>
+                <strong>{{ evt.result === 'approved' ? '審核通過' : '請負責人修改' }}</strong>
                 <span style="font-size: 0.725rem; color: var(--text-muted);">{{ formatDateTime(evt.date) }}</span>
               </div>
               <div style="margin-top: 0.25rem;">{{ evt.comment }}</div>

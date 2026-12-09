@@ -338,7 +338,7 @@ export const useProjectStore = defineStore('project', () => {
 
     // --- 權限檢查：一般組員不可拖曳已被其他組員接手的任務 ---
     if (!isLeader.value && task.assigneeId && task.assigneeId !== currentUserId) {
-      uiStore.showToast('⚠️ 權限限制：此任務已由其他組員接手，僅該主責成員或專案組長可變更進度！', 'warning');
+      uiStore.showToast('這項任務的進度可由負責人或組長更新。', 'warning');
       return false;
     }
 
@@ -390,7 +390,7 @@ export const useProjectStore = defineStore('project', () => {
         return false;
       }
       if (targetStatus === 'blocked') {
-        uiStore.showToast('⚠️ 規則限制：尚未有人接手的任務無法設定為卡關，請先接手任務後再回報障礙。', 'warning');
+        uiStore.showToast('請先接手任務，再告訴組員你需要什麼協助。', 'warning');
         return false;
       }
     }
@@ -467,7 +467,7 @@ export const useProjectStore = defineStore('project', () => {
       if (targetStatus === 'done') {
         // 未提及情境：進行中直接拖至已完成
         if (isRequireReview) {
-          uiStore.showToast('⚠️ 規則限制：此專案已啟用同儕審核機制，進行中任務必須先拖至「待審核」由其他組員確認成果，無法直接結案！', 'warning');
+          uiStore.showToast('這個專題需要成果審核。請先提交成果，讓其他組員一起確認。', 'warning');
           return false;
         } else {
           const unfinishedChecklist = (task.checklist || []).filter(c => !c.done);
@@ -502,7 +502,7 @@ export const useProjectStore = defineStore('project', () => {
         // 規則 11: 經過所有其他成員審核通過後自動移至已完成
         // 主責人不可自行拖入已完成結案（防自審自批）
         if (task.assigneeId === currentUserId) {
-          uiStore.showToast('⚠️ 規則限制：負責人不可自行批准自己的任務！須由其他組員於審核抽屜中審核通過。', 'warning');
+          uiStore.showToast('請等其他組員在任務詳情中確認成果。', 'warning');
           return false;
         }
         // 若為其他成員或組長，開啟審核抽屜引導審核
@@ -736,7 +736,7 @@ export const useProjectStore = defineStore('project', () => {
     if (!activeProject.value) return;
     const res = await api.addInvisibleContribution(activeProject.value.id, contribData);
     if (res && res.success) {
-      uiStore.showToast('幕後付出紀錄已成功登錄！✨', 'success');
+      uiStore.showToast('已儲存幕後貢獻。', 'success');
       await fetchActiveProject(activeProject.value.id);
     }
     return res;

@@ -16,7 +16,8 @@ import AuthView from '../views/AuthView.vue';
 const routes: RouteRecordRaw[] = [
   {
     path: '/',
-    redirect: '/projects'
+    name: 'Home',
+    component: () => import('../views/HomeView.vue')
   },
   {
     path: '/projects',
@@ -76,7 +77,11 @@ const routes: RouteRecordRaw[] = [
 
 const router = createRouter({
   history: createWebHistory(),
-  routes
+  routes,
+  scrollBehavior(to, from, savedPosition) {
+    if (to.name === 'Home') return savedPosition ?? (to.hash === '#teamflow' ? { el: to.hash } : { top: 0 });
+    if (from.name === 'Home') return savedPosition ?? { top: 0 };
+  }
 });
 
 router.beforeEach(async (to) => {
@@ -99,6 +104,11 @@ router.beforeEach(async (to) => {
   }
 
   // Public routes
+  if (to.name === 'Home') {
+    if (authStore.isLoggedIn) return { name: 'Projects' };
+    return;
+  }
+
   if (to.name === 'Auth') {
     if (authStore.isLoggedIn) return afterLoginLocation();
     return;

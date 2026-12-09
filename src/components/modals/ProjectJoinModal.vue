@@ -1,19 +1,19 @@
 <template>
   <ModalWrapper name="modal-project-join" maxWidth="440px" :dismissible="!isSubmitting">
     <template #title>
-      <span><AppIcon name="vpn_key" /> 加入專案</span>
+      <span><AppIcon name="vpn_key" /> 加入專題</span>
     </template>
 
     <form @submit.prevent="handleSubmit" class="project-join-form" :aria-busy="isSubmitting">
       <p v-if="uiStore.pendingProjectInvite" class="invite-help">
-        已帶入連結中的邀請碼。確認後會以目前登入的帳號加入專案。
+        已帶入連結中的邀請碼。確認後會以目前登入的帳號加入專題。
       </p>
       <p v-else class="invite-help">
-        請輸入專案組長分享的邀請碼，或貼上完整的邀請連結。
+        輸入組長分享的邀請碼，或貼上完整邀請連結。
       </p>
 
       <div class="form-group">
-        <label for="project-join-invite" class="form-label">專案邀請碼 *</label>
+        <label for="project-join-invite" class="form-label">專題邀請碼 *</label>
         <input
           id="project-join-invite"
           data-initial-focus
@@ -31,7 +31,7 @@
           取消
         </button>
         <button type="submit" class="btn btn-primary" :disabled="isSubmitting || !inviteCode.trim()">
-          {{ isSubmitting ? '驗證加入中...' : '加入專案' }}
+          {{ isSubmitting ? '加入中…' : '加入專題' }}
         </button>
       </div>
     </form>

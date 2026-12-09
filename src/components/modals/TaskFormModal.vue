@@ -14,7 +14,7 @@
           v-model="form.title"
           class="form-input"
           required
-          placeholder="例如：繪製系統架構圖與技術選型"
+          placeholder="例如：整理訪談結果"
         />
       </div>
 
@@ -45,7 +45,7 @@
 
       <div class="form-row">
         <div class="form-group" style="flex: 1;">
-          <label for="task-form-assignee" class="form-label">主責人員</label>
+          <label for="task-form-assignee" class="form-label">任務負責人</label>
           <select id="task-form-assignee" v-model="form.assigneeId" class="form-select">
             <option :value="null">（未指派 / 待分派）</option>
             <option
@@ -56,7 +56,7 @@
             </option>
           </select>
           <span v-if="!isLeader" style="font-size: 0.7rem; color: var(--text-muted); display: block; margin-top: 0.25rem;">
-            組員權限提示：僅專案組長有權指派他人，組員僅能自我接手或保留未指派。
+            你可以自己接手或暫不指派。如需分配給其他組員，請和組長確認。
           </span>
         </div>
 
@@ -81,7 +81,8 @@
         </div>
         <div class="form-group" style="flex: 1;">
           <label for="task-form-status" class="form-label">任務狀態</label>
-          <select id="task-form-status" v-model="form.status" class="form-select">
+          <select id="task-form-status" v-model="form.status" class="form-select"
+            :aria-describedby="form.status === 'backlog' && form.assigneeId ? 'task-form-status-hint' : undefined">
             <option value="backlog">待分派</option>
             <option value="todo">待處理</option>
             <option value="inprogress">進行中</option>
@@ -89,17 +90,20 @@
             <option v-if="showDoneStatus" value="done">已完成</option>
             <option value="blocked">暫停/需協助</option>
           </select>
+          <p v-if="form.status === 'backlog' && form.assigneeId" id="task-form-status-hint" class="task-planning-note">
+            「待分派」會清除負責人。若要保留指派，請改選「待處理」。
+          </p>
         </div>
       </div>
 
       <div class="form-group">
-        <label for="task-form-description" class="form-label">詳細說明與驗收要件</label>
+        <label for="task-form-description" class="form-label">任務說明與完成條件</label>
         <textarea
           id="task-form-description"
           v-model="form.description"
           class="form-textarea"
           rows="3"
-          placeholder="說明任務的具體產出、驗收標準與注意事項..."
+          placeholder="例如：整理三位同學的訪談內容，列出共同意見。"
         ></textarea>
       </div>
 
@@ -207,10 +211,10 @@ watch(() => uiStore.activeModal, (modalName) => {
 async function handleSubmit() {
   if (!projectStore.activeProject) return;
 
-  // 防呆：當任務狀態為進行中、待審核或已完成時，強制要求指派主責人員
+  // 防呆：當任務狀態為進行中、待審核或已完成時，強制要求指派任務負責人
   const requiresAssignee = ['inprogress', 'review', 'done'].includes(form.value.status);
   if (requiresAssignee && !form.value.assigneeId) {
-    uiStore.showToast('⚠️ 規則限制：「進行中」、「待審核」與「已完成」狀態的任務必須指派主責人員！', 'warning');
+    uiStore.showToast('⚠️ 規則限制：「進行中」、「待審核」與「已完成」狀態的任務必須指派任務負責人！', 'warning');
     return;
   }
 

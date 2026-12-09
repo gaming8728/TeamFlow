@@ -35,17 +35,48 @@
         </div>
       </div>
 
-      <ProjectRoadmap :key="projectStore.activeProject.id" :project="projectStore.activeProject" />
-
-      <!-- Main 2-column layout: Left (Workload & Progress), Right (Blockers & Recent Activity) -->
       <div class="dashboard-grid">
+        <!-- Blocker & Support Area -->
+        <div class="card dashboard-panel">
+          <div class="panel-header">
+            <h3><AppIcon name="chat_bubble_outline" /> 需要協助的任務</h3>
+            <span :class="['badge', blockedTasks.length > 0 ? 'badge-rose' : 'badge-sage']">
+              {{ blockedTasks.length }} 待協助
+            </span>
+          </div>
+
+          <div v-if="blockedTasks.length === 0" class="empty-blockers">
+            目前沒有求助中的任務。遇到困難時，可以到任務看板回報需要的協助。
+          </div>
+
+          <div v-else class="blockers-list">
+            <button
+              v-for="task in blockedTasks"
+              :key="task.id"
+              type="button"
+              class="blocker-item card"
+              @click="uiStore.openModal('modal-task-detail', task)"
+            >
+              <span class="blocker-item-title">
+                <strong>{{ task.title }}</strong>
+              </span>
+              <span v-if="task.blocker?.reason">
+                <strong>卡關原因：</strong>{{ task.blocker.reason }}
+              </span>
+              <span v-if="task.blocker?.needHelpWith">
+                <strong>需要協助：</strong>{{ task.blocker?.needHelpWith }}
+              </span>
+            </button>
+          </div>
+        </div>
+
         <!-- Workload Distribution -->
         <div class="card dashboard-panel">
           <div class="panel-header">
-            <h3><AppIcon name="group" /> 組員負載與分工均衡分佈</h3>
-            <span class="badge badge-sage">防止分工不均</span>
+            <h3><AppIcon name="group" /> 團隊工作量</h3>
           </div>
 
+          <p class="dashboard-workload-note">左側數字是此專題主責任務的累計工時，以實際工時為優先，未填寫時採用預估工時。右側是每週可投入時間，可一起參考這些數字討論分工。</p>
           <div class="member-load-list">
             <div
               v-for="member in projectStore.activeProject.members"
@@ -84,41 +115,8 @@
             </div>
           </div>
         </div>
-
-        <!-- Blocker & Support Area -->
-        <div class="card dashboard-panel">
-          <div class="panel-header">
-            <h3><AppIcon name="warning" /> 卡關求助專區 (Blockers)</h3>
-            <span :class="['badge', blockedTasks.length > 0 ? 'badge-rose' : 'badge-sage']">
-              {{ blockedTasks.length }} 待協助
-            </span>
-          </div>
-
-          <div v-if="blockedTasks.length === 0" class="empty-blockers">
-             太棒了！目前專案內無任何卡關求助中的任務，團隊運作順暢！
-          </div>
-
-          <div v-else class="blockers-list">
-            <div
-              v-for="task in blockedTasks"
-              :key="task.id"
-              class="blocker-item card"
-              @click="uiStore.openModal('modal-task-detail', task)"
-            >
-              <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 0.35rem;">
-                <strong style="color: var(--text-main); font-size: 0.9rem;">{{ task.title }}</strong>
-                <span class="badge badge-rose" style="font-size: 0.7rem;">卡關求助</span>
-              </div>
-              <div style="font-size: 0.8rem; color: var(--color-rose-dark); margin-bottom: 0.25rem;">
-                <strong>原因：</strong>{{ task.blocker?.reason }}
-              </div>
-              <div v-if="task.blocker?.needHelpWith" style="font-size: 0.775rem; color: var(--text-secondary);">
-                <strong>需要協助：</strong>{{ task.blocker?.needHelpWith }}
-              </div>
-            </div>
-          </div>
-        </div>
       </div>
+      <ProjectRoadmap :key="projectStore.activeProject.id" :project="projectStore.activeProject" />
     </div>
   </div>
 </template>
@@ -144,7 +142,7 @@ const activeContributors = computed(() => new Set(inProgressTasks.value
 const metrics = computed(() => [
   { label: '總任務數', value: allTasks.value.length, caption: `${projectStore.activeProject?.phases.length ?? 0} 個階段分區`, tone: '' },
   { label: '進行中任務', value: inProgressTasks.value.length, caption: `${activeContributors.value} 位成員協作中`, tone: 'metric-teal' },
-  { label: '待審核項目', value: reviewTasks.value.length, caption: `${blockedTasks.value.length} 項卡關求助`, tone: 'metric-warning' },
+  { label: '待審核成果', value: reviewTasks.value.length, caption: `${blockedTasks.value.length} 項任務需要協助`, tone: 'metric-warning' },
   { label: '整體完成率', value: `${Math.round(doneTasks.value.length / Math.max(1, allTasks.value.length) * 100)}%`, caption: `已完成 ${doneTasks.value.length} 項任務`, tone: '' }
 ]);
 
@@ -225,6 +223,7 @@ function getLoadBarClass(memberId: string, capacity: number): string {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
   gap: 1.25rem;
+  margin-bottom: 1.5rem;
 }
 
 .dashboard-panel {
@@ -298,17 +297,6 @@ function getLoadBarClass(memberId: string, capacity: number): string {
   display: flex;
   flex-direction: column;
   gap: 0.65rem;
-}
-
-.blocker-item {
-  padding: 0.85rem 1rem;
-  cursor: pointer;
-  border-left: 3px solid var(--color-rose);
-  transition: transform 0.15s ease;
-}
-
-.blocker-item:hover {
-  transform: translateX(2px);
 }
 
 /* Skeleton Loading 樣式 */

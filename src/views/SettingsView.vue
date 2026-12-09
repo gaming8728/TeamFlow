@@ -49,7 +49,7 @@
           <div class="form-group">
             <label class="checkbox-label">
               <input type="checkbox" v-model="form.requireReview" :disabled="!isLeader" />
-              <span>啟用「雙軌成果審查機制」（所有任務需經組員審查通過方可結案）</span>
+              <span>需要其他組員審核成果後，任務才能完成</span>
             </label>
           </div>
 
@@ -63,7 +63,7 @@
 
       <!-- Invite Code & Sharing -->
       <div class="settings-card card">
-        <h3 class="settings-section-title"><AppIcon name="vpn_key" /> 專案邀請碼與協同連結</h3>
+        <h3 class="settings-section-title"><AppIcon name="vpn_key" /> 邀請組員</h3>
         <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 0.85rem;">
           分享邀請碼或連結，組員登入後即可確認加入專案。
         </p>
@@ -91,7 +91,7 @@
           <div>
             <strong style="color: var(--text-main);">{{ isArchived ? '恢復專案運作' : '封存此專案' }}</strong>
             <p style="font-size: 0.8rem; color: var(--text-muted); margin: 0.2rem 0 0 0;">
-              {{ isArchived ? '目前專案處於已封存狀態，點擊可恢復為進行中。' : '封存後此專案將移至專案總覽的「已封存」分區，仍保留所有歷史紀錄。' }}
+              {{ isArchived ? '目前專案處於已封存狀態，點擊可恢復為進行中。' : '封存後此專案將移至我的專題的「已封存」分區，仍保留所有歷史紀錄。' }}
             </p>
           </div>
           <button
@@ -221,7 +221,7 @@ async function handleToggleArchive() {
   if (isArchived.value) {
     await projectStore.unarchiveProject();
   } else {
-    if (confirm(`確定要封存專案「${projectStore.activeProject.title}」嗎？封存後將歸檔於專案總覽的已封存分區。`)) {
+    if (confirm(`確定要封存專案「${projectStore.activeProject.title}」嗎？封存後將歸檔於我的專題的已封存分區。`)) {
       await projectStore.archiveProject();
       router.push('/projects');
     }

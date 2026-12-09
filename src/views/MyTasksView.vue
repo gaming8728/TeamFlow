@@ -25,33 +25,32 @@
 
       <!-- 幕後付出登記與歷史紀錄面板 (需求 8) -->
       <div class="invisible-contrib-section card" style="margin-top: 1.5rem;">
-        <div class="section-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; border-bottom: 1px solid var(--border-subtle); padding-bottom: 0.75rem;">
-          <div style="display: flex; align-items: center; gap: 0.5rem;">
-            <span style="font-size: 1.25rem;"><AppIcon name="auto_awesome" /></span>
-            <h3 style="font-size: 1.05rem; font-weight: 600; margin: 0;">幕後隱形投入紀錄（幕後付出登記）</h3>
-          </div>
-          <span class="badge badge-sage">我的累計幕後工時：{{ myTotalInvisibleHours }} hr</span>
+        <div class="contribution-heading">
+          <h3><AppIcon name="list_alt" /> 幕後貢獻紀錄</h3>
+          <span class="badge badge-sage">已記錄 {{ myTotalInvisibleHours }} 小時</span>
         </div>
+        <p class="contribution-note">協助組員、整理資料或記錄會議都能記在這裡。回顧貢獻時，可以一起看任務難度、成果和提供的協助。</p>
 
         <!-- 登記表單 -->
         <form @submit.prevent="handleRecordContribution" class="contrib-form" style="background: var(--bg-subtle); padding: 1rem; border-radius: var(--radius-md); margin-bottom: 1.25rem;">
           <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.85rem; margin-bottom: 0.85rem;">
             <div class="form-group">
-              <label class="form-label" style="font-size: 0.8rem;">投入類別 *</label>
-              <select v-model="contribForm.category" class="form-select" required>
-                <option value="協同支援">協同支援組員</option>
-                <option value="Code Review">審查他人成果 (Code Review)</option>
-                <option value="疑難排解">技術疑難除錯</option>
-                <option value="跨組員諮詢">跨領域諮詢討論</option>
-                <option value="資料蒐集">前置資料調研</option>
-                <option value="會議紀錄">會議統整與文件</option>
-                <option value="架構設計">系統雛型架構</option>
+              <label for="contribution-category" class="form-label">協助類型 *</label>
+              <select id="contribution-category" v-model="contribForm.category" class="form-select" required>
+                <option value="協同支援">協助組員</option>
+                <option value="Code Review">幫組員檢查成果</option>
+                <option value="疑難排解">協助解決問題</option>
+                <option value="跨組員諮詢">一起討論做法</option>
+                <option value="資料蒐集">蒐集資料</option>
+                <option value="會議紀錄">整理會議紀錄</option>
+                <option value="架構設計">規劃架構</option>
               </select>
             </div>
 
             <div class="form-group">
-              <label class="form-label" style="font-size: 0.8rem;">投入時數 (小時) *</label>
+              <label for="contribution-hours" class="form-label">投入時間（小時） *</label>
               <input
+                id="contribution-hours"
                 type="number"
                 step="0.5"
                 min="0.5"
@@ -63,9 +62,9 @@
             </div>
 
             <div class="form-group">
-              <label class="form-label" style="font-size: 0.8rem;">關聯專案任務 (選填)</label>
-              <select v-model="contribForm.taskId" class="form-select">
-                <option value="">-- 不指定特定任務 --</option>
+              <label for="contribution-task" class="form-label">相關任務（選填）</label>
+              <select id="contribution-task" v-model="contribForm.taskId" class="form-select">
+                <option value="">不指定任務</option>
                 <option
                   v-for="task in formattedProjectTasks"
                   :key="task.id"
@@ -76,8 +75,9 @@
             </div>
 
             <div class="form-group">
-              <label class="form-label" style="font-size: 0.8rem;">登記日期 *</label>
+              <label for="contribution-date" class="form-label">日期 *</label>
               <input
+                id="contribution-date"
                 type="date"
                 v-model="contribForm.date"
                 class="form-input"
@@ -87,19 +87,20 @@
           </div>
 
           <div class="form-group" style="margin-bottom: 0.85rem;">
-            <label class="form-label" style="font-size: 0.8rem;">具體投入事項與貢獻說明 *</label>
+            <label for="contribution-description" class="form-label">做了哪些事？ *</label>
             <input
+              id="contribution-description"
               type="text"
               v-model="contribForm.description"
               class="form-input"
-              placeholder="簡要描述您幕後協助的內容，例如：協助組員排查 API 跨域問題、撰寫測試案例..."
+              placeholder="例如：幫組員順過口頭報告，並整理老師的建議"
               required
             />
           </div>
 
           <div style="display: flex; justify-content: flex-end;">
             <button type="submit" class="btn btn-primary btn-sm" :disabled="isSubmittingContrib">
-              <span><AppIcon name="add" /></span> 登錄幕後付出
+              <AppIcon name="add" /> 儲存貢獻紀錄
             </button>
           </div>
         </form>
@@ -107,11 +108,11 @@
         <!-- 我的幕後付出歷史紀錄 -->
         <div class="my-contrib-history">
           <h4 style="font-size: 0.9rem; font-weight: 600; margin-bottom: 0.65rem; color: var(--text-secondary);">
-            <AppIcon name="list_alt" /> 本專案我所登記的幕後投入紀錄
+            <AppIcon name="list_alt" /> 我的幕後貢獻
           </h4>
 
           <div v-if="myInvisibleContributions.length === 0" style="text-align: center; padding: 1.5rem; color: var(--text-muted); font-size: 0.85rem;">
-            目前尚無幕後付出紀錄，若您曾私下協助組員、審查程式或做前置調研，歡迎隨時登記！
+            這個專題還沒有你的幕後貢獻紀錄。
           </div>
 
           <div v-else class="contrib-list" style="display: flex; flex-direction: column; gap: 0.5rem;">
@@ -180,8 +181,8 @@ const othersPendingReviews = computed(() => {
 });
 
 const personalGroups = computed(() => [
-  { title: `指派給${authStore.currentUser?.name ?? '我的'}的任務`, tasks: [...myActiveTasks.value, ...mySubmittedReviews.value], empty: '目前沒有待處理或待審核的指派任務。' },
-  { title: '需要我審核', tasks: othersPendingReviews.value, empty: '目前沒有需要您審核的任務。' }
+  { title: '我負責的任務', tasks: [...myActiveTasks.value, ...mySubmittedReviews.value], empty: '目前沒有你負責的待處理或待審核任務。' },
+  { title: '等我審核的成果', tasks: othersPendingReviews.value, empty: '目前沒有等你審核的成果。' }
 ]);
 
 // 幕後付出登記表單與歷史紀錄 (需求 8)

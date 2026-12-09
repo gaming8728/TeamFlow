@@ -1,7 +1,7 @@
 <template>
   <details class="card dashboard-panel conversation-panel" @toggle="loadOnOpen">
     <summary><strong>對話證據評分</strong></summary>
-    <p class="conversation-note">目前專題：{{ project.title }}。評分僅代表對話證據，供成果審核參考。</p>
+    <p class="conversation-note">目前專題：{{ project.title }}。AI 評分根據提交的對話內容，可作為討論與成果審核的一項參考。評估實際貢獻或學習表現時，請一併看成果、工作內容與同儕回饋。</p>
 
     <form class="conversation-form" @submit.prevent="submit">
       <fieldset :disabled="reading || submitting">

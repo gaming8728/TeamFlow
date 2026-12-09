@@ -10,9 +10,9 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.ico', 'pwa-icon.svg'],
       manifest: {
-        name: 'TeamFlow 小組專案協作與任務分工追蹤平台',
+        name: 'TeamFlow',
         short_name: 'TeamFlow',
-        description: '視覺化小組專案協作、工時負荷統計與任務進度追蹤平台',
+        description: '讓每一份努力，都被看見。為學生打造的小組協作平台。',
         theme_color: '#005C55',
         background_color: '#F7FAFA',
         display: 'standalone',
