@@ -5,35 +5,22 @@
         <h1>{{ school?.name ?? '學校' }}</h1>
         <p v-if="school">{{ SCHOOL_ROLE_LABELS[school.role] }} · 學校與班級</p>
       </div>
-      <button type="button" class="btn btn-secondary btn-sm" :disabled="workspace.loading || busy" @click="refresh">
-        <AppIcon name="refresh" /> 更新學校
-      </button>
+      <div class="school-inline-form">
+        <div v-if="workspace.schools.length > 1" class="form-group">
+          <label for="managed-school" class="form-label">查看學校</label>
+          <select id="managed-school" v-model="managedSchoolId" class="form-select" :disabled="busy">
+            <option v-for="item in workspace.schools" :key="item.id" :value="item.id">{{ item.name }}</option>
+          </select>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" :disabled="workspace.loading || busy" @click="refresh">
+          <AppIcon name="refresh" /> 更新學校
+        </button>
+      </div>
     </header>
     <p v-if="workspace.error" role="alert">{{ workspace.error }}</p>
 
-    <template v-if="!school">
-      <section class="card school-card" aria-labelledby="school-teams-title">
-        <h2 id="school-teams-title">學校團隊</h2>
-        <p v-if="!workspace.schools.length">尚未加入學校。請提供 TeamFlow 登入信箱給學校管理員。</p>
-        <div v-else class="overview-actions">
-          <button v-for="item in workspace.schools" :key="item.id" type="button" class="btn btn-secondary"
-            @click="workspace.select(item.id)">{{ item.name }}</button>
-        </div>
-        <details class="student-form-options">
-          <summary>開通首位學校管理員</summary>
-          <form class="student-form-fields school-inline-form" @submit.prevent="activateSchool">
-            <div class="form-group">
-              <label for="school-admin-code" class="form-label">管理員開通碼</label>
-              <input id="school-admin-code" v-model.trim="adminCode" class="form-input" required maxlength="64"
-                autocomplete="off" spellcheck="false" />
-            </div>
-            <button type="submit" class="btn btn-primary" :disabled="busy">開通管理員</button>
-          </form>
-        </details>
-      </section>
-    </template>
-
-    <template v-else>
+    <p v-if="!school && !workspace.loading">尚未加入學校。請提供 TeamFlow 登入信箱給學校管理員。</p>
+    <template v-if="school">
       <section v-if="school.role === 'admin'" :key="school.id" class="card school-card" aria-labelledby="school-admin-title">
         <h2 id="school-admin-title">學校管理</h2>
         <div class="school-admin-forms">
@@ -126,6 +113,17 @@
         </div>
       </section>
     </template>
+    <details class="student-form-options">
+      <summary>開通首位學校管理員</summary>
+      <form class="student-form-fields school-inline-form" @submit.prevent="activateSchool">
+        <div class="form-group">
+          <label for="school-admin-code" class="form-label">管理員開通碼</label>
+          <input id="school-admin-code" v-model.trim="adminCode" class="form-input" required maxlength="64"
+            autocomplete="off" spellcheck="false" />
+        </div>
+        <button type="submit" class="btn btn-primary" :disabled="busy">開通管理員</button>
+      </form>
+    </details>
   </div>
 </template>
 
@@ -149,6 +147,7 @@ onMounted(() => void workspace.refresh());
 onUnmounted(() => lifecycle.abort());
 
 const busy = ref(false);
+const selectedSchoolId = ref('');
 const selectedClassId = ref('');
 const adminCode = ref('');
 const memberEmail = ref('');
@@ -159,9 +158,17 @@ const members = ref<SchoolMember[]>([]);
 const memberError = ref('');
 const refreshMembers = ref(0);
 
-const school = computed(() => workspace.activeSchool);
-const classroom = computed(() => school.value?.classes.find(item => item.id === selectedClassId.value) ?? school.value?.classes[0]);
-const classProjects = computed(() => projectStore.workspaceProjects.filter(project => project.classId === classroom.value?.id));
+const school = computed(() => workspace.schools.find(item => item.id === selectedSchoolId.value)
+  ?? workspace.schools.find(item => item.id === workspace.activeClass?.schoolId)
+  ?? workspace.schools[0]);
+const managedSchoolId = computed({
+  get: () => school.value?.id ?? '',
+  set: (id: string) => { selectedSchoolId.value = id; }
+});
+const classroom = computed(() => school.value?.classes.find(item => item.id === selectedClassId.value)
+  ?? school.value?.classes.find(item => item.id === workspace.activeClassId)
+  ?? school.value?.classes[0]);
+const classProjects = computed(() => projectStore.projects.filter(project => project.classId === classroom.value?.id));
 const teachers = computed(() => members.value.filter(member => member.role !== 'student'));
 
 watch(() => school.value?.id, () => {
@@ -209,7 +216,7 @@ function activateSchool() {
     if (lifecycle.signal.aborted) return;
     adminCode.value = '';
     await workspace.refresh();
-    if (!lifecycle.signal.aborted) workspace.select(schoolId);
+    if (!lifecycle.signal.aborted) selectedSchoolId.value = schoolId;
   }, '學校管理員已開通。');
 }
 
@@ -231,7 +238,7 @@ function saveMember(schoolId: string) {
   if (!memberEmail.value) return;
   return submit(async () => {
     await api.setSchoolMember(schoolId, memberEmail.value, memberRole.value);
-    if (lifecycle.signal.aborted || workspace.activeSchoolId !== schoolId) return;
+    if (lifecycle.signal.aborted || school.value?.id !== schoolId) return;
     resetMemberForm();
     await refresh();
   }, '已儲存學校成員身分。');
@@ -241,7 +248,7 @@ function createClass(schoolId: string) {
   if (!className.value) return;
   return submit(async () => {
     const created = await api.createSchoolClass(schoolId, className.value);
-    if (lifecycle.signal.aborted || workspace.activeSchoolId !== schoolId) return;
+    if (lifecycle.signal.aborted || school.value?.id !== schoolId) return;
     className.value = '';
     await workspace.refresh();
     selectedClassId.value = created.id;

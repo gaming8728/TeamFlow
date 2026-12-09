@@ -13,7 +13,7 @@ export const useProjectStore = defineStore('project', () => {
   const workspace = useWorkspaceStore();
 
   const projects = ref<Project[]>([]);
-  const workspaceProjects = computed(() => projects.value.filter(project => (project.schoolId ?? null) === workspace.activeSchoolId));
+  const workspaceProjects = computed(() => projects.value.filter(project => (project.classId ?? null) === workspace.activeClassId));
   const activeProjectId = ref<string | null>(readStoredValue('teamflow_active_project_id') || null);
   const activeProject = ref<Project | null>(null);
   const notifications = ref<NotificationItem[]>([]);
@@ -80,7 +80,7 @@ export const useProjectStore = defineStore('project', () => {
       writeStoredValue('teamflow_active_project_id', activeProjectId.value);
     }
   }
-  watch(() => workspace.activeSchoolId, alignActiveProject);
+  watch(() => workspace.activeClassId, alignActiveProject);
 
   function applySummaries(items: Project[]) {
     projects.value = items;
@@ -115,7 +115,7 @@ export const useProjectStore = defineStore('project', () => {
     // SWR 機制：若記憶體中有快取資料，先立即回填，避免切換頁面時呈現空白卡頓
     const cached = api.getCachedData<{ success: boolean; project: Project }>(`/api/projects/${projectId}`);
     if (cached && cached.success && cached.project) {
-      if (activeProjectId.value === cached.project.id && (cached.project.schoolId ?? null) === workspace.activeSchoolId) {
+      if (activeProjectId.value === cached.project.id && (cached.project.classId ?? null) === workspace.activeClassId) {
         activeProject.value = cached.project;
         activeProjectId.value = cached.project.id;
       }
@@ -126,14 +126,14 @@ export const useProjectStore = defineStore('project', () => {
       if (res && res.success && res.project) {
         // 確保返回的專案與當前選取的 ID 相符，防止競態條件覆蓋
         if (request === detailRequest && activeProjectId.value === res.project.id) {
-          const schoolId = res.project.schoolId ?? null;
-          if (schoolId !== workspace.activeSchoolId) {
+          const classId = res.project.classId ?? null;
+          if (classId !== workspace.activeClassId) {
             if (!openInWorkspace) return;
-            if (schoolId && !workspace.schools.some(school => school.id === schoolId)) {
+            if (classId && !workspace.classTeams.some(team => team.id === classId)) {
               await workspace.refresh();
               if (request !== detailRequest) return;
             }
-            if (!workspace.select(schoolId)) return;
+            if (!workspace.select(classId)) return;
           }
           if (openInWorkspace && !projects.value.some(project => project.id === projectId)) projects.value.push(res.project);
           activeProject.value = res.project;
@@ -152,14 +152,14 @@ export const useProjectStore = defineStore('project', () => {
 
   function setActiveProject(projectId: string) {
     const summary = projects.value.find(project => project.id === projectId);
-    if (summary && (summary.schoolId ?? null) !== workspace.activeSchoolId) workspace.select(summary.schoolId ?? null);
+    if (summary && (summary.classId ?? null) !== workspace.activeClassId) workspace.select(summary.classId ?? null);
     if (activeProjectId.value !== projectId) {
       activeProjectId.value = projectId;
       writeStoredValue('teamflow_active_project_id', projectId);
 
       // 若快取中已有目標專案，直接毫秒級切換；若無快取才暫時將 activeProject 置為 null 以便呈現 skeleton
       const cached = api.getCachedData<{ success: boolean; project: Project }>(`/api/projects/${projectId}`);
-      if (cached?.success && cached.project && (cached.project.schoolId ?? null) === workspace.activeSchoolId) {
+      if (cached?.success && cached.project && (cached.project.classId ?? null) === workspace.activeClassId) {
         activeProject.value = cached.project;
       } else {
         activeProject.value = null;

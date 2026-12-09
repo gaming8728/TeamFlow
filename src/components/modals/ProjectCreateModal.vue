@@ -18,13 +18,9 @@
         />
       </div>
 
-      <div v-if="workspace.activeSchoolId" class="form-group">
-        <label for="new-project-class" class="form-label">所屬班級</label>
-        <select id="new-project-class" v-model="classId" class="form-select" required aria-describedby="new-project-class-help">
-          <option value="" disabled>選擇班級</option>
-          <option v-for="classroom in classOptions" :key="classroom.id" :value="classroom.id">{{ classroom.name }}</option>
-        </select>
-        <p id="new-project-class-help" class="task-planning-note">班級專題可邀請同班同學，負責老師可查看分工和進度。</p>
+      <div v-if="classId" class="form-group">
+        <p v-if="projectTeam" class="task-planning-note">所屬班級：{{ projectTeam.schoolName }} · {{ projectTeam.name }}</p>
+        <p v-else class="task-planning-note" role="alert">目前無法使用這個班級，請回「學校」確認加入狀態。</p>
       </div>
 
       <div class="form-group">
@@ -95,9 +91,9 @@ const startDate = ref('');
 const dueDate = ref('');
 const requireReview = ref(true);
 const isSubmitting = ref(false);
-const classId = ref('');
-const classOptions = computed(() => workspace.activeSchool?.role === 'student' ? workspace.activeSchool.classes : []);
-const invalidClass = computed(() => !!workspace.activeSchoolId && !classOptions.value.some(classroom => classroom.id === classId.value));
+const classId = ref<string | null>(null);
+const projectTeam = computed(() => workspace.classTeams.find(team => team.id === classId.value && team.role === 'student'));
+const invalidClass = computed(() => classId.value !== null && !projectTeam.value);
 
 watch(() => uiStore.activeModal, modal => {
   if (modal !== 'modal-project-create') return;
@@ -108,7 +104,7 @@ watch(() => uiStore.activeModal, modal => {
   startDate.value = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
   dueDate.value = '';
   requireReview.value = true;
-  classId.value = uiStore.modalPayload?.classId || (classOptions.value.length === 1 ? classOptions.value[0].id : '');
+  classId.value = uiStore.modalPayload?.classId ?? workspace.activeClassId;
 });
 
 async function handleSubmit() {
@@ -123,7 +119,7 @@ async function handleSubmit() {
   try {
     const proj = await projectStore.createProject({
       title: title.value.trim(),
-      classId: classId.value || null,
+      classId: classId.value,
       goal: goal.value.trim(),
       description: description.value.trim(),
       startDate: startDate.value,

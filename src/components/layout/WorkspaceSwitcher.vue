@@ -1,23 +1,24 @@
 <template>
   <details ref="menu" class="workspace-switcher" @keydown.esc.stop="close(true)" @focusout="closeOnBlur" @toggle="refreshTeams">
-    <summary ref="trigger" class="btn btn-secondary btn-sm" :aria-label="`切換團隊，目前是${workspace.activeSchool?.name ?? '個人'}`">
-      <AppIcon :name="workspace.activeSchool ? 'school' : 'person'" />
-      <span class="workspace-switcher-label">{{ workspace.activeSchool?.name ?? '個人' }}</span>
-      <AppIcon name="expand_more" />
+    <summary ref="trigger" class="btn btn-secondary btn-sm" :title="workspace.activeClass?.name ?? '個人'"
+      :aria-label="`切換團隊，目前是${workspace.activeClass?.name ?? '個人'}`">
+      <AppIcon :name="workspace.activeClass ? 'group' : 'person'" />
+      <span class="workspace-switcher-label">{{ workspace.activeClass?.name ?? '個人' }}</span>
+      <AppIcon name="expand_less" class="workspace-switcher-chevron" />
     </summary>
     <div class="card workspace-switcher-panel" role="group" aria-label="切換團隊">
-      <button v-for="school in workspace.schools" :key="school.id" type="button" class="workspace-option"
-        :aria-pressed="workspace.activeSchoolId === school.id" @click="switchTo(school.id)">
-        <AppIcon name="school" />
-        <span>{{ school.name }} <small>{{ SCHOOL_ROLE_LABELS[school.role] }}</small></span>
-        <AppIcon v-if="workspace.activeSchoolId === school.id" name="check" />
+      <button v-for="team in workspace.classTeams" :key="team.id" type="button" class="workspace-option"
+        :aria-pressed="workspace.activeClassId === team.id" @click="switchTo(team.id)">
+        <AppIcon name="group" />
+        <span>{{ team.name }} <small>{{ team.schoolName }} · {{ SCHOOL_ROLE_LABELS[team.role] }}</small></span>
+        <AppIcon v-if="workspace.activeClassId === team.id" name="check" />
       </button>
-      <button type="button" class="workspace-option" :aria-pressed="workspace.activeSchoolId === null"
+      <button type="button" class="workspace-option" :aria-pressed="workspace.activeClassId === null"
         @click="switchTo(null)">
         <AppIcon name="person" /> <span>個人</span>
-        <AppIcon v-if="workspace.activeSchoolId === null" name="check" />
+        <AppIcon v-if="workspace.activeClassId === null" name="check" />
       </button>
-      <button v-if="workspace.error" type="button" class="workspace-option" @click="workspace.refresh()">重新載入學校</button>
+      <button v-if="workspace.error" type="button" class="workspace-option" @click="workspace.refresh()">重新載入班級</button>
     </div>
   </details>
 </template>
@@ -49,9 +50,9 @@ function refreshTeams() {
   if (menu.value?.open) void workspace.refresh();
 }
 
-function switchTo(schoolId: string | null) {
+function switchTo(classId: string | null) {
   close(true);
-  if (schoolId === workspace.activeSchoolId || !workspace.select(schoolId)) return;
+  if (classId === workspace.activeClassId || !workspace.select(classId)) return;
   ui.projectSearch = '';
   ui.taskSearch = '';
   void router.push({ name: 'Projects' });

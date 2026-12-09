@@ -6,22 +6,27 @@ import { readStoredValue, writeStoredValue } from '../utils/browser-storage';
 
 export const useWorkspaceStore = defineStore('workspace', () => {
   const schools = ref<SchoolMembership[]>([]);
-  const activeSchoolId = ref<string | null>(null);
-  const activeSchool = computed(() => schools.value.find(school => school.id === activeSchoolId.value));
+  const activeClassId = ref<string | null>(null);
+  const classTeams = computed(() => schools.value.flatMap(school => school.classes
+    .filter(classroom => school.role === 'student' || classroom.canObserve)
+    .map(classroom => ({
+      id: classroom.id, name: classroom.name, schoolId: school.id, schoolName: school.name, role: school.role
+    }))));
+  const activeClass = computed(() => classTeams.value.find(team => team.id === activeClassId.value));
   const error = ref('');
   const loading = ref(false);
   let accountId: string | null = null;
   let controller: AbortController | undefined;
   let pending: Promise<void> | undefined;
   const selectionKey = (id: string) => `teamflow_workspace_${id}`;
-  const schoolKey = (id: string) => `teamflow_last_school_${id}`;
+  const classKey = (id: string) => `teamflow_last_class_${id}`;
 
-  function select(schoolId: string | null) {
-    if (schoolId && !schools.value.some(school => school.id === schoolId)) return false;
-    activeSchoolId.value = schoolId;
+  function select(classId: string | null) {
+    if (classId && !classTeams.value.some(team => team.id === classId)) return false;
+    activeClassId.value = classId;
     if (accountId) {
-      writeStoredValue(selectionKey(accountId), schoolId ? `school:${schoolId}` : 'personal', true);
-      if (schoolId) writeStoredValue(schoolKey(accountId), schoolId);
+      writeStoredValue(selectionKey(accountId), classId ? `class:${classId}` : 'personal', true);
+      if (classId) writeStoredValue(classKey(accountId), classId);
     }
     return true;
   }
@@ -42,12 +47,12 @@ export const useWorkspaceStore = defineStore('workspace', () => {
         select(null);
         return;
       }
-      const preferred = activeSchoolId.value ?? (session?.startsWith('school:') ? session.slice(7) : readStoredValue(schoolKey(id)));
-      const school = available.find(item => item.id === preferred) ?? available[0];
-      if (school) select(school.id);
-      else activeSchoolId.value = null;
+      const preferred = activeClassId.value ?? (session?.startsWith('class:') ? session.slice(6) : readStoredValue(classKey(id)));
+      const team = classTeams.value.find(item => item.id === preferred) ?? classTeams.value[0];
+      if (team) select(team.id);
+      else activeClassId.value = null;
     }).catch(() => {
-      if (!signal.aborted) error.value = '學校清單暫時無法載入，請重試。';
+      if (!signal.aborted) error.value = '班級清單暫時無法載入，請重試。';
     }).finally(() => {
       if (signal.aborted) return;
       pending = undefined;
@@ -64,7 +69,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     pending = undefined;
     accountId = null;
     schools.value = [];
-    activeSchoolId.value = null;
+    activeClassId.value = null;
     error.value = '';
     loading.value = false;
   }
@@ -81,5 +86,5 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     writeStoredValue(selectionKey(userId), null, true);
   }
 
-  return { schools, activeSchool, activeSchoolId, loading, error, select, refresh, reset, initialize, startSession };
+  return { schools, classTeams, activeClass, activeClassId, loading, error, select, refresh, reset, initialize, startSession };
 });

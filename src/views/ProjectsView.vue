@@ -3,11 +3,11 @@
     <header class="overview-heading">
       <div>
         <h1>我的專題</h1>
-        <p v-if="workspace.activeSchool">{{ workspace.activeSchool.name }} · 班級專題</p>
+        <p v-if="workspace.activeClass">{{ workspace.activeClass.schoolName }} · {{ workspace.activeClass.name }}</p>
         <p v-else>和同學一起完成分組報告、探究實作或課程專案。</p>
       </div>
       <div class="overview-actions">
-        <RouterLink v-if="workspace.activeSchool" :to="{ name: 'Schools' }" class="btn btn-secondary">
+        <RouterLink v-if="workspace.activeClass" :to="{ name: 'Schools' }" class="btn btn-secondary">
           <AppIcon name="school" /> 學校與班級
         </RouterLink>
         <button v-if="canWorkOnProjects" type="button" class="btn btn-secondary" @click="uiStore.openModal('modal-project-join')">
@@ -24,9 +24,8 @@
     </div>
     <div v-else-if="!projectStore.workspaceProjects.length" class="card empty-state">
       <AppIcon name="create_new_folder" class="empty-state-icon" />
-      <h2>{{ workspace.activeSchool ? '目前沒有班級專題' : '你們的小組建好了嗎？' }}</h2>
+      <h2>{{ workspace.activeClass ? '目前沒有班級專題' : '你們的小組建好了嗎？' }}</h2>
       <p v-if="canWorkOnProjects">還沒建立的話，可以先用作業名稱開一個專題。已有同學建立，就拿邀請碼或連結加入同一個專題。</p>
-      <p v-else-if="workspace.activeSchool?.role === 'student'">請老師將你加入班級，即可建立或加入班級專題。</p>
       <p v-else>前往「學校與班級」查看負責班級的分工和進度。</p>
     </div>
     <template v-else>
@@ -117,8 +116,7 @@ const authStore = useAuthStore();
 const projectStore = useProjectStore();
 const uiStore = useUiStore();
 const workspace = useWorkspaceStore();
-const canWorkOnProjects = computed(() => !workspace.activeSchool ||
-  (workspace.activeSchool.role === 'student' && workspace.activeSchool.classes.length > 0));
+const canWorkOnProjects = computed(() => !workspace.activeClass || workspace.activeClass.role === 'student');
 
 const tabs = [
   { status: 'active', label: '進行中' },

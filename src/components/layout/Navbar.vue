@@ -9,38 +9,43 @@
           <AppIcon :name="uiStore.isSidebarCollapsed ? 'chevron_right' : 'chevron_left'" />
         </button>
       </div>
-      <nav class="shell-primary-nav" aria-label="主要導覽">
-        <RouterLink
-          v-for="item in navigation" :key="item.to" :to="item.to" class="shell-link"
-          :class="{ 'is-active': item.to === '/tasks' && isWorkspace }"
-          :aria-label="item.label" :title="uiStore.isSidebarCollapsed ? item.label : undefined"
-        >
-          <AppIcon :name="item.icon" /> <span class="shell-link-label">{{ item.label }}</span>
-        </RouterLink>
-      </nav>
+      <div class="shell-sidebar-scroll">
+        <nav class="shell-primary-nav" aria-label="主要導覽">
+          <RouterLink
+            v-for="item in navigation" :key="item.to" :to="item.to" class="shell-link"
+            :class="{ 'is-active': item.to === '/tasks' && isWorkspace }"
+            :aria-label="item.label" :title="uiStore.isSidebarCollapsed ? item.label : undefined"
+          >
+            <AppIcon :name="item.icon" /> <span class="shell-link-label">{{ item.label }}</span>
+          </RouterLink>
+        </nav>
 
-      <section v-if="quickProjects.length" class="shell-quick-projects" aria-labelledby="quick-projects-title">
-        <h2 id="quick-projects-title">釘選專題</h2>
-        <button v-for="project in quickProjects" :key="project.id" type="button" class="shell-link"
-          :aria-current="isWorkspace && project.id === projectStore.activeProjectId ? 'true' : undefined"
-          :title="project.title" @click="openProject(project.id)">
-          <span class="shell-project-dot" aria-hidden="true"></span>
-          <span class="shell-truncate">{{ project.title }}</span>
-        </button>
-      </section>
+        <section v-if="quickProjects.length" class="shell-quick-projects" aria-labelledby="quick-projects-title">
+          <h2 id="quick-projects-title">釘選專題</h2>
+          <button v-for="project in quickProjects" :key="project.id" type="button" class="shell-link"
+            :aria-current="isWorkspace && project.id === projectStore.activeProjectId ? 'true' : undefined"
+            :title="project.title" @click="openProject(project.id)">
+            <span class="shell-project-dot" aria-hidden="true"></span>
+            <span class="shell-truncate">{{ project.title }}</span>
+          </button>
+        </section>
+      </div>
 
-      <div v-if="authStore.currentUser" class="shell-account">
-        <RouterLink to="/profile" class="shell-account-link" aria-label="我的個人中心" :title="authStore.currentUser.name">
-          <UserAvatar :name="authStore.currentUser.name" :avatar-url="authStore.currentUser.avatar"
-            :avatar-color="authStore.currentUser.avatarColor" />
-          <span class="shell-account-info">
-            <strong class="shell-truncate">{{ authStore.currentUser.name }}</strong>
-            <small v-if="accountRole">{{ accountRole }}</small>
-          </span>
-        </RouterLink>
-        <button type="button" class="btn btn-icon" aria-label="登出" title="登出" @click="handleLogout">
-          <AppIcon name="logout" />
-        </button>
+      <div v-if="authStore.currentUser" class="shell-sidebar-footer">
+        <div class="shell-account">
+          <RouterLink to="/profile" class="shell-account-link" aria-label="我的個人中心" :title="authStore.currentUser.name">
+            <UserAvatar :name="authStore.currentUser.name" :avatar-url="authStore.currentUser.avatar"
+              :avatar-color="authStore.currentUser.avatarColor" />
+            <span class="shell-account-info">
+              <strong class="shell-truncate">{{ authStore.currentUser.name }}</strong>
+              <small v-if="accountRole">{{ accountRole }}</small>
+            </span>
+          </RouterLink>
+          <button type="button" class="btn btn-icon" aria-label="登出" title="登出" @click="handleLogout">
+            <AppIcon name="logout" />
+          </button>
+        </div>
+        <WorkspaceSwitcher />
       </div>
     </aside>
 
@@ -55,7 +60,6 @@
       </div>
 
       <div class="shell-tools">
-        <WorkspaceSwitcher />
         <div v-if="route.name === 'Projects' || isWorkspace" class="shell-search"
           :class="{ 'shell-search--open': searchOpen, 'shell-search--workspace': isWorkspace }">
           <AppIcon name="search" />
@@ -88,6 +92,7 @@
     </header>
 
     <nav class="shell-mobile-nav" aria-label="主要導覽">
+      <WorkspaceSwitcher />
       <RouterLink v-for="item in navigation" :key="item.to" :to="item.to"
         :class="{ 'is-active': item.to === '/tasks' && isWorkspace }">
         <AppIcon :name="item.icon" /> {{ item.to === '/tasks' ? '工作區' : item.label }}
