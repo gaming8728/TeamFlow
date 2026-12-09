@@ -28,6 +28,54 @@ export interface User {
   learningGoals?: string[];
 }
 
+export type SchoolRole = 'admin' | 'teacher' | 'student';
+
+export const SCHOOL_ROLE_LABELS: Record<SchoolRole, string> = {
+  admin: '管理老師',
+  teacher: '老師',
+  student: '學生'
+};
+
+export interface SchoolClass {
+  id: string;
+  name: string;
+  canObserve: boolean;
+  hasStudentInvite: boolean;
+  teacherIds: string[];
+}
+
+export interface SchoolMembership {
+  id: string;
+  name: string;
+  role: SchoolRole;
+  teachers: { id: string; name: string }[];
+  classes: SchoolClass[];
+}
+
+export interface ClassObservation {
+  id: string;
+  name: string;
+  groups: {
+    id: string;
+    title: string;
+    status: string | null;
+    dueDate: string;
+    members: { id: string; name: string }[];
+    tasks: {
+      id: string;
+      title: string;
+      status: TaskStatusKey;
+      dueDate: string;
+      assigneeId: string | null;
+      collaboratorId: string | null;
+      overdue: boolean;
+    }[];
+    completedCount: number;
+    overdueCount: number;
+    blockedCount: number;
+  }[];
+}
+
 export interface Member {
   id: string;
   name: string;
@@ -162,6 +210,7 @@ export interface InvisibleContribution {
 
 export interface Project {
   id: string;
+  classId?: string | null;
   title: string;
   description?: string;
   goal?: string;

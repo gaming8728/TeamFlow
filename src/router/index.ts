@@ -25,6 +25,11 @@ const routes: RouteRecordRaw[] = [
     component: ProjectsView
   },
   {
+    path: '/schools',
+    name: 'Schools',
+    component: () => import('../views/SchoolsView.vue')
+  },
+  {
     path: '/board',
     name: 'Kanban',
     component: KanbanView

@@ -9,7 +9,7 @@
     <!-- Main View Viewport -->
     <main id="main-content" class="app-main" tabindex="-1" :inert="!!uiStore.activeModal">
       <router-view v-slot="{ Component }">
-        <keep-alive exclude="AuthView">
+        <keep-alive exclude="AuthView,SchoolsView">
           <component :is="Component" />
         </keep-alive>
       </router-view>
@@ -118,7 +118,7 @@ const userActivityEvents = ['mousemove', 'keydown', 'click', 'scroll', 'touchsta
 
 const projectPage = computed(() => {
   if (!authStore.isLoggedIn || !route.name || route.name === 'Auth' || route.name === 'MoruConnect') return null;
-  return route.name === 'Projects' || route.name === 'Profile' ? 'summary' : 'detail';
+  return ['Projects', 'Profile', 'Schools'].includes(String(route.name)) ? 'summary' : 'detail';
 });
 
 watch(projectPage, page => {

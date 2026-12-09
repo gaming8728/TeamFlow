@@ -47,6 +47,73 @@
 :root:not([data-theme="dark"]) .segmented-control button[aria-pressed="true"] { background: var(--bg-card); }
 
 .projects-overview { display: grid; gap: var(--section-gap); }
+.schools-view { display: grid; gap: var(--section-gap); }
+.school-card {
+  display: grid;
+  min-width: 0;
+  gap: 16px;
+  padding: clamp(16px, 3vw, 24px);
+}
+.school-card h2 { font-size: 1.15rem; }
+.school-card h3 { font-size: 1.05rem; }
+.school-card h4 { font-size: 0.9375rem; }
+.school-card p { font-size: 0.875rem; }
+.school-heading, .school-inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.school-heading { align-items: center; justify-content: space-between; }
+.school-heading h2 + .badge { margin-top: 4px; }
+.school-inline-form { align-items: end; }
+.school-inline-form > :is(.form-group, .form-input) { flex: 1 1 200px; min-width: 0; }
+.school-inline-form .btn { min-height: 42px; }
+.school-admin-forms, .school-class-detail, .school-observation, .school-invite-result {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+}
+.school-admin-forms { grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); }
+.school-invite-result {
+  padding: 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+}
+.school-invite-result .form-label { margin: 0; }
+.school-invite-result input { font-family: var(--font-mono); }
+.school-class-layout {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) minmax(0, 4fr);
+  align-items: start;
+  gap: 16px;
+}
+.school-class-list, .school-project-list { display: grid; gap: 8px; list-style: none; }
+.school-class-list .btn { min-height: 44px; width: 100%; justify-content: flex-start; text-align: start; }
+.school-class-list .btn[aria-pressed="true"] { color: var(--teal); border-color: var(--teal); background: var(--bg-subtle); }
+.school-teacher-assignments {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding-block: 8px;
+  border-block: 1px solid var(--border-subtle);
+}
+.school-assignment { display: inline-flex; align-items: center; min-height: 32px; gap: 8px; font-size: 0.875rem; }
+.school-group summary { overflow-wrap: anywhere; }
+.school-group summary :is(.mono-metadata, .badge) { margin-inline-start: 8px; }
+.school-task-table { max-width: 100%; overflow-x: auto; }
+.school-task-table table { width: 100%; border-collapse: collapse; font-size: 0.8125rem; }
+.school-task-table :is(th, td) { text-align: start; padding: 8px; border-block-end: 1px solid var(--border-subtle); }
+.school-task-table :is(th[scope="col"], small) { color: var(--text-muted); }
+.school-task-table small { display: block; }
+.school-task-table td:last-child .badge { margin-block: 2px; }
+@media (max-width: 640px) {
+  .school-class-layout { grid-template-columns: minmax(0, 1fr); }
+  .school-class-list { display: flex; flex-wrap: wrap; }
+  .school-task-table table { min-width: 420px; }
+}
+
 .overview-heading,
 .overview-actions,
 .overview-featured-meta,
@@ -378,29 +445,6 @@
 .personal-task-timing { white-space: nowrap; }
 .personal-task-empty { color: var(--text-muted); font-size: 0.875rem; }
 
-.student-start {
-  display: grid;
-  gap: 16px;
-  margin-block-end: 16px;
-  padding: clamp(16px, 3vw, 24px);
-  border-inline-start: 3px solid var(--teal);
-}
-.student-start h2 { font-size: 1.25rem; }
-.student-start h3 { font-size: 1rem; margin-block-end: 4px; }
-.student-start p { font-size: 0.875rem; }
-.student-start-step {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-.student-start-step + .student-start-step {
-  padding-block-start: 16px;
-  border-block-start: 1px solid var(--border-subtle);
-}
-.student-starter-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.student-start .btn { min-height: 44px; }
 .student-form-options {
   padding-inline: 12px;
   border: 1px solid var(--border-subtle);

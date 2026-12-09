@@ -26,6 +26,7 @@ const { generateJson, generatePhases, generateTasks } = require('./server/gemini
 const googleAuth = require('./server/google-auth');
 const grades = require('./server/conversation-grades');
 const moruLinks = require('./server/moru-links');
+const schools = require('./server/schools');
 const { hasMoruCredentials } = require('./server/moru-auth');
 
 const PORT = 5173;
@@ -533,6 +534,7 @@ async function getFullProject(projectId, requestingUserId = null) {
 
   return {
     id: projectRow.id,
+    classId: projectRow.class_id,
     inviteCode: projectInviteCode(projectRow),
     title: projectRow.title,
     description: projectRow.description || '',
@@ -1138,6 +1140,47 @@ async function handleRequest(req, res) {
         return;
       }
 
+      if (pathname === '/api/schools' && method === 'GET') {
+        sendJson(res, 200, { schools: await schools.listSchools(authUser.id) }, { 'Cache-Control': 'private, no-store' });
+        return;
+      }
+
+      if (pathname === '/api/schools/join' && method === 'POST') {
+        const body = await parseJsonBody(req);
+        sendJson(res, 200, await schools.acceptInvite(authUser.id, body?.code), { 'Cache-Control': 'private, no-store' });
+        return;
+      }
+
+      const schoolRoute = pathname.match(/^\/api\/schools\/([\w-]+)\/(teacher-invites|classes)$/);
+      if (schoolRoute && method === 'POST') {
+        const [, schoolId, action] = schoolRoute;
+        const body = await parseJsonBody(req);
+        const result = action === 'teacher-invites'
+          ? await schools.inviteTeacher(schoolId, authUser.id, body?.email)
+          : await schools.createClass(schoolId, authUser.id, body?.name);
+        sendJson(res, 201, result, { 'Cache-Control': 'private, no-store' });
+        return;
+      }
+
+      const classRoute = pathname.match(/^\/api\/school-classes\/([\w-]+)\/(observation|student-invite|teachers\/([\w-]+))$/);
+      if (classRoute) {
+        const [, classId, action, teacherId] = classRoute;
+        const headers = { 'Cache-Control': 'private, no-store' };
+        if (action === 'observation' && method === 'GET') {
+          sendJson(res, 200, await schools.observeClass(classId, authUser.id), headers);
+          return;
+        }
+        if (action === 'student-invite' && method === 'POST') {
+          sendJson(res, 201, await schools.rotateClassInvite(classId, authUser.id), headers);
+          return;
+        }
+        if (teacherId && (method === 'PUT' || method === 'DELETE')) {
+          await schools.setTeacherAssignment(classId, authUser.id, teacherId, method === 'PUT');
+          sendJson(res, 200, { success: true }, headers);
+          return;
+        }
+      }
+
       if (method === 'POST' && (pathname === '/api/auth/google/link/start' || pathname === '/api/auth/google/link/complete')) {
         const settings = googleAuth.config();
         const headers = { 'Cache-Control': 'no-store' };
@@ -1246,7 +1289,7 @@ async function handleRequest(req, res) {
       if (pathname === '/api/projects' && method === 'GET') {
         const [projectRows, taskStatsRows, memberRows] = await readBatch([
           { sql: `
-              SELECT p.id, p.invite_code, p.title, p.description, p.goal, p.status,
+              SELECT p.id, p.class_id, p.invite_code, p.title, p.description, p.goal, p.status,
                      p.start_date, p.due_date, p.require_review, p.created_by, p.created_at
               FROM projects p
               JOIN project_members pm ON p.id = pm.project_id
@@ -1304,6 +1347,7 @@ async function handleRequest(req, res) {
 
           return {
             id: p.id,
+            classId: p.class_id,
             inviteCode: projectInviteCode(p),
             title: p.title,
             description: p.description || '',
@@ -1332,7 +1376,7 @@ async function handleRequest(req, res) {
       // 7. Projects: Create
       if (pathname === '/api/projects' && method === 'POST') {
         const body = await parseJsonBody(req);
-        const { title, goal, description, startDate, dueDate = body.targetEndDate, requireReview, phases } = body;
+        const { title, goal, description, startDate, dueDate = body.targetEndDate, requireReview, phases, classId } = body;
 
         if (!title || !title.trim()) {
           sendJson(res, 400, { success: false, error: '專案名稱為必填！' });
@@ -1350,49 +1394,40 @@ async function handleRequest(req, res) {
           sendJson(res, 400, { success: false, error: '專案目標與簡介必須是文字。' });
           return;
         }
+        if (classId != null && (typeof classId !== 'string' || !classId.trim())) {
+          sendJson(res, 400, { success: false, error: '班級格式不正確。' });
+          return;
+        }
 
         const projId = 'proj_' + crypto.randomBytes(8).toString('hex');
         const inviteCode = 'TF-' + crypto.randomBytes(4).toString('hex').toUpperCase();
         const now = new Date().toISOString();
 
-        await db.prepare(`
-          INSERT INTO projects (id, invite_code, title, description, goal, status, start_date, due_date, require_review, created_by, created_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `).run(
-          projId,
-          inviteCode,
-          title.trim(),
-          description?.trim() ?? '',
-          goal?.trim() ?? null,
-          'active',
-          startDate || '',
-          dueDate || '',
-          requireReview !== false ? 1 : 0,
-          authUser.id,
-          now
-        );
+        const statements = [
+          { sql: `
+            INSERT INTO projects (id, invite_code, title, description, goal, status, start_date, due_date, require_review, created_by, created_at, class_id)
+            VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?)
+          `, args: [projId, inviteCode, title.trim(), description?.trim() ?? '', goal?.trim() ?? null,
+            startDate || '', dueDate || '', requireReview !== false ? 1 : 0, authUser.id, now, classId ?? null] },
+          { sql: 'INSERT INTO project_members (project_id, user_id, member_role, joined_at) VALUES (?, ?, ?, ?)',
+            args: [projId, authUser.id, authUser.role || '專案負責人', now] }
+        ];
 
-        // Creator is automatically member and leader
-        await db.prepare(`
-          INSERT INTO project_members (project_id, user_id, member_role, joined_at)
-          VALUES (?, ?, ?, ?)
-        `).run(projId, authUser.id, authUser.role || '專案負責人', now);
-
-        // Insert phases (若使用者有提供 phases 則寫入，預設保持為 0 分區，不預設建立任何分區)
         const phaseList = Array.isArray(phases) ? phases : [];
-
-        if (phaseList.length > 0) {
-          const insertPhaseStmt = db.prepare('INSERT INTO phases (id, project_id, title, goal, phase_order) VALUES (?, ?, ?, ?, ?)');
-          for (let idx = 0; idx < phaseList.length; idx++) {
-            const p = phaseList[idx];
-            await insertPhaseStmt.run(
-              'phase_' + crypto.randomBytes(6).toString('hex'),
-              projId,
-              typeof p === 'string' ? p : p.title,
-              typeof p === 'object' ? (p.goal || '') : '',
-              p.order || idx + 1
-            );
-          }
+        for (const [index, phase] of phaseList.entries()) {
+          statements.push({
+            sql: 'INSERT INTO phases (id, project_id, title, goal, phase_order) VALUES (?, ?, ?, ?, ?)',
+            args: ['phase_' + crypto.randomBytes(6).toString('hex'), projId,
+              typeof phase === 'string' ? phase : phase.title, phase.goal || '', phase.order || index + 1]
+          });
+        }
+        if (classId) {
+          await schools.withWrite(async tx => {
+            await schools.requireClassStudent(tx, classId, authUser.id);
+            await tx.batch(statements);
+          });
+        } else {
+          await db.batch(statements);
         }
 
         const createdProject = await getFullProject(projId, authUser.id);
@@ -1411,7 +1446,7 @@ async function handleRequest(req, res) {
 
         const prefixedCode = /^TF-/i.test(code) ? code : 'TF-' + code;
         const matchingProject = `
-          SELECT id FROM projects
+          SELECT id, class_id FROM projects
           WHERE invite_code COLLATE NOCASE IN (?, ?)
              OR ((invite_code IS NULL OR invite_code = '')
                  AND upper('TF-' || substr(CASE WHEN substr(id, 1, 5) = 'proj_' THEN substr(id, 6) ELSE id END, 1, 8)) = upper(?))
@@ -1419,20 +1454,26 @@ async function handleRequest(req, res) {
           LIMIT 1
         `;
         const codeArgs = [code, prefixedCode, prefixedCode, code, prefixedCode];
+        const allowedClass = `(p.class_id IS NULL OR EXISTS (
+          SELECT 1 FROM school_class_members cm
+          JOIN school_members sm ON sm.school_id = cm.school_id AND sm.user_id = cm.user_id
+          WHERE cm.class_id = p.class_id AND cm.user_id = ? AND sm.role = 'student'
+        ))`;
 
         // Validate the current invitation and insert the membership in one statement.
         const added = await db.prepare(`
           INSERT INTO project_members (project_id, user_id, member_role, joined_at)
-          SELECT id, ?, ?, ? FROM (${matchingProject}) WHERE true
+          SELECT p.id, ?, ?, ? FROM (${matchingProject}) AS p WHERE ${allowedClass}
           ON CONFLICT (project_id, user_id) DO NOTHING
           RETURNING project_id
-        `).get(authUser.id, authUser.role || '專案組員', new Date().toISOString(), ...codeArgs);
+        `).get(authUser.id, authUser.role || '專案組員', new Date().toISOString(), ...codeArgs, authUser.id);
         const projectId = added?.project_id ?? (await db.prepare(`
           SELECT p.id FROM (${matchingProject}) AS p
           JOIN project_members AS m ON m.project_id = p.id AND m.user_id = ?
-        `).get(...codeArgs, authUser.id))?.id;
+          WHERE ${allowedClass}
+        `).get(...codeArgs, authUser.id, authUser.id))?.id;
         if (!projectId) {
-          sendJson(res, 404, { success: false, error: '邀請碼無效或已失效，請向專案組長確認。' });
+          sendJson(res, 404, { success: false, error: '無法使用此專題邀請碼。若為班級專題，請先加入該班，再向組長確認邀請碼。' });
           return;
         }
 
@@ -2624,7 +2665,9 @@ async function handleRequest(req, res) {
       return;
     } catch (err) {
       const status = err.statusCode || 500;
-      if (status === 400 || (pathname.startsWith('/api/ai/') && [429, 502, 503, 504].includes(status))) {
+      if (err instanceof schools.SchoolError) {
+        sendJson(res, status, { success: false, error: err.message }, { 'Cache-Control': 'private, no-store' });
+      } else if (status === 400 || (pathname.startsWith('/api/ai/') && [429, 502, 503, 504].includes(status))) {
         sendJson(res, status, { success: false, error: err.message });
       } else {
         console.error('[API Error]', err);

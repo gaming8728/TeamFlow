@@ -25,6 +25,21 @@ Vercel 依 `vercel.json` 執行 `npm run build`，並以 `dist/` 提供前端。
 
 在 Vercel 專案的 **Settings → Environment Variables** 中，為 **Production** 設定 `TURSO_DATABASE_URL` 與 `TURSO_AUTH_TOKEN`。變更會套用到下一次部署。若使用 Preview 部署，替 **Preview** 設定該環境專用的資料庫網址和權杖。兩項變數都是必填，缺少任一項時，後端會在建立連線前停止。
 
+### 開通學校與班級
+
+由 TeamFlow 管理者在已設定目標資料庫環境變數的終端機執行以下指令。學校代碼是固定識別碼。首位管理老師尚未接受時，以同一代碼和名稱再次執行會更新邀請。邀請碼請私下交給該老師。
+
+```powershell
+node server/provision-school.js example-school "範例學校" "teacher@example.test"
+```
+
+1. 管理老師用受邀信箱登入，從「學校」輸入一次性邀請碼。老師邀請有效七天。
+2. 管理老師建立班級、邀請其他老師並為班級指派負責老師。管理老師也須指派到班級，才能查看該班的分組進度。
+3. 負責老師產生學生邀請碼。學生在「學校」輸入邀請碼，加入後自行建立班級專題或使用同班組長的專題邀請碼。
+4. 老師在「學校」選擇負責班級，查看小組成員、任務分工、完成率、逾期與需協助任務。「更新進度」會重新檢查班級權限。
+
+既有專題維持獨立專題。學生可在建立新專題時選擇已加入的班級。學生邀請碼請在產生時複製，更新邀請碼後，已加入的學生仍保有班級身分。
+
 ### 啟用 Gemini 生成與 Google 登入
 
 1. 在 Google AI Studio 建立 Gemini API 金鑰，將其儲存於 Vercel **Production** 的 `GEMINI_API_KEY`。任務與分區規劃預設使用 `gemini-3.5-flash-lite`，可用 `GEMINI_MODEL` 指定支援結構化 JSON 輸出的 Gemini 模型。

@@ -111,21 +111,73 @@ async function ensureSchema() {
 }
 
 async function schemaVersion(connection) {
-  const result = await connection.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('teamflow_schema_v1','teamflow_schema_v2') ORDER BY name DESC LIMIT 1");
+  const result = await connection.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('teamflow_schema_v1','teamflow_schema_v2','teamflow_schema_v3') ORDER BY name DESC LIMIT 1");
   return result.rows[0]?.name;
 }
 
 async function migrateSchema() {
-  if (await schemaVersion(client) === 'teamflow_schema_v2') return;
+  if (await schemaVersion(client) === 'teamflow_schema_v3') return;
   const tx = await client.transaction('write');
   try {
     const version = await schemaVersion(tx);
+    if (version === 'teamflow_schema_v3') return;
     if (!version) await createInitialSchema(tx);
     if (version !== 'teamflow_schema_v2') await createSyncRevisions(tx);
+    await createSchoolSchema(tx);
     await tx.commit();
   } finally {
     tx.close();
   }
+}
+
+async function createSchoolSchema(tx) {
+  await tx.executeMultiple(`
+    CREATE TABLE schools (
+      id TEXT PRIMARY KEY NOT NULL,
+      name TEXT NOT NULL
+    );
+    CREATE TABLE school_members (
+      school_id TEXT NOT NULL REFERENCES schools(id) ON DELETE CASCADE,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      role TEXT NOT NULL CHECK (role IN ('admin', 'teacher', 'student')),
+      PRIMARY KEY (school_id, user_id)
+    );
+    CREATE INDEX idx_school_members_user ON school_members(user_id);
+    CREATE TABLE school_classes (
+      id TEXT PRIMARY KEY NOT NULL,
+      school_id TEXT NOT NULL REFERENCES schools(id) ON DELETE CASCADE,
+      name TEXT NOT NULL COLLATE NOCASE,
+      UNIQUE (school_id, name),
+      UNIQUE (school_id, id)
+    );
+    CREATE TABLE school_class_members (
+      school_id TEXT NOT NULL,
+      class_id TEXT NOT NULL,
+      user_id TEXT NOT NULL,
+      PRIMARY KEY (class_id, user_id),
+      FOREIGN KEY (school_id, class_id) REFERENCES school_classes(school_id, id) ON DELETE CASCADE,
+      FOREIGN KEY (school_id, user_id) REFERENCES school_members(school_id, user_id) ON DELETE CASCADE
+    );
+    CREATE INDEX idx_school_class_members_user ON school_class_members(user_id, class_id);
+    CREATE TABLE school_invites (
+      code_hash TEXT PRIMARY KEY NOT NULL,
+      school_id TEXT NOT NULL REFERENCES schools(id) ON DELETE CASCADE,
+      class_id TEXT,
+      email TEXT COLLATE NOCASE,
+      role TEXT NOT NULL CHECK (role IN ('admin', 'teacher', 'student')),
+      expires_at INTEGER,
+      CHECK (
+        (role = 'student' AND class_id IS NOT NULL AND email IS NULL AND expires_at IS NULL) OR
+        (role IN ('admin', 'teacher') AND class_id IS NULL AND email IS NOT NULL AND expires_at IS NOT NULL)
+      ),
+      FOREIGN KEY (school_id, class_id) REFERENCES school_classes(school_id, id) ON DELETE CASCADE
+    );
+    CREATE UNIQUE INDEX idx_school_invites_class ON school_invites(class_id) WHERE class_id IS NOT NULL;
+    CREATE INDEX idx_school_invites_staff ON school_invites(school_id, email, role);
+    ALTER TABLE projects ADD COLUMN class_id TEXT REFERENCES school_classes(id);
+    CREATE INDEX idx_projects_class ON projects(class_id);
+    CREATE TABLE teamflow_schema_v3 (version INTEGER PRIMARY KEY);
+  `);
 }
 
 async function createSyncRevisions(tx) {

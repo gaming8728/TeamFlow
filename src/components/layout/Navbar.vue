@@ -117,12 +117,14 @@ const sidebarToggleLabel = computed(() => uiStore.isSidebarCollapsed ? '展開�
 const navigation = [
   { to: '/projects', icon: 'folder_open', label: '我的專題' },
   { to: '/tasks', icon: 'view_kanban', label: '專題工作區' },
+  { to: '/schools', icon: 'school', label: '學校' },
   { to: '/profile', icon: 'person', label: '個人中心' }
 ];
 const isWorkspace = computed(() => ['Kanban', 'Tasks', 'Dashboard', 'MyTasks', 'Members', 'Settings'].some(name => route.name === name));
 const title = computed(() => {
   if (isWorkspace.value) return projectStore.activeProject?.title || '專題工作區';
   if (route.name === 'Profile') return '個人中心';
+  if (route.name === 'Schools') return '學校';
   if (route.name === 'MoruConnect') return 'Moru 授權';
   return '我的專題';
 });

@@ -34,6 +34,7 @@ export default defineConfig({
         runtimeCaching: [
           {
             urlPattern: ({ url }) => url.pathname === '/api/public/activity-summary' || url.pathname === '/api/sync/status' || url.pathname === '/api/profile/moru-link'
+              || /^\/api\/(?:schools|school-classes)(?:\/|$)/.test(url.pathname)
               || /^\/api\/projects\/[^/]+\/(?:conversation-grades|moru-grades)$/.test(url.pathname),
             handler: 'NetworkOnly'
           },

@@ -45,6 +45,19 @@
 
     <div class="profile-columns">
       <div class="profile-main-column">
+        <section class="card profile-skills" aria-labelledby="profile-schools-title">
+          <div class="profile-skills-heading">
+            <h2 id="profile-schools-title">學校身分</h2>
+            <RouterLink :to="{ name: 'Schools' }" class="text-action">前往學校</RouterLink>
+          </div>
+          <ul v-if="schoolMemberships.length">
+            <li v-for="school in schoolMemberships" :key="school.id">
+              <span>{{ school.name }}</span>
+              <span class="badge badge-sage">{{ SCHOOL_ROLE_LABELS[school.role] }}</span>
+            </li>
+          </ul>
+          <p v-else>{{ schoolStatus }}</p>
+        </section>
         <div class="profile-details-grid">
           <div class="card detail-box">
             <div class="detail-label">每週可投入時間</div>
@@ -175,13 +188,13 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { onActivated, onDeactivated, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { api } from '../api';
 import { useAuthStore } from '../stores/auth';
 import { useProjectStore } from '../stores/project';
 import { useUiStore } from '../stores/ui';
-import type { MoruLinkStatus } from '../types';
+import { SCHOOL_ROLE_LABELS, type MoruLinkStatus, type SchoolMembership } from '../types';
 import AppIcon from '../components/common/AppIcon.vue';
 import UserAvatar from '../components/common/UserAvatar.vue';
 import { moruUrl } from '../utils/moru';
@@ -199,6 +212,28 @@ const confirmPassword = ref('');
 const moruStatus = ref<MoruLinkStatus | null>(null);
 const moruBusy = ref(false);
 const moruError = ref('');
+const schoolMemberships = ref<SchoolMembership[]>([]);
+const schoolStatus = ref('載入學校身分中…');
+const profileActive = ref(false);
+
+onActivated(() => { profileActive.value = true; });
+onDeactivated(() => { profileActive.value = false; });
+
+watch([profileActive, () => authStore.currentUser?.id], async ([active, userId], _, onCleanup) => {
+  schoolMemberships.value = [];
+  if (!active || !userId) return;
+  schoolStatus.value = '載入學校身分中…';
+  const controller = new AbortController();
+  onCleanup(() => controller.abort());
+  try {
+    const { schools } = await api.listSchools(controller.signal);
+    if (controller.signal.aborted) return;
+    schoolMemberships.value = schools;
+    schoolStatus.value = '尚未加入學校。';
+  } catch {
+    if (!controller.signal.aborted) schoolStatus.value = '暫時無法載入學校身分。';
+  }
+}, { immediate: true });
 
 async function loadMoruStatus() {
   if (moruBusy.value) return;

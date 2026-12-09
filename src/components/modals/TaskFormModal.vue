@@ -201,14 +201,14 @@ watch(() => uiStore.activeModal, (modalName) => {
       };
     } else {
       form.value = {
-        title: payload?.title || '',
+        title: '',
         phaseId: payload?.phaseId || defaultPhaseId,
         assigneeId: null,
         priority: 'medium',
         status: payload?.status || 'backlog',
         estimatedHours: 4,
         dueDate: '',
-        description: payload?.description || ''
+        description: ''
       };
     }
   }

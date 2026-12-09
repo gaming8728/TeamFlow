@@ -5,6 +5,7 @@
 import { readStoredValue, writeStoredValue } from '../utils/browser-storage';
 import type { ActivitySummary, User, Project, Task, Phase, InvisibleContribution, NotificationItem, SyncStatus } from '../types';
 import type { ConversationGrade, ConversationGradePage, ConversationSubmission, MoruLinkRequest, MoruLinkStatus } from '../types';
+import type { ClassObservation, SchoolMembership, SchoolRole } from '../types';
 
 export type GeneratedTask = Pick<Task, 'phaseId' | 'title' | 'description' | 'estimatedHours' | 'priority' | 'difficulty' | 'requiredSkills'>;
 export type GeneratedPhase = Pick<Phase, 'title' | 'goal' | 'order'>;
@@ -168,6 +169,43 @@ class ApiClient {
 
   revokeMoruLink() {
     return this.request<MoruLinkStatus>('/api/profile/moru-link', { method: 'DELETE' });
+  }
+
+  // --- Schools ---
+  listSchools(signal?: AbortSignal) {
+    return this.request<{ schools: SchoolMembership[] }>('/api/schools', { cache: 'no-store', signal });
+  }
+
+  joinSchool(code: string) {
+    return this.request<{ schoolId: string; classId: string | null; role: SchoolRole }>('/api/schools/join', {
+      method: 'POST', body: JSON.stringify({ code })
+    });
+  }
+
+  inviteSchoolTeacher(schoolId: string, email: string) {
+    return this.request<{ code: string; expiresAt: string }>(`/api/schools/${encodeURIComponent(schoolId)}/teacher-invites`, {
+      method: 'POST', body: JSON.stringify({ email })
+    });
+  }
+
+  createSchoolClass(schoolId: string, name: string) {
+    return this.request<{ id: string; name: string }>(`/api/schools/${encodeURIComponent(schoolId)}/classes`, {
+      method: 'POST', body: JSON.stringify({ name })
+    });
+  }
+
+  setClassTeacher(classId: string, teacherId: string, assigned: boolean) {
+    return this.request<{ success: boolean }>(`/api/school-classes/${encodeURIComponent(classId)}/teachers/${encodeURIComponent(teacherId)}`, {
+      method: assigned ? 'PUT' : 'DELETE'
+    });
+  }
+
+  createClassInvite(classId: string) {
+    return this.request<{ code: string }>(`/api/school-classes/${encodeURIComponent(classId)}/student-invite`, { method: 'POST' });
+  }
+
+  observeClass(classId: string, signal?: AbortSignal) {
+    return this.request<ClassObservation>(`/api/school-classes/${encodeURIComponent(classId)}/observation`, { cache: 'no-store', signal });
   }
 
   // --- Auth ---
