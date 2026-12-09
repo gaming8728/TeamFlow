@@ -1371,33 +1371,41 @@ async function handleRequest(req, res) {
 
       // 6. Projects: List (Only projects current user belongs to - 高效單次查詢消除 N+1)
       if (pathname === '/api/projects' && method === 'GET') {
+        const visibleProject = `(
+          EXISTS (SELECT 1 FROM project_members own WHERE own.project_id = p.id AND own.user_id = ?)
+          OR EXISTS (
+            SELECT 1 FROM school_classes c
+            JOIN school_members sm ON sm.school_id = c.school_id AND sm.user_id = ? AND sm.role = 'teacher'
+            JOIN school_class_members cm ON cm.class_id = c.id AND cm.user_id = sm.user_id
+            WHERE c.id = p.class_id
+          )
+        )`;
         const [projectRows, taskStatsRows, memberRows] = await readBatch([
           { sql: `
               SELECT p.id, p.class_id, c.school_id, p.invite_code, p.title, p.description, p.goal, p.status,
                      p.start_date, p.due_date, p.require_review, p.created_by, p.created_at
               FROM projects p
-              JOIN project_members pm ON p.id = pm.project_id
               LEFT JOIN school_classes c ON c.id = p.class_id
-              WHERE pm.user_id = ?
+              WHERE ${visibleProject}
               ORDER BY p.created_at DESC
-            `, args: [authUser.id] },
+            `, args: [authUser.id, authUser.id] },
           { sql: `
               SELECT project_id,
                      COUNT(*) as total_tasks,
                      SUM(CASE WHEN status = 'done' THEN 1 ELSE 0 END) as done_tasks,
                      MAX(COALESCE(updated_at, created_at)) AS latest_task_update
               FROM tasks
-              WHERE project_id IN (SELECT project_id FROM project_members WHERE user_id = ?)
+              WHERE project_id IN (SELECT p.id FROM projects p WHERE ${visibleProject})
               GROUP BY project_id
-            `, args: [authUser.id] },
+            `, args: [authUser.id, authUser.id] },
           { sql: `
               SELECT pm.project_id, u.id, u.name, u.email, u.avatar, u.avatar_color,
                      COALESCE(pm.member_role, u.role, '專案組員') as role
               FROM project_members pm
               JOIN users u ON pm.user_id = u.id
-              WHERE pm.project_id IN (SELECT project_id FROM project_members WHERE user_id = ?)
+              WHERE pm.project_id IN (SELECT p.id FROM projects p WHERE ${visibleProject})
               ORDER BY pm.joined_at ASC
-            `, args: [authUser.id] }
+            `, args: [authUser.id, authUser.id] }
         ]);
 
         const statsMap = new Map();
@@ -1438,7 +1446,7 @@ async function handleRequest(req, res) {
             title: p.title,
             description: p.description || '',
             goal: p.goal ?? p.description ?? '',
-            canManagePhases: true,
+            canManagePhases: p.created_by === authUser.id || members.some(member => member.id === authUser.id),
             status: p.status,
             startDate: p.start_date || '',
             dueDate: p.due_date || '',
@@ -1564,7 +1572,7 @@ async function handleRequest(req, res) {
             sendJson(res, 403, { success: false, error: '未加入該專題所屬班級，無法加入專題。' });
             return;
           }
-          sendJson(res, 404, { success: false, error: '無法使用此專題邀請碼。若為班級專題，請先加入該班，再向組長確認邀請碼。' });
+          sendJson(res, 404, { success: false, error: '無效的邀請碼' });
           return;
         }
 

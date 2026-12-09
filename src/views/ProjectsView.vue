@@ -34,7 +34,7 @@
         <div class="overview-featured-grid">
           <article v-for="project in featuredProjects" :key="project.id" class="card overview-featured-card">
             <div class="overview-featured-meta">
-              <span class="badge badge-sage">{{ project.createdBy === authStore.currentUser?.id ? '專案組長' : '組員' }}</span>
+              <span class="badge badge-sage">{{ getProjectRole(project) }}</span>
               <span class="mono-metadata">
                 <template v-if="project.completedTaskCount != null">{{ project.completedTaskCount }} / </template>{{ project.taskCount ?? project.tasks.length }} 任務
               </span>
@@ -87,7 +87,7 @@
                   </div>
                 </td>
                 <td><span :class="['badge', project.createdBy === authStore.currentUser?.id ? 'badge-sage' : 'badge-slate']">
-                  {{ project.createdBy === authStore.currentUser?.id ? '專案組長' : '協作成員' }}
+                  {{ getProjectRole(project) }}
                 </span></td>
                 <td><ProjectProgress :value="getProjectProgress(project)" /></td>
                 <td class="mono-metadata">{{ project.taskCount ?? project.tasks.length }}</td>
@@ -140,8 +140,19 @@ const displayedProjects = computed(() => projectGroups.value[currentTab.value]);
 const featuredProjects = computed(() => currentTab.value === 'active' && !searchTerm.value ? projectGroups.value.active.slice(0, 2) : []);
 
 function selectProject(id: string) {
+  const project = projectStore.projects.find(item => item.id === id);
+  if (workspace.activeClass?.role === 'teacher' && project?.classId) {
+    void router.push({ name: 'Tasks', query: { class: project.classId, observe: id } });
+    return;
+  }
   projectStore.setActiveProject(id);
   void router.push({ name: 'Tasks' });
+}
+
+function getProjectRole(project: Project) {
+  if (project.createdBy === authStore.currentUser?.id) return '專案組長';
+  if (workspace.activeClass?.role === 'teacher' && project.classId) return '指導老師';
+  return '協作成員';
 }
 
 function getProjectProgress(project: Project) {
