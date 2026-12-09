@@ -4,12 +4,10 @@
       <div class="project-workspace-info">
         <div class="project-workspace-title">
           <h1>{{ projectStore.activeProject.title }}</h1>
+          <ProjectInfoButton :project="projectStore.activeProject" class="workspace-desktop-info" />
           <span :class="['badge', projectStatus.badgeClass]">{{ projectStatus.label }}</span>
           <span class="mono-metadata" :title="deadlineLabel">{{ progress }}% 完成</span>
         </div>
-        <p class="project-workspace-description" v-if="projectStore.activeProject.description || projectStore.activeProject.goal">
-          {{ projectStore.activeProject.description || projectStore.activeProject.goal }}
-        </p>
       </div>
 
       <div class="project-workspace-actions">
@@ -34,9 +32,6 @@
     </nav>
     <details v-if="route.name === 'Dashboard'" class="project-workspace-disclosure">
       <summary>專題資訊 <span :class="['badge', projectStatus.badgeClass]">{{ projectStatus.label }}</span></summary>
-      <p v-if="projectStore.activeProject.description || projectStore.activeProject.goal">
-        {{ projectStore.activeProject.description || projectStore.activeProject.goal }}
-      </p>
       <p>{{ progress }}% 完成 <template v-if="deadlineLabel">· {{ deadlineLabel }}</template></p>
     </details>
   </header>
@@ -46,6 +41,7 @@
 import { computed, ref, watchPostEffect } from 'vue';
 import { useRoute } from 'vue-router';
 import AppIcon from '../common/AppIcon.vue';
+import ProjectInfoButton from '../common/ProjectInfoButton.vue';
 import { useAuthStore } from '../../stores/auth';
 import { useProjectStore } from '../../stores/project';
 import { useUiStore } from '../../stores/ui';

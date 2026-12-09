@@ -47,6 +47,16 @@
   animation: fadeIn 0.25s ease-out forwards;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .page-enter-active {
+    transition: opacity var(--transition-normal);
+  }
+
+  .page-enter-from {
+    opacity: 0.4;
+  }
+}
+
 /* Confetti Canvas Container */
 #confetti-canvas {
   position: fixed;

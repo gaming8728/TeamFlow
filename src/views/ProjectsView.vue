@@ -39,8 +39,10 @@
                 <template v-if="project.completedTaskCount != null">{{ project.completedTaskCount }} / </template>{{ project.taskCount ?? project.tasks.length }} 任務
               </span>
             </div>
-            <h3><button type="button" class="text-action overview-featured-link" @click="selectProject(project.id)">{{ project.title }}</button></h3>
-            <p v-if="project.description || project.goal">{{ project.description || project.goal }}</p>
+            <div class="overview-featured-title">
+              <h3><button type="button" class="text-action overview-featured-link" @click="selectProject(project.id)">{{ project.title }}</button></h3>
+              <ProjectInfoButton :project="project" class="overview-featured-info" />
+            </div>
             <div class="overview-featured-footer">
               <ProjectProgress :value="getProjectProgress(project)" />
               <div class="overview-featured-meta">
@@ -103,6 +105,7 @@
 import { computed, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import AppIcon from '../components/common/AppIcon.vue';
+import ProjectInfoButton from '../components/common/ProjectInfoButton.vue';
 import ProjectMembers from '../components/common/ProjectMembers.vue';
 import ProjectProgress from '../components/common/ProjectProgress.vue';
 import { useAuthStore } from '../stores/auth';

@@ -190,15 +190,15 @@
         </div>
       </div>
     </div>
+    <ModalWrapper name="modal-account-recovery" max-width="420px">
+      <template #title>忘記密碼</template>
+      <p>如果帳號已綁定 Google，可以使用 Google 登入。TeamFlow 目前未提供電子信箱密碼重設。</p>
+      <template #footer>
+        <button type="button" class="btn btn-secondary" @click="uiStore.closeModal()">返回登入</button>
+        <button type="button" class="btn btn-primary" @click="startGoogleLogin">使用 Google 登入</button>
+      </template>
+    </ModalWrapper>
   </div>
-  <ModalWrapper name="modal-account-recovery" max-width="420px">
-    <template #title>忘記密碼</template>
-    <p>如果帳號已綁定 Google，可以使用 Google 登入。TeamFlow 目前未提供電子信箱密碼重設。</p>
-    <template #footer>
-      <button type="button" class="btn btn-secondary" @click="uiStore.closeModal()">返回登入</button>
-      <button type="button" class="btn btn-primary" @click="startGoogleLogin">使用 Google 登入</button>
-    </template>
-  </ModalWrapper>
 </template>
 
 <script setup lang="ts">

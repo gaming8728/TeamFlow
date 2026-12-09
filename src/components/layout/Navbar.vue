@@ -57,6 +57,8 @@
         </RouterLink>
         <AppIcon v-if="isWorkspace" name="chevron_right" class="shell-crumb-divider" />
         <span class="shell-truncate">{{ title }}</span>
+        <ProjectInfoButton v-if="isWorkspace && projectStore.activeProject"
+          :project="projectStore.activeProject" class="shell-project-info" />
       </div>
 
       <div class="shell-tools">
@@ -108,6 +110,7 @@ import { useAuthStore } from '../../stores/auth';
 import { useProjectStore } from '../../stores/project';
 import { useUiStore } from '../../stores/ui';
 import AppIcon from '../common/AppIcon.vue';
+import ProjectInfoButton from '../common/ProjectInfoButton.vue';
 import BrandMark from '../common/BrandMark.vue';
 import ThemeToggle from '../common/ThemeToggle.vue';
 import UserAvatar from '../common/UserAvatar.vue';

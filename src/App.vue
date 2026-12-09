@@ -9,9 +9,11 @@
     <!-- Main View Viewport -->
     <main id="main-content" class="app-main" tabindex="-1" :inert="!!uiStore.activeModal">
       <router-view v-slot="{ Component }">
-        <keep-alive exclude="AuthView,SchoolsView">
-          <component :is="Component" />
-        </keep-alive>
+        <Transition name="page">
+          <keep-alive exclude="AuthView,SchoolsView">
+            <component :is="Component" />
+          </keep-alive>
+        </Transition>
       </router-view>
     </main>
 
@@ -23,6 +25,7 @@
     <MemberFormModal />
     <ProjectCreateModal />
     <ProjectJoinModal />
+    <ProjectInfoModal />
 
     <!-- Global Visual Feedbacks -->
     <ToastContainer />
@@ -57,6 +60,7 @@ import BlockerModal from './components/modals/BlockerModal.vue';
 import MemberFormModal from './components/modals/MemberFormModal.vue';
 import ProjectCreateModal from './components/modals/ProjectCreateModal.vue';
 import ProjectJoinModal from './components/modals/ProjectJoinModal.vue';
+import ProjectInfoModal from './components/modals/ProjectInfoModal.vue';
 
 const route = useRoute();
 const authStore = useAuthStore();

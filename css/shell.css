@@ -211,6 +211,7 @@
 .shell-breadcrumb { min-width: 0; font-size: 0.875rem; font-weight: 600; }
 .shell-back-link { flex: none; font-weight: 500; color: var(--text-secondary); }
 .shell-back-link .app-icon { display: none; }
+.shell-project-info.btn-icon { display: none; }
 .shell-crumb-divider { color: var(--text-muted); font-size: 1rem; }
 .shell-tools { flex: none; }
 .workspace-switcher { position: relative; }
@@ -327,6 +328,7 @@
   .shell-back-link { min-height: 36px; }
   .shell-back-link span:not(.app-icon), .shell-crumb-divider { display: none; }
   .shell-back-link .app-icon { display: inline-block; }
+  .shell-project-info.btn-icon { display: inline-flex; }
   .shell-mobile-nav {
     position: fixed;
     z-index: 90;

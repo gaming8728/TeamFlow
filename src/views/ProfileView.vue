@@ -45,19 +45,6 @@
 
     <div class="profile-columns">
       <div class="profile-main-column">
-        <section class="card profile-skills" aria-labelledby="profile-schools-title">
-          <div class="profile-skills-heading">
-            <h2 id="profile-schools-title">學校身分</h2>
-            <RouterLink :to="{ name: 'Schools' }" class="text-action">前往學校</RouterLink>
-          </div>
-          <ul v-if="workspace.schools.length">
-            <li v-for="school in workspace.schools" :key="school.id">
-              <span>{{ school.name }}</span>
-              <span class="badge badge-sage">{{ SCHOOL_ROLE_LABELS[school.role] }}</span>
-            </li>
-          </ul>
-          <p v-else>{{ workspace.error || '尚未加入學校。' }}</p>
-        </section>
         <div class="profile-details-grid">
           <div class="card detail-box">
             <div class="detail-label">每週可投入時間</div>
@@ -70,12 +57,12 @@
           </div>
         </div>
 
-        <section class="card profile-skills" aria-labelledby="profile-skills-title">
+        <section class="card profile-skills profile-skill-card" aria-labelledby="profile-skills-title">
           <div class="profile-skills-heading">
             <h2 id="profile-skills-title">專業技能與個人特長</h2>
             <span class="mono-metadata">熟練度 1–5</span>
           </div>
-          <ul v-if="authStore.currentUser.skills?.length">
+          <ul v-if="authStore.currentUser.skills?.length" class="profile-skill-list" tabindex="0" aria-labelledby="profile-skills-title">
             <li v-for="(skill, idx) in authStore.currentUser.skills" :key="idx">
               <span>{{ parseSkill(skill).name }}</span>
               <span v-if="parseSkill(skill).level" class="badge badge-sage" :aria-label="`熟練度 ${parseSkill(skill).level} 級，共 5 級`">
@@ -90,70 +77,85 @@
         </section>
       </div>
 
-      <div class="card profile-access-card">
-        <h2>登入方式與帳號授權</h2>
-        <section class="profile-account-access profile-access-item" aria-labelledby="profile-account-title">
-          <div class="profile-account-row">
-            <div>
-              <h3 id="profile-account-title">Google 帳號綁定</h3>
-              <p>{{ authStore.currentUser.googleLinked ? '已綁定 Google 帳號' : '尚未綁定 Google 帳號' }}</p>
-            </div>
-            <button v-if="!authStore.currentUser.googleLinked" type="button" class="btn btn-secondary btn-sm" :disabled="accountBusy" @click="handleGoogleLink">
-              綁定帳號
-            </button>
+      <div class="profile-access-column">
+        <section class="card profile-skills" aria-labelledby="profile-schools-title">
+          <div class="profile-skills-heading">
+            <h2 id="profile-schools-title">學校身分</h2>
+            <RouterLink :to="{ name: 'Schools' }" class="text-action">前往學校</RouterLink>
           </div>
+          <ul v-if="workspace.schools.length">
+            <li v-for="school in workspace.schools" :key="school.id">
+              <span>{{ school.name }}</span>
+              <span class="badge badge-sage">{{ SCHOOL_ROLE_LABELS[school.role] }}</span>
+            </li>
+          </ul>
+          <p v-else>{{ workspace.error || '尚未加入學校。' }}</p>
         </section>
-        <section class="profile-account-access profile-access-item" aria-labelledby="profile-password-title">
-          <div class="profile-account-row">
-            <div>
-              <h3 id="profile-password-title">Email 登入密碼</h3>
-              <p :class="{ 'password-is-set': authStore.currentUser.hasPassword }">
-                {{ authStore.currentUser.hasPassword ? '已設定安全密碼' : '尚未設定密碼' }}
-              </p>
+        <div class="card profile-access-card">
+          <h2>登入方式與帳號授權</h2>
+          <section class="profile-account-access profile-access-item" aria-labelledby="profile-account-title">
+            <div class="profile-account-row">
+              <div>
+                <h3 id="profile-account-title">Google 帳號綁定</h3>
+                <p>{{ authStore.currentUser.googleLinked ? '已綁定 Google 帳號' : '尚未綁定 Google 帳號' }}</p>
+              </div>
+              <button v-if="!authStore.currentUser.googleLinked" type="button" class="btn btn-secondary btn-sm" :disabled="accountBusy" @click="handleGoogleLink">
+                綁定帳號
+              </button>
             </div>
-            <AppIcon v-if="authStore.currentUser.hasPassword" name="verified" class="password-is-set" />
-          </div>
-          <form v-if="!authStore.currentUser.hasPassword && authStore.currentUser.googleLinked"
-            class="profile-password-form" @submit.prevent="handleSetPassword">
-            <p class="profile-password-status">設定密碼後，也可以用上方的 Email 登入。</p>
-            <label for="profile-new-password" class="form-label">設定登入密碼</label>
-            <input id="profile-new-password" v-model="newPassword" class="form-input" type="password" autocomplete="new-password" minlength="6" required />
-            <label for="profile-confirm-password" class="form-label">確認密碼</label>
-            <input id="profile-confirm-password" v-model="confirmPassword" class="form-input" type="password" autocomplete="new-password" minlength="6" required />
-            <button type="submit" class="btn btn-primary btn-sm" :disabled="accountBusy">儲存登入密碼</button>
-          </form>
-        </section>
+          </section>
+          <section class="profile-account-access profile-access-item" aria-labelledby="profile-password-title">
+            <div class="profile-account-row">
+              <div>
+                <h3 id="profile-password-title">Email 登入密碼</h3>
+                <p :class="{ 'password-is-set': authStore.currentUser.hasPassword }">
+                  {{ authStore.currentUser.hasPassword ? '已設定安全密碼' : '尚未設定密碼' }}
+                </p>
+              </div>
+              <AppIcon v-if="authStore.currentUser.hasPassword" name="verified" class="password-is-set" />
+            </div>
+            <form v-if="!authStore.currentUser.hasPassword && authStore.currentUser.googleLinked"
+              class="profile-password-form" @submit.prevent="handleSetPassword">
+              <p class="profile-password-status">設定密碼後，也可以用上方的 Email 登入。</p>
+              <label for="profile-new-password" class="form-label">設定登入密碼</label>
+              <input id="profile-new-password" v-model="newPassword" class="form-input" type="password" autocomplete="new-password" minlength="6" required />
+              <label for="profile-confirm-password" class="form-label">確認密碼</label>
+              <input id="profile-confirm-password" v-model="confirmPassword" class="form-input" type="password" autocomplete="new-password" minlength="6" required />
+              <button type="submit" class="btn btn-primary btn-sm" :disabled="accountBusy">儲存登入密碼</button>
+            </form>
+          </section>
 
-        <section class="profile-account-access profile-access-item" aria-labelledby="profile-moru-title" :aria-busy="moruBusy">
-          <div class="profile-account-row">
-            <div>
-              <h3 id="profile-moru-title">Moru 授權狀態</h3>
-              <p v-if="moruStatus" role="status">
-                {{ moruStatus.linked ? '已授權 Moru' : moruStatus.pending ? '有未完成的 Moru 授權' : '尚未授權 Moru 串接' }}
-              </p>
-              <p v-else-if="moruBusy" role="status">正在讀取授權狀態…</p>
+          <section class="profile-account-access profile-access-item" aria-labelledby="profile-moru-title" :aria-busy="moruBusy">
+            <div class="profile-account-row">
+              <div>
+                <h3 id="profile-moru-title">Moru 授權狀態</h3>
+                <p v-if="moruStatus" role="status">
+                  {{ moruStatus.linked ? '已授權 Moru' : moruStatus.pending ? '有未完成的 Moru 授權' : '尚未授權 Moru 串接' }}
+                </p>
+                <p v-else-if="moruBusy" role="status">正在讀取授權狀態…</p>
+              </div>
+              <button v-if="moruStatus?.linked || moruStatus?.pending" type="button" class="btn btn-danger btn-sm"
+                      :disabled="moruBusy" @click="handleMoruRevoke">
+                {{ moruBusy ? '解除中…' : '解除授權' }}
+              </button>
+              <button v-else-if="moruError && !moruStatus" type="button" class="btn btn-secondary btn-sm"
+                      :disabled="moruBusy" @click="loadMoruStatus">
+                重新讀取
+              </button>
+              <a v-else-if="moruStatus" :href="moruUrl" target="_blank" rel="noopener noreferrer"
+                class="btn btn-secondary btn-sm" aria-label="前往 Moru 進行授權（另開視窗）">前往授權</a>
             </div>
-            <button v-if="moruStatus?.linked || moruStatus?.pending" type="button" class="btn btn-danger btn-sm"
-                    :disabled="moruBusy" @click="handleMoruRevoke">
-              {{ moruBusy ? '解除中…' : '解除授權' }}
-            </button>
-            <button v-else-if="moruError && !moruStatus" type="button" class="btn btn-secondary btn-sm"
-                    :disabled="moruBusy" @click="loadMoruStatus">
-              重新讀取
-            </button>
-            <a v-else-if="moruStatus" :href="moruUrl" target="_blank" rel="noopener noreferrer"
-              class="btn btn-secondary btn-sm" aria-label="前往 Moru 進行授權（另開視窗）">前往授權</a>
-          </div>
-          <p v-if="moruStatus?.linked || moruStatus?.pending" class="profile-password-status">
-            解除後，Moru 需要重新取得授權才能查詢你的專題或提交評分。
-          </p>
-          <p v-if="moruError" class="conversation-error" role="alert">{{ moruError }}</p>
-        </section>
+            <p v-if="moruStatus?.linked || moruStatus?.pending" class="profile-password-status">
+              解除後，Moru 需要重新取得授權才能查詢你的專題或提交評分。
+            </p>
+            <p v-if="moruError" class="conversation-error" role="alert">{{ moruError }}</p>
+          </section>
 
-        <div class="profile-footer-actions">
-          <button type="button" class="btn btn-danger btn-sm" @click="handleLogout">
-            <AppIcon name="logout" /> 登出此帳號
-          </button>
+          <div class="profile-footer-actions">
+            <button type="button" class="btn btn-danger btn-sm" @click="handleLogout">
+              <AppIcon name="logout" /> 登出此帳號
+            </button>
+          </div>
         </div>
       </div>
     </div>
