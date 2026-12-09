@@ -161,8 +161,10 @@ test('schema upgrades and project hot paths', async t => {
     assert.equal((await request(taskPath, 'empty', { title: 'Outside the project' }, 'PUT')).status, 403);
     const saved = await apiDb.prepare('SELECT title, assignee_id, status, phase_id FROM tasks WHERE id = ?').get(task.id);
     assert.deepEqual({ ...saved }, { title: 'Edited by teammate', assignee_id: leader, status: 'inprogress', phase_id: null });
+    assert.equal((await request(taskPath, leader, { assigneeId: member }, 'PUT')).status, 200);
+    assert.equal((await apiDb.prepare('SELECT assignee_id FROM tasks WHERE id = ?').get(task.id)).assignee_id, member);
     assert.equal((await request(taskPath, member, undefined, 'DELETE')).status, 200);
-    assert.equal((await request(phasePath, leader, undefined, 'DELETE')).status, 200);
+    assert.equal((await request(phasePath, member, undefined, 'DELETE')).status, 200);
   });
 
   await t.test('notification failure rolls back the comment and activity', async () => {
