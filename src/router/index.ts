@@ -31,6 +31,12 @@ const routes: RouteRecordRaw[] = [
     component: () => import('../views/SchoolsView.vue')
   },
   {
+    path: '/schools/classes/:classId/projects/:projectId',
+    name: 'SchoolProject',
+    component: () => import('../views/SchoolProjectView.vue'),
+    props: true
+  },
+  {
     path: '/board',
     name: 'Kanban',
     component: KanbanView
@@ -85,7 +91,9 @@ const router = createRouter({
   history: createWebHistory(),
   routes,
   scrollBehavior(to, from, savedPosition) {
-    if (to.name === 'Home' || from.name === 'Home') return savedPosition ?? { top: 0 };
+    if (to.name === 'Home' || from.name === 'Home' || to.name === 'SchoolProject' || from.name === 'SchoolProject') {
+      return savedPosition ?? { top: 0 };
+    }
   }
 });
 

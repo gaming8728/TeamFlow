@@ -1181,6 +1181,24 @@ async function handleRequest(req, res) {
         }
       }
 
+      const classProjectRoute = pathname.match(/^\/api\/school-classes\/([\w-]+)\/projects\/([\w-]+)(\/notes)?$/);
+      if (classProjectRoute) {
+        const [, classId, projectId, notes] = classProjectRoute;
+        const headers = { 'Cache-Control': 'private, no-store' };
+        if (!notes && method === 'GET') {
+          sendJson(res, 200, await schools.observeClassProject(classId, projectId, authUser.id), headers);
+          return;
+        }
+        if (notes && method === 'POST') {
+          const body = await parseJsonBody(req);
+          sendJson(res, 201, await schools.addClassProjectNote(classId, projectId, authUser, body?.content), headers);
+          return;
+        }
+        const allow = notes ? 'POST' : 'GET';
+        sendJson(res, 405, { success: false, error: '此操作不適用於班級專題。' }, { ...headers, Allow: allow });
+        return;
+      }
+
       const classRoute = pathname.match(/^\/api\/school-classes\/([\w-]+)\/(observation|students(?:\/([\w-]+))?|teachers\/([\w-]+))$/);
       if (classRoute) {
         const [, classId, action, studentId, teacherId] = classRoute;

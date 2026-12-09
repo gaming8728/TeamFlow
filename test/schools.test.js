@@ -113,10 +113,18 @@ test('school onboarding, classroom assignments and student project boundaries', 
     await request('/schools/sample-school/classes', 'teacher', { name: 'Class C' }, 'POST', 403);
     await assign(classA.id, 'other-teacher', 'admin', 'PUT', 400);
     await assign(classA.id, 'teacher', 'other-admin', 'PUT', 403);
-    await observe(classA.id, 'admin', 403);
+    assert.equal((await observe(classA.id, 'admin')).id, classA.id);
+    assert.equal((await observe(classB.id, 'admin')).id, classB.id);
+    await observe(classA.id, 'other-admin', 403);
+    await assign(classA.id, 'admin', 'admin', 'PUT', 400);
     await enroll(classA.id, 'teacher', 'leader', 403);
     await assign(classA.id, 'teacher');
-    await assign(classB.id, 'admin');
+    await db.prepare('INSERT INTO school_class_members (school_id, class_id, user_id) VALUES (?, ?, ?)')
+      .run('sample-school', classB.id, 'admin');
+    const adminClasses = (await request('/schools', 'admin')).schools[0].classes;
+    assert.deepEqual(adminClasses.map(item => [item.id, item.canObserve, item.teacherIds]), [
+      [classA.id, true, ['teacher']], [classB.id, true, []]
+    ]);
     const teacherSchools = (await request('/schools', 'teacher')).schools;
     assert.deepEqual(teacherSchools[0].classes.map(c => c.id), [classA.id]);
     await enroll(classA.id, 'teacher', 'outsider', 404);
@@ -126,6 +134,7 @@ test('school onboarding, classroom assignments and student project boundaries', 
     assert.equal((await enroll(classA.id, 'teacher', 'leader')).id, 'leader');
     await enroll(classA.id, 'teacher', 'student');
     await enroll(classB.id, 'admin', 'other-class');
+    await enroll(classA.id, 'other-admin', 'other-class', 403);
     assert.deepEqual((await observe(classA.id, 'teacher')).students.map(s => s.id), ['leader', 'student']);
     await setMember('sample-school', 'admin', 'teacher', 'student');
     await observe(classA.id, 'teacher', 403);
@@ -136,14 +145,15 @@ test('school onboarding, classroom assignments and student project boundaries', 
     await observe(classB.id, 'teacher', 403);
   });
 
-  await t.test('allows assigned teachers to remove only that class membership', async () => {
+  await t.test('allows school admins and assigned teachers to remove only that class membership', async () => {
     await enroll(classB.id, 'admin', 'student');
     await removeStudent(classA.id, 'other-teacher', 'student', 403);
-    await removeStudent(classA.id, 'admin', 'student', 403);
+    await removeStudent(classA.id, 'other-admin', 'student', 403);
     await removeStudent(classA.id, 'student', 'leader', 403);
     await removeStudent(classA.id, 'teacher', 'teacher', 404);
     await removeStudent(classA.id, 'teacher', 'student');
-    await removeStudent(classA.id, 'teacher', 'student');
+    await enroll(classA.id, 'teacher', 'student');
+    await removeStudent(classA.id, 'admin', 'student');
     assert.deepEqual((await observe(classA.id, 'teacher')).students, [
       { id: 'leader', name: 'leader', email: email('leader') }
     ]);
@@ -195,8 +205,40 @@ test('school onboarding, classroom assignments and student project boundaries', 
     assert.ok(!JSON.stringify(observation.groups).includes('@'));
     await request(`/projects/${group.id}`, 'teacher', undefined, 'GET', 403);
     await request(tasksPath, 'teacher', { title: 'Unpermitted change' }, 'POST', 403);
+    const classroomProject = (classId, projectId) => `/school-classes/${classId}/projects/${projectId}`;
+    const viewPath = classroomProject(classA.id, group.id);
+    const notesPath = viewPath + '/notes';
+    const view = await request(viewPath, 'teacher');
+    assert.equal(view.title, group.title);
+    assert.equal(view.tasks[0].description, 'Unshared note');
+    assert.equal(view.canComment, true);
+    assert.ok(!('inviteCode' in view));
+    assert.ok(!('invisibleContributions' in view));
+    assert.ok(!('email' in view.members[0]));
+    assert.equal((await request(viewPath, 'admin')).canComment, false);
+    await request(notesPath, 'admin', { content: 'Cannot post' }, 'POST', 403);
+    await request(viewPath, 'other-teacher', undefined, 'GET', 403);
+    await request(viewPath, 'other-class', undefined, 'GET', 403);
+    await request(viewPath, null, undefined, 'GET', 401);
+    await request(classroomProject(classB.id, group.id), 'teacher', undefined, 'GET', 403);
+    await request(classroomProject(classA.id, independent.id), 'teacher', undefined, 'GET', 403);
+    await request(notesPath, 'other-teacher', { content: 'Cannot post' }, 'POST', 403);
+    await request(notesPath, 'teacher', { content: '   ' }, 'POST', 400);
+    const note = await request(notesPath, 'teacher', { content: '  Share your findings next week.  ' });
+    assert.equal(note.author, 'teacher');
+    assert.equal(note.content, 'Share your findings next week.');
+    const studentView = await request(viewPath, 'student');
+    assert.deepEqual(studentView.notes, [note]);
+    assert.equal(studentView.canComment, true);
+    assert.equal((await request(notesPath, 'student', { content: 'We will.' })).author, 'student');
+    await request(viewPath, 'teacher', { title: 'Cannot edit' }, 'PUT', 405);
+    await request(`/projects/${group.id}`, 'teacher', { title: 'Cannot edit' }, 'PUT', 403);
+    await request(`/tasks/${task.id}`, 'teacher', { title: 'Cannot edit' }, 'PUT', 403);
+    assert.equal((await request(viewPath, 'teacher')).title, group.title);
     await observe(classA.id, 'other-teacher', 403);
     await assign(classA.id, 'teacher', 'admin', 'DELETE');
+    await request(viewPath, 'teacher', undefined, 'GET', 403);
+    await request(notesPath, 'teacher', { content: 'Assignment revoked' }, 'POST', 403);
     await observe(classA.id, 'teacher', 403);
     await enroll(classA.id, 'teacher', 'student', 403);
     await removeStudent(classA.id, 'teacher', 'student', 403);

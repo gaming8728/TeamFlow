@@ -29,6 +29,10 @@
         <span v-if="tab.path === '/tasks'" class="tab-badge">{{ projectStore.activeProject.tasks.length }}</span>
         <span v-else-if="tab.path === '/my-tasks' && myPendingCount" class="tab-badge">{{ myPendingCount }}</span>
       </RouterLink>
+      <RouterLink v-if="projectStore.activeProject.classId" class="workspace-tab"
+        :to="{ name: 'SchoolProject', params: { classId: projectStore.activeProject.classId, projectId: projectStore.activeProject.id } }">
+        <AppIcon name="chat_bubble_outline" /> 班級留言
+      </RouterLink>
     </nav>
     <details v-if="route.name === 'Dashboard'" class="project-workspace-disclosure">
       <summary>專題資訊 <span :class="['badge', projectStatus.badgeClass]">{{ projectStatus.label }}</span></summary>

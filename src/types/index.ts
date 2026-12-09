@@ -82,6 +82,32 @@ export interface ClassObservation {
   }[];
 }
 
+export interface ClassProjectNote {
+  id: string;
+  author: string;
+  content: string;
+  createdAt: string;
+}
+
+export interface ClassProjectObservation {
+  id: string;
+  className: string;
+  title: string;
+  description: string;
+  goal: string;
+  status: string | null;
+  dueDate: string;
+  canComment: boolean;
+  members: { id: string; name: string }[];
+  phases: { id: string; title: string; goal: string | null }[];
+  tasks: (Pick<Task, 'id' | 'title' | 'description' | 'status' | 'dueDate' | 'progress' | 'checklist' | 'blocker'> & {
+    phaseId: string | null;
+    assigneeId: string | null;
+    collaboratorId: string | null;
+  })[];
+  notes: ClassProjectNote[];
+}
+
 export interface Member {
   id: string;
   name: string;

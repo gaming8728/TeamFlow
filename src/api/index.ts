@@ -5,7 +5,7 @@
 import { readStoredValue, writeStoredValue } from '../utils/browser-storage';
 import type { ActivitySummary, User, Project, Task, Phase, InvisibleContribution, NotificationItem, SyncStatus } from '../types';
 import type { ConversationGrade, ConversationGradePage, ConversationSubmission, MoruLinkRequest, MoruLinkStatus } from '../types';
-import type { ClassObservation, SchoolMember, SchoolMembership } from '../types';
+import type { ClassObservation, ClassProjectNote, ClassProjectObservation, SchoolMember, SchoolMembership } from '../types';
 
 export type GeneratedTask = Pick<Task, 'phaseId' | 'title' | 'description' | 'estimatedHours' | 'priority' | 'difficulty' | 'requiredSkills'>;
 export type GeneratedPhase = Pick<Phase, 'title' | 'goal' | 'order'>;
@@ -211,6 +211,19 @@ class ApiClient {
 
   observeClass(classId: string, signal?: AbortSignal) {
     return this.request<ClassObservation>(`/api/school-classes/${encodeURIComponent(classId)}/observation`, { cache: 'no-store', signal });
+  }
+
+  observeClassProject(classId: string, projectId: string, signal?: AbortSignal) {
+    return this.request<ClassProjectObservation>(
+      `/api/school-classes/${encodeURIComponent(classId)}/projects/${encodeURIComponent(projectId)}`, { cache: 'no-store', signal }
+    );
+  }
+
+  addClassProjectNote(classId: string, projectId: string, content: string, signal?: AbortSignal) {
+    return this.request<ClassProjectNote>(
+      `/api/school-classes/${encodeURIComponent(classId)}/projects/${encodeURIComponent(projectId)}/notes`,
+      { method: 'POST', body: JSON.stringify({ content }), signal }
+    );
   }
 
   // --- Auth ---

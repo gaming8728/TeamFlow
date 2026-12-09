@@ -1,20 +1,44 @@
 <template>
   <section class="school-observation" aria-label="班級學生與小組進度">
-    <h4>班級學生</h4>
-    <form class="school-inline-form school-enrollment-form" @submit.prevent="addStudent">
-      <div class="form-group">
-        <label for="class-student-email" class="form-label">學生的 TeamFlow 信箱</label>
-        <input id="class-student-email" v-model.trim="studentEmail" class="form-input" type="email" required maxlength="254"
-          placeholder="輸入同校學生的登入信箱" />
-      </div>
-      <button type="submit" class="btn btn-primary" :disabled="savingRoster || loading">加入班級</button>
-    </form>
-    <p v-if="enrollmentError" role="alert">{{ enrollmentError }}</p>
-    <p v-if="enrollmentMessage" role="status">{{ enrollmentMessage }}</p>
-    <details v-if="observation || loading" class="student-form-options" open>
-      <summary>學生名單{{ observation ? `（${observation.students.length} 人）` : '' }}</summary>
-      <div class="student-form-fields">
-        <p v-if="!observation">載入學生名單中…</p>
+    <div class="school-heading">
+      <h3>學生小組專題</h3>
+      <button type="button" class="btn btn-secondary btn-sm" :disabled="loading || savingRoster" @click="refresh++">
+        更新進度
+      </button>
+    </div>
+    <p v-if="loading" class="class-empty" role="status">載入小組進度中…</p>
+    <p v-else-if="error" class="class-empty" role="alert">{{ error }}</p>
+    <div v-else-if="observation && !observation.groups.length" class="class-empty">
+      <span class="class-icon"><AppIcon name="folder_open" /></span>
+      <strong>這個班級還沒有小組專題</strong>
+    </div>
+    <div v-else class="school-project-list">
+      <ClassProjectCard v-for="group in observation?.groups" :key="group.id" :title="group.title" :status="group.status"
+        :due-date="group.dueDate" :members="group.members" :total="group.tasks.length" :completed="group.completedCount"
+        :overdue="group.overdueCount" :blocked="group.blockedCount">
+        <RouterLink class="btn btn-primary btn-sm" :to="{ name: 'SchoolProject', params: { classId, projectId: group.id } }"
+          :aria-label="`檢視專題：${group.title}`">
+          檢視專題 <AppIcon name="chevron_right" />
+        </RouterLink>
+      </ClassProjectCard>
+    </div>
+    <details class="class-roster">
+      <summary><AppIcon name="groups" /> <strong>學生名單</strong>
+        <span v-if="observation" class="mono-metadata">{{ observation.students.length }} 人</span>
+      </summary>
+      <div class="class-roster-body">
+        <form class="school-inline-form school-enrollment-form" @submit.prevent="addStudent">
+          <div class="form-group">
+            <label for="class-student-email" class="form-label">學生的 TeamFlow 信箱</label>
+            <input id="class-student-email" v-model.trim="studentEmail" class="form-input" type="email" required maxlength="254"
+              placeholder="輸入同校學生的登入信箱" />
+          </div>
+          <button type="submit" class="btn btn-primary" :disabled="savingRoster || loading">加入班級</button>
+        </form>
+        <p v-if="enrollmentError" role="alert">{{ enrollmentError }}</p>
+        <p v-if="enrollmentMessage" role="status">{{ enrollmentMessage }}</p>
+        <p v-if="loading" role="status">載入學生名單中…</p>
+        <p v-else-if="!observation">無法載入學生名單。</p>
         <p v-else-if="!observation.students.length">班級還沒有學生。</p>
         <ul v-else class="school-member-list">
           <li v-for="student in observation.students" :key="student.id">
@@ -32,62 +56,16 @@
         </ul>
       </div>
     </details>
-    <div class="school-heading">
-      <h4>班級小組進度</h4>
-      <button type="button" class="btn btn-secondary btn-sm" :disabled="loading || savingRoster" @click="refresh++">
-        <AppIcon name="refresh" /> 更新進度
-      </button>
-    </div>
-    <p v-if="loading" role="status">載入小組進度中…</p>
-    <p v-else-if="error" role="alert">{{ error }}</p>
-    <p v-else-if="observation && !observation.groups.length">這個班級還沒有小組專題。</p>
-    <details v-for="group in observation?.groups" :key="group.id" class="student-form-options school-group">
-      <summary>
-        {{ group.title }}
-        <span class="mono-metadata">{{ group.completedCount }} / {{ group.tasks.length }} 項完成（{{ completion(group) }}%）</span>
-        <span v-if="group.overdueCount" class="badge badge-rose">{{ group.overdueCount }} 項逾期</span>
-        <span v-if="group.blockedCount" class="badge badge-amber">{{ group.blockedCount }} 項需協助</span>
-      </summary>
-      <div class="student-form-fields">
-        <p>組員：{{ group.members.map(member => member.name).join('、') || '尚無組員' }}</p>
-        <p v-if="group.dueDate">專題截止日：{{ group.dueDate }}</p>
-        <p>專題狀態：{{ projectStatus(group.status) }}</p>
-        <p v-if="!group.tasks.length">這個小組還沒有任務。</p>
-        <div v-else class="school-task-table">
-          <table :aria-label="group.title + ' 的任務分工'">
-            <thead>
-              <tr><th scope="col">任務</th><th scope="col">分工</th><th scope="col">截止日</th><th scope="col">狀態</th></tr>
-            </thead>
-            <tbody>
-              <tr v-for="task in group.tasks" :key="task.id">
-                <th scope="row">{{ task.title }}</th>
-                <td>
-                  {{ memberName(group, task.assigneeId) || '待分派' }}
-                  <small v-if="memberName(group, task.collaboratorId)">協作：{{ memberName(group, task.collaboratorId) }}</small>
-                </td>
-                <td>{{ task.dueDate || '未設定' }}</td>
-                <td>
-                  <span class="badge" :class="TASK_STATUS_CONFIG[task.status]?.badgeClass">
-                    {{ TASK_STATUS_CONFIG[task.status]?.label || '未設定' }}
-                  </span>
-                  <span v-if="task.overdue" class="badge badge-rose">逾期</span>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </details>
   </section>
 </template>
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { api } from '../../api';
-import { TASK_STATUS_CONFIG, type ClassObservation } from '../../types';
+import type { ClassObservation } from '../../types';
 import AppIcon from '../common/AppIcon.vue';
+import ClassProjectCard from './ClassProjectCard.vue';
 
-type ObservedGroup = ClassObservation['groups'][number];
 type ClassStudent = ClassObservation['students'][number];
 
 const props = defineProps<{ classId: string }>();
@@ -165,17 +143,4 @@ watch([() => props.classId, refresh], async ([classId], _, onCleanup) => {
   }
 }, { immediate: true });
 
-function completion(group: ObservedGroup) {
-  return Math.round(group.completedCount * 100 / Math.max(group.tasks.length, 1));
-}
-
-function memberName(group: ObservedGroup, id: string | null) {
-  return group.members.find(member => member.id === id)?.name;
-}
-
-function projectStatus(status: string | null) {
-  if (status === 'archived') return '已封存';
-  if (status === 'completed') return '已結案';
-  return '進行中';
-}
 </script>

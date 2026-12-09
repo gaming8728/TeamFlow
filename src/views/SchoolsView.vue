@@ -13,7 +13,7 @@
           </select>
         </div>
         <button type="button" class="btn btn-secondary btn-sm" :disabled="workspace.loading || busy" @click="refresh">
-          <AppIcon name="refresh" /> 更新學校
+          更新學校
         </button>
       </div>
     </header>
@@ -68,38 +68,62 @@
         </details>
       </section>
 
-      <section class="card school-card" aria-labelledby="school-classes-title">
-        <h2 id="school-classes-title">{{ school.role === 'teacher' ? '負責的班級' : '班級' }}</h2>
-        <p v-if="!school.classes.length">
+      <section class="school-class-section" aria-labelledby="school-classes-title">
+        <p v-if="!school.classes.length" class="card school-card" id="school-classes-title">
           {{ school.role === 'teacher' ? '目前還沒有指派班級。' : school.role === 'student' ? '請老師將你加入班級。' : '目前還沒有班級。' }}
         </p>
         <div v-else class="school-class-layout">
-          <ul class="school-class-list" aria-label="選擇班級">
-            <li v-for="item in school.classes" :key="item.id">
-              <button type="button" class="btn btn-secondary" :aria-pressed="classroom?.id === item.id"
-                :disabled="busy" @click="selectedClassId = item.id">{{ item.name }}</button>
-            </li>
-          </ul>
+          <div class="school-class-menu">
+            <h2 id="school-classes-title">{{ school.role === 'teacher' ? '負責的班級' : '班級' }}</h2>
+            <ul class="school-class-list" aria-label="選擇班級">
+              <li v-for="item in school.classes" :key="item.id">
+                <button type="button" :aria-pressed="classroom?.id === item.id" :disabled="busy" @click="selectedClassId = item.id">
+                  <AppIcon name="groups" /> <span>{{ item.name }}</span> <AppIcon name="chevron_right" class="school-class-chevron" />
+                </button>
+              </li>
+            </ul>
+          </div>
           <div v-if="classroom" class="school-class-detail">
-            <h3>{{ classroom.name }}</h3>
+            <header class="school-class-banner">
+              <span class="class-icon class-icon-large"><AppIcon name="groups" /></span>
+              <div>
+                <h2>{{ classroom.name }}</h2>
+                <p>{{ school.name }}</p>
+              </div>
+            </header>
             <template v-if="school.role === 'student'">
               <div class="school-heading">
-                <h4>我的小組專題</h4>
-                <button type="button" class="btn btn-primary btn-sm"
+                <h3>我的小組專題</h3>
+                <button type="button" class="btn btn-primary"
                   @click="uiStore.openModal('modal-project-create', { classId: classroom.id })">
                   <AppIcon name="add" /> 建立班級專題
                 </button>
               </div>
-              <ul v-if="classProjects.length" class="school-project-list">
-                <li v-for="project in classProjects" :key="project.id">
-                  <button type="button" class="text-action" @click="openProject(project.id)">{{ project.title }}</button>
-                </li>
-              </ul>
-              <p v-else>已有組長建立專題？請到「我的專題」輸入組長的邀請碼。</p>
+              <div v-if="classProjects.length" class="school-project-list">
+                <ClassProjectCard v-for="project in classProjects" :key="project.id" :title="project.title"
+                  :description="project.description || project.goal" :status="project.status" :due-date="project.dueDate"
+                  :members="project.members" :completed="project.completedTaskCount ?? project.tasks.filter(task => task.status === 'done').length"
+                  :total="project.taskCount ?? project.tasks.length">
+                  <RouterLink class="btn btn-secondary btn-sm"
+                    :to="{ name: 'SchoolProject', params: { classId: classroom.id, projectId: project.id } }">
+                    <AppIcon name="chat_bubble_outline" /> 班級留言
+                  </RouterLink>
+                  <button type="button" class="btn btn-primary btn-sm" @click="openProject(project.id)">
+                    開啟專題 <AppIcon name="chevron_right" />
+                  </button>
+                </ClassProjectCard>
+              </div>
+              <div v-else-if="projectStore.isLoading" class="class-empty" role="status">載入小組專題中…</div>
+              <div v-else class="class-empty">
+                <span class="class-icon"><AppIcon name="folder_open" /></span>
+                <strong>還沒有小組專題</strong>
+                <p>若組長已建立專題，可在「我的專題」輸入邀請碼加入。</p>
+              </div>
             </template>
             <template v-else>
               <section v-if="school.role === 'admin'" class="school-teacher-assignments" aria-label="負責老師">
                 <h4>負責老師</h4>
+                <p v-if="!teachers.length && !memberError">尚無可指派的老師。</p>
                 <label v-for="teacher in teachers" :key="teacher.id" class="school-assignment">
                   <input type="checkbox" :checked="classroom.teacherIds.includes(teacher.id)" :disabled="busy"
                     @change="assignTeacher(classroom.id, teacher.id, $event)" />
@@ -118,10 +142,11 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { api } from '../api';
 import AppIcon from '../components/common/AppIcon.vue';
 import ClassObservationPanel from '../components/schools/ClassObservationPanel.vue';
+import ClassProjectCard from '../components/schools/ClassProjectCard.vue';
 import { useProjectStore } from '../stores/project';
 import { useUiStore } from '../stores/ui';
 import { useWorkspaceStore } from '../stores/workspace';
@@ -131,6 +156,7 @@ const uiStore = useUiStore();
 const projectStore = useProjectStore();
 const workspace = useWorkspaceStore();
 const router = useRouter();
+const route = useRoute();
 const lifecycle = new AbortController();
 onMounted(() => void workspace.refresh());
 onUnmounted(() => lifecycle.abort());
@@ -147,6 +173,7 @@ const memberError = ref('');
 const refreshMembers = ref(0);
 
 const school = computed(() => workspace.schools.find(item => item.id === selectedSchoolId.value)
+  ?? workspace.schools.find(item => item.classes.some(item => item.id === route.query.class))
   ?? workspace.schools.find(item => item.id === workspace.activeClass?.schoolId)
   ?? workspace.schools[0]);
 const managedSchoolId = computed({
@@ -154,10 +181,11 @@ const managedSchoolId = computed({
   set: (id: string) => { selectedSchoolId.value = id; }
 });
 const classroom = computed(() => school.value?.classes.find(item => item.id === selectedClassId.value)
+  ?? school.value?.classes.find(item => item.id === route.query.class)
   ?? school.value?.classes.find(item => item.id === workspace.activeClassId)
   ?? school.value?.classes[0]);
 const classProjects = computed(() => projectStore.projects.filter(project => project.classId === classroom.value?.id));
-const teachers = computed(() => members.value.filter(member => member.role !== 'student'));
+const teachers = computed(() => members.value.filter(member => member.role === 'teacher'));
 
 watch(() => school.value?.id, () => {
   selectedClassId.value = '';

@@ -3,9 +3,12 @@ const { db } = require('./db');
 
 const observationPermission = `
   SELECT c.id, c.name FROM school_classes c
-  JOIN school_class_members cm ON cm.class_id = c.id
-  JOIN school_members m ON m.school_id = c.school_id AND m.user_id = cm.user_id
-  WHERE c.id = ? AND cm.user_id = ? AND m.role IN ('admin', 'teacher')
+  JOIN school_members m ON m.school_id = c.school_id
+  WHERE c.id = ? AND m.user_id = ? AND (
+    m.role = 'admin' OR (m.role = 'teacher' AND EXISTS (
+      SELECT 1 FROM school_class_members cm WHERE cm.class_id = c.id AND cm.user_id = m.user_id
+    ))
+  )
 `;
 
 class SchoolError extends Error {
@@ -116,7 +119,7 @@ async function setTeacherAssignment(classId, userId, teacherId, assigned) {
     const schoolId = classroom.school_id;
     await requireAdmin(tx, schoolId, userId);
     const teacher = await get(tx, `
-      SELECT 1 FROM school_members WHERE school_id = ? AND user_id = ? AND role IN ('admin', 'teacher')
+      SELECT 1 FROM school_members WHERE school_id = ? AND user_id = ? AND role = 'teacher'
     `, schoolId, teacherId);
     if (!teacher) throw new SchoolError(400, '只能指派該校已加入的老師。');
     const sql = assigned
@@ -131,7 +134,7 @@ async function addClassStudent(classId, userId, emailValue) {
   return withWrite(async tx => {
     const classroom = await get(tx, observationPermission, classId, userId);
     if (!classroom) {
-      throw new SchoolError(403, '只有負責這個班級的老師可以加入學生。');
+      throw new SchoolError(403, '只有本校管理員或負責該班的老師可以加入學生。');
     }
     const student = await get(tx, `
       SELECT u.id, u.name, m.school_id FROM school_classes c
@@ -151,7 +154,7 @@ async function addClassStudent(classId, userId, emailValue) {
 async function removeClassStudent(classId, userId, studentId) {
   return withWrite(async tx => {
     if (!await get(tx, observationPermission, classId, userId)) {
-      throw new SchoolError(403, '只有負責這個班級的老師可以移出學生。');
+      throw new SchoolError(403, '只有本校管理員或負責該班的老師可以移出學生。');
     }
     const student = await get(tx, `
       SELECT m.school_id FROM school_classes c
@@ -192,7 +195,7 @@ async function listSchools(userId) {
       SELECT cm.class_id, cm.user_id FROM school_members self
       JOIN school_class_members cm ON cm.school_id = self.school_id
       JOIN school_members staff ON staff.school_id = cm.school_id AND staff.user_id = cm.user_id
-      WHERE self.user_id = ? AND self.role = 'admin' AND staff.role IN ('admin', 'teacher')
+      WHERE self.user_id = ? AND self.role = 'admin' AND staff.role = 'teacher'
     `, userId)
   ], 'read')).map(result => result.rows);
   return memberships.map(school => ({
@@ -202,7 +205,7 @@ async function listSchools(userId) {
     classes: classes.filter(row => row.school_id === school.id).map(row => ({
       id: row.id,
       name: row.name,
-      canObserve: school.role !== 'student' && Boolean(row.assigned),
+      canObserve: school.role === 'admin' || (school.role === 'teacher' && Boolean(row.assigned)),
       teacherIds: assigned.filter(item => item.class_id === row.id).map(item => item.user_id)
     }))
   }));
@@ -237,7 +240,7 @@ async function observeClass(classId, userId) {
       ORDER BY t.due_date IS NULL OR t.due_date = '', t.due_date, t.created_at, t.id
     `, classId, userId)
   ], 'read')).map(result => result.rows);
-  if (!classes.length) throw new SchoolError(403, '只有負責這個班級的老師可以查看分組。');
+  if (!classes.length) throw new SchoolError(403, '只有本校管理員或負責該班的老師可以查看分組。');
   const groups = new Map(projects.map(row => [row.id, {
     id: row.id, title: row.title, status: row.status, dueDate: row.due_date || '', members: [], tasks: []
   }]));
@@ -254,6 +257,73 @@ async function observeClass(classId, userId) {
   })) };
 }
 
+// Class observation never grants membership in the editable project workspace.
+const classProjectAccess = `
+  SELECT p.id, p.title, p.description, p.goal, p.status, p.due_date, c.name AS class_name,
+    CASE
+      WHEN sm.role = 'admin' THEN 'admin'
+      WHEN cm.user_id IS NOT NULL AND sm.role = 'teacher' THEN 'teacher'
+      WHEN cm.user_id IS NOT NULL AND sm.role = 'student' AND pm.user_id IS NOT NULL THEN 'student'
+    END AS viewer_role
+  FROM projects p JOIN school_classes c ON c.id = p.class_id
+  JOIN school_members sm ON sm.school_id = c.school_id AND sm.user_id = ?
+  LEFT JOIN school_class_members cm ON cm.class_id = c.id AND cm.user_id = sm.user_id
+  LEFT JOIN project_members pm ON pm.project_id = p.id AND pm.user_id = sm.user_id
+  WHERE p.class_id = ? AND p.id = ?
+`;
+
+function projectNote(row) {
+  return { id: row.id, author: row.author_name, content: row.content, createdAt: row.created_at };
+}
+
+async function observeClassProject(classId, projectId, userId) {
+  const args = [userId, classId, projectId];
+  const permitted = `WITH permitted AS (SELECT * FROM (${classProjectAccess}) WHERE viewer_role IS NOT NULL)`;
+  const [[project], members, phases, tasks, notes] = (await db.batch([
+    statement(`${permitted} SELECT * FROM permitted`, ...args),
+    statement(`${permitted} SELECT u.id, u.name
+      FROM permitted p JOIN project_members pm ON pm.project_id = p.id JOIN users u ON u.id = pm.user_id
+      ORDER BY pm.joined_at, u.id`, ...args),
+    statement(`${permitted} SELECT ph.id, ph.title, ph.goal FROM permitted p JOIN phases ph ON ph.project_id = p.id
+      ORDER BY ph.phase_order, ph.id`, ...args),
+    statement(`${permitted} SELECT t.id, t.phase_id, t.title, t.description, t.status, t.due_date,
+             t.assignee_id, t.collaborator_id, t.progress, t.checklist_json, t.blocker_json
+      FROM permitted p JOIN tasks t ON t.project_id = p.id
+      ORDER BY t.due_date IS NULL OR t.due_date = '', t.due_date, t.created_at, t.id`, ...args),
+    statement(`${permitted} SELECT n.id, n.author_name, n.content, n.created_at
+      FROM permitted p JOIN collaboration_notes n ON n.project_id = p.id
+      ORDER BY n.created_at DESC, n.id DESC`, ...args)
+  ], 'read')).map(result => result.rows);
+  if (!project) throw new SchoolError(403, '你無法檢視這個班級專題。');
+
+  return {
+    id: project.id, className: project.class_name, title: project.title, description: project.description || '',
+    goal: project.goal || '', status: project.status, dueDate: project.due_date || '',
+    canComment: project.viewer_role !== 'admin',
+    members, phases,
+    tasks: tasks.map(task => ({
+      id: task.id, phaseId: task.phase_id, title: task.title, description: task.description || '',
+      status: task.status, dueDate: task.due_date || '', assigneeId: task.assignee_id,
+      collaboratorId: task.collaborator_id, progress: task.progress || 0,
+      checklist: JSON.parse(task.checklist_json || '[]'), blocker: JSON.parse(task.blocker_json || 'null')
+    })),
+    notes: notes.map(projectNote)
+  };
+}
+
+async function addClassProjectNote(classId, projectId, user, value) {
+  const content = typeof value === 'string' ? value.trim() : '';
+  if (!content || content.length > 2000) throw new SchoolError(400, '留言須為 1 至 2000 個字。');
+  const note = await db.prepare(`
+    INSERT INTO collaboration_notes (id, project_id, user_id, author_name, content, created_at)
+    SELECT ?, p.id, ?, ?, ?, ? FROM (${classProjectAccess}) p WHERE p.viewer_role IN ('teacher', 'student')
+    RETURNING id, author_name, content, created_at
+  `).get('note_' + randomBytes(8).toString('hex'), user.id, user.name, content, new Date().toISOString(),
+    user.id, classId, projectId);
+  if (!note) throw new SchoolError(403, '你無法在這個班級專題留言。');
+  return projectNote(note);
+}
+
 async function requireClassStudent(tx, classId, userId) {
   const student = await get(tx, `
     SELECT 1 FROM school_class_members cm JOIN school_members m
@@ -265,5 +335,6 @@ async function requireClassStudent(tx, classId, userId) {
 
 module.exports = {
   SchoolError, withWrite, setSchoolMember, listSchoolMembers, createClass,
-  setTeacherAssignment, addClassStudent, removeClassStudent, listSchools, observeClass, requireClassStudent
+  setTeacherAssignment, addClassStudent, removeClassStudent, listSchools, observeClass,
+  observeClassProject, addClassProjectNote, requireClassStudent
 };
