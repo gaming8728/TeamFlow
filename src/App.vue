@@ -38,6 +38,7 @@
     <ChatWidget
       v-if="authStore.isLoggedIn && route.name !== 'Auth'"
       id="moru-chat-widget"
+      :reminders-paused="!!uiStore.activeModal"
       :class="{ 'chat-widget-above-task': isTaskDetailOpen }"
       :inert="!!uiStore.activeModal && !isTaskDetailOpen"
     />

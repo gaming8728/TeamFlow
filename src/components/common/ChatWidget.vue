@@ -1,16 +1,7 @@
 <template>
   <div class="chat-widget" @keydown.esc.stop="closeChat">
-    <button
-      ref="launcher"
-      type="button"
-      class="chat-widget-launcher"
-      :aria-label="isOpen ? `收合 ${chatName}` : `開啟 ${chatName}`"
-      :aria-expanded="isOpen"
-      :aria-controls="hasOpened ? 'moru-chat-panel' : undefined"
-      @click="toggleChat"
-    >
-      <img class="chat-widget-logo" :src="chatIcon" alt="" width="44" height="44" />
-    </button>
+    <MoruPet ref="launcher" :open="isOpen" :has-opened="hasOpened"
+      :reminders-paused="remindersPaused" @toggle="toggleChat" />
 
     <Transition name="chat-panel">
       <section
@@ -43,13 +34,14 @@
 
 <script setup lang="ts">
 import { nextTick, ref } from 'vue';
-import chatIcon from '../../assets/moru-chat.png';
+import MoruPet from './MoruPet.vue';
 import { moruUrl as chatUrl } from '../../utils/moru';
 
 const chatName = 'MORU AI';
+defineProps<{ remindersPaused: boolean }>();
 const hasOpened = ref(false);
 const isOpen = ref(false);
-const launcher = ref<HTMLButtonElement | null>(null);
+const launcher = ref<InstanceType<typeof MoruPet> | null>(null);
 const closeButton = ref<HTMLButtonElement | null>(null);
 const panel = ref<HTMLElement | null>(null);
 const panelWidth = ref<string>();
@@ -110,6 +102,6 @@ function closeChat() {
 
   stopResize();
   isOpen.value = false;
-  launcher.value?.focus({ preventScroll: true });
+  launcher.value?.focusLauncher();
 }
 </script>

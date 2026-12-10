@@ -13,7 +13,19 @@
   z-index: 1001;
 }
 
-.chat-widget-launcher {
+.moru-dock {
+  --moru-dock-bg: #fff;
+  position: relative;
+  width: var(--chat-launcher-size);
+  height: var(--chat-launcher-size);
+}
+
+:root[data-theme="dark"] .moru-dock { --moru-dock-bg: #000; }
+
+.chat-widget-launcher,
+.moru-return {
+  position: absolute;
+  inset: 0;
   display: grid;
   place-items: center;
   width: var(--chat-launcher-size);
@@ -21,12 +33,26 @@
   padding: 0;
   border: 1px solid var(--border-medium);
   border-radius: var(--radius-full);
-  background: #fff;
+  background: var(--moru-dock-bg);
   box-shadow: var(--shadow-lg);
-  cursor: pointer;
-  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+  color: var(--text-secondary);
 }
 
+.moru-return { cursor: pointer; }
+.chat-widget-launcher { cursor: grab; touch-action: none; user-select: none; }
+.chat-widget-launcher.moru-dragging { cursor: grabbing; }
+
+.chat-widget-launcher:is(.moru-away, .moru-dragging, .moru-walking) {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+
+.chat-widget-launcher.moru-away .chat-widget-logo {
+  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.3));
+}
+
+.moru-return:hover,
 .chat-widget-launcher:hover,
 .chat-widget-launcher[aria-expanded='true'] {
   border-color: var(--color-lavender-dark);
@@ -35,19 +61,47 @@
 
 .chat-widget-logo {
   display: block;
-  border-radius: var(--radius-full);
   pointer-events: none;
+  transform-origin: center 80%;
 }
 
+.moru-reminder {
+  position: absolute;
+  inset: auto 0 calc(100% + var(--chat-gap)) auto;
+  width: max-content;
+  max-width: calc(100vw - var(--chat-right) - 1rem);
+  padding: 0.6rem 0.85rem;
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+  color: var(--text-main);
+  box-shadow: var(--shadow-lg);
+  font-size: 0.875rem;
+  pointer-events: none;
+}
+.moru-reminder:empty { opacity: 0; padding: 0; border: 0; }
+
 @media (prefers-reduced-motion: no-preference) {
-  .chat-widget-launcher[aria-expanded='false']:not(:focus-visible) .chat-widget-logo {
-    animation: moru-idle 6s ease-in-out infinite;
+  .chat-widget-launcher[aria-expanded='false']:not(.moru-walking, .moru-dragging, .moru-reminding, :focus-visible) .chat-widget-logo {
+    animation: moru-idle 9s ease-in-out infinite;
   }
 
-  @media (hover: hover) {
-    .chat-widget-launcher[aria-expanded='false']:hover .chat-widget-logo {
-      animation: none;
-    }
+  .chat-widget-launcher.moru-walking {
+    transition: transform 900ms ease-in-out;
+  }
+
+  .moru-walking .chat-widget-logo { animation: moru-step 300ms ease-in-out infinite; }
+  .moru-reminding .chat-widget-logo { animation: moru-hop 460ms ease-in-out 2; }
+  .moru-dragging .chat-widget-logo { transform: rotate(-8deg) scale(1.14); }
+
+  @keyframes moru-step {
+    0%, 100% { transform: rotate(-7deg); }
+    50% { transform: translateY(-5px) rotate(7deg); }
+  }
+
+  @keyframes moru-hop {
+    0%, 100% { transform: none; }
+    45% { transform: translateY(-7px) scale(0.96, 1.07); }
   }
 
   @keyframes moru-idle {

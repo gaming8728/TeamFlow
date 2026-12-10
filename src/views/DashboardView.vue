@@ -119,7 +119,6 @@
           </div>
         </div>
       </div>
-      <ProjectRoadmap :key="projectStore.activeProject.id" :project="projectStore.activeProject" />
     </div>
   </div>
 </template>
@@ -129,7 +128,6 @@ import AppIcon from '../components/common/AppIcon.vue';
 import { computed } from 'vue';
 import { useProjectStore } from '../stores/project';
 import { useUiStore } from '../stores/ui';
-import ProjectRoadmap from '../components/dashboard/ProjectRoadmap.vue';
 
 const projectStore = useProjectStore();
 const uiStore = useUiStore();
