@@ -5,7 +5,7 @@ import { api, ClaimConflict, WorklogConflict, type GeneratedTask, type Generated
 import { useAuthStore } from './auth';
 import { useUiStore } from './ui';
 import { useWorkspaceStore } from './workspace';
-import type { Project, Task, TaskWorklog, Phase, NotificationItem, SyncStatus } from '../types';
+import type { Project, Task, TaskWorklog, TaskWorklogInput, Phase, NotificationItem, SyncStatus } from '../types';
 
 const SYNC_INTERVAL_MS = 30_000;
 const QUIET_SYNC_INTERVAL_MS = 60_000;
@@ -631,12 +631,12 @@ export const useProjectStore = defineStore('project', () => {
     return true;
   }
 
-  async function saveTaskWorklog(taskId: string, data: Pick<TaskWorklog, 'hours' | 'note'>, record?: TaskWorklog) {
+  async function updateTaskWorklogs(taskId: string, data: TaskWorklogInput | null, record?: TaskWorklog) {
     const project = activeProject.value;
     if (observation.value || !project?.tasks.some(task => task.id === taskId)) return false;
 
     try {
-      const { task: changes } = await api.saveTaskWorklog(taskId, data, record);
+      const { task: changes } = await api.updateTaskWorklogs(taskId, data, record);
       const currentProject = activeProject.value;
       const task = currentProject?.id === project.id ? currentProject.tasks.find(task => task.id === taskId) : undefined;
       if (task && (!task.updatedAt || !changes.updatedAt || task.updatedAt <= changes.updatedAt)) {
@@ -1092,7 +1092,7 @@ export const useProjectStore = defineStore('project', () => {
     saveTask,
     deleteTask,
     moveTask,
-    saveTaskWorklog,
+    updateTaskWorklogs,
     saveTaskComment,
     deleteTaskComment,
     approveTaskReview,

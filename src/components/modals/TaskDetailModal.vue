@@ -42,7 +42,7 @@
         </div>
         <div class="meta-item">
           <span class="meta-label">實際／預估工時</span>
-          <span class="meta-val">{{ task.actualHours || 0 }} / {{ task.estimatedHours || 2 }} hr</span>
+          <span class="meta-val">{{ formatWorkDuration(task.actualHours || 0) }} / {{ formatWorkDuration(task.estimatedHours || 2) }}</span>
         </div>
         <div class="meta-item meta-item-phase">
           <span class="meta-label">階段分區</span>
@@ -173,6 +173,7 @@
             <button
               type="button"
               :class="['stream-tab', { active: streamFilter === 'all' }]"
+              :aria-pressed="streamFilter === 'all'"
               @click="streamFilter = 'all'"
             >
               全部歷程
@@ -180,6 +181,7 @@
             <button
               type="button"
               :class="['stream-tab', { active: streamFilter === 'comments' }]"
+              :aria-pressed="streamFilter === 'comments'"
               @click="streamFilter = 'comments'"
             >
               <AppIcon name="chat_bubble_outline" /> 留言
@@ -187,6 +189,7 @@
             <button
               type="button"
               :class="['stream-tab', { active: streamFilter === 'activities' }]"
+              :aria-pressed="streamFilter === 'activities'"
               @click="streamFilter = 'activities'"
             >
               <AppIcon name="history" /> 日誌
@@ -263,7 +266,7 @@
         <!-- Events List -->
         <div class="events-list">
           <div v-if="filteredEvents.length === 0" class="events-empty">
-            目前尚無討論留言或活動日誌
+            {{ streamFilter === 'comments' ? '目前尚無留言' : streamFilter === 'activities' ? '目前尚無活動日誌' : '目前尚無留言或活動日誌' }}
           </div>
 
           <div
@@ -381,11 +384,11 @@
 import AppIcon from '../common/AppIcon.vue';
 import FormDropdown from '../common/FormDropdown.vue';
 import TaskWorklogs from '../tasks/TaskWorklogs.vue';
-import { ref, computed, nextTick } from 'vue';
+import { ref, computed, nextTick, watch } from 'vue';
 import { useAuthStore } from '../../stores/auth';
 import { useProjectStore } from '../../stores/project';
 import { useUiStore } from '../../stores/ui';
-import { TASK_STATUS_CONFIG, formatDateTime, type Task } from '../../types';
+import { TASK_STATUS_CONFIG, formatDateTime, formatWorkDuration, type Task } from '../../types';
 import ModalWrapper from './ModalWrapper.vue';
 
 const authStore = useAuthStore();
@@ -509,7 +512,8 @@ async function handleReviewAction(result: 'approved' | 'rejected') {
 }
 
 // --- Comments & Activity Stream ---
-const streamFilter = ref<'all' | 'comments' | 'activities'>('all');
+const streamFilter = ref<'all' | 'comments' | 'activities'>('comments');
+watch(() => task.value?.id, () => { streamFilter.value = 'comments'; });
 const commentTextInput = ref('');
 const stagedAttachment = ref<any>(null);
 const fileInputRef = ref<HTMLInputElement | null>(null);

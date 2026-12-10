@@ -279,9 +279,8 @@ async function readBatch(statements) {
   return results.map(result => result.rows);
 }
 
-/**
- * Helper: Build full project object for frontend
- */
+const worklogUnitsPerHour = 6000; // 以百分之一分鐘計算，保留舊的十進位工時。
+
 function getTaskWorklogs(task, activities) {
   if (task.worklogs_json !== null) return JSON.parse(task.worklogs_json);
 
@@ -292,14 +291,14 @@ function getTaskWorklogs(task, activities) {
     const change = /^(增加|扣減) (\d+(?:\.\d+)?) 小時(?:：([\s\S]*))?$/.exec(activity.details || '');
     if (!change) continue;
     const hours = Number(change[2]) * (change[1] === '扣減' ? -1 : 1);
-    if (!Number.isSafeInteger(Math.round(hours * 100))) continue;
+    if (!Number.isSafeInteger(Math.round(hours * worklogUnitsPerHour))) continue;
     entries.push({ id: activity.id, memberId: activity.actorId, memberName: activity.actorName || '成員',
       hours, note: change[3] || '', date: activity.date });
   }
-  const recorded = entries.reduce((total, entry) => total + Math.round(entry.hours * 100), 0);
-  const balance = Math.round((task.actual_hours || 0) * 100) - recorded;
+  const recorded = entries.reduce((total, entry) => total + Math.round(entry.hours * worklogUnitsPerHour), 0);
+  const balance = Math.round((task.actual_hours || 0) * worklogUnitsPerHour) - recorded;
   if (balance) {
-    entries.unshift({ id: 'legacy-balance', memberName: '舊版工時調整', hours: balance / 100, note: '' });
+    entries.unshift({ id: 'legacy-balance', memberName: '舊版工時調整', hours: balance / worklogUnitsPerHour, note: '' });
   }
   return entries;
 }
@@ -2131,13 +2130,24 @@ async function handleRequest(req, res) {
       }
 
       const worklogMatch = pathname.match(/^\/api\/tasks\/([^/]+)\/worklogs(?:\/([^/]+))?$/);
-      if (worklogMatch && method === (worklogMatch[2] ? 'PUT' : 'POST')) {
+      if (worklogMatch && (worklogMatch[2] ? method === 'PUT' || method === 'DELETE' : method === 'POST')) {
         const [, taskId, recordId] = worklogMatch;
-        const { hours, note, expectedUpdatedAt } = await parseJsonBody(req);
-        const cents = typeof hours === 'number' ? Math.round(hours * 100) : NaN;
-        if (!Number.isSafeInteger(cents) || cents / 100 !== hours || (!recordId && !cents) || typeof note !== 'string') {
-          sendJson(res, 400, { success: false, error: '請輸入有效工時（最多兩位小數）。' });
-          return;
+        const deleting = method === 'DELETE';
+        const { minutes, hours, note, expectedUpdatedAt } = await parseJsonBody(req);
+        let units = 0;
+        if (!deleting) {
+          const duration = minutes === undefined ? hours : minutes;
+          const step = minutes !== undefined && !recordId ? 1 : 100;
+          if (typeof duration !== 'number' || !Number.isSafeInteger(Math.round(duration * step))
+              || Math.round(duration * step) / step !== duration || (!recordId && !duration) || typeof note !== 'string') {
+            sendJson(res, 400, { success: false, error: '請輸入有效的工時。' });
+            return;
+          }
+          units = Math.round(minutes === undefined ? hours * worklogUnitsPerHour : minutes * 100);
+          if (!Number.isSafeInteger(units)) {
+            sendJson(res, 400, { success: false, error: '工時超出有效範圍。' });
+            return;
+          }
         }
 
         const membership = 'EXISTS (SELECT 1 FROM project_members WHERE project_id = tasks.project_id AND user_id = ?)';
@@ -2158,29 +2168,31 @@ async function handleRequest(req, res) {
           return;
         }
         if (entry && entry.memberId !== authUser.id && row.created_by !== authUser.id) {
-          sendJson(res, 403, { success: false, error: '只有紀錄者或組長可以修改這筆工時。' });
+          sendJson(res, 403, { success: false, error: '只有紀錄者或組長可以編輯或刪除這筆工時。' });
           return;
         }
 
         const conflict = '工時紀錄已更新，請確認最新工時後再試。';
         if (entry && expectedUpdatedAt !== (entry.updatedAt ?? entry.date ?? null)) {
-          sendJson(res, 409, { success: false, error: '這筆工時已更新，請取消編輯後重新開啟紀錄。' });
+          sendJson(res, 409, { success: false, error: deleting ? conflict : '這筆工時已更新，請取消編輯後重新開啟紀錄。' });
           return;
         }
-        const nextCents = Math.round((row.actual_hours || 0) * 100) + cents - Math.round((entry?.hours || 0) * 100);
-        if (!Number.isSafeInteger(nextCents) || nextCents < 0) {
-          sendJson(res, 400, { success: false, error: '調整後的累計工時超出有效範圍，且須為零或正數。' });
+        const currentUnits = worklogs.reduce((total, item) => total + Math.round(item.hours * worklogUnitsPerHour), 0);
+        const nextUnits = currentUnits + units - Math.round((entry?.hours || 0) * worklogUnitsPerHour);
+        if (!Number.isSafeInteger(nextUnits) || (!deleting && nextUnits < Math.min(0, currentUnits))) {
+          sendJson(res, 400, { success: false, error: '工時超出有效範圍，或扣減超過已記錄的工時。' });
           return;
         }
 
         const now = new Date(Math.max(Date.now(), (Date.parse(row.updated_at) || 0) + 1)).toISOString();
-        const values = { hours, note: note.trim() };
-        if (entry) {
-          worklogs[index] = { ...entry, ...values, updatedAt: now };
+        if (deleting) {
+          worklogs.splice(index, 1);
         } else {
-          worklogs.push({ id: crypto.randomUUID(), memberId: authUser.id, memberName: authUser.name, ...values, date: now });
+          const values = { hours: units / worklogUnitsPerHour, note: note.trim() };
+          if (entry) worklogs[index] = { ...entry, ...values, updatedAt: now };
+          else worklogs.push({ id: crypto.randomUUID(), memberId: authUser.id, memberName: authUser.name, ...values, date: now });
         }
-        const actualHours = nextCents / 100;
+        const actualHours = Math.max(0, nextUnits) / worklogUnitsPerHour;
         const saved = await db.prepare(`UPDATE tasks SET worklogs_json = ?, actual_hours = ?, updated_at = ?
           WHERE id = ? AND updated_at IS ? AND worklogs_json IS ? AND ${membership} RETURNING id`)
           .get(JSON.stringify(worklogs), actualHours, now, taskId, row.updated_at, row.worklogs_json, authUser.id);

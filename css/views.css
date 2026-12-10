@@ -305,7 +305,6 @@
 }
 
 .task-worklog-header,
-.task-worklog-form,
 .task-worklog-entry,
 .task-worklog-actions {
   display: flex;
@@ -315,6 +314,7 @@
 }
 
 .task-worklog-header { justify-content: space-between; }
+.task-worklog-header > span { margin-inline-start: auto; }
 .task-worklogs h3 { font-size: 0.9rem; }
 .task-worklog-header > span,
 .task-worklog-entry,
@@ -328,8 +328,21 @@
 .task-worklog-header strong { color: var(--text-main); }
 .task-worklog-error { color: var(--color-danger); }
 
-.task-worklog-form input[type="number"] { width: 7.25rem; }
-.task-worklog-form input[type="text"] { flex: 1 1 10rem; min-width: 0; }
+.modal-content .task-worklog-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 5rem)) minmax(0, 1fr);
+  gap: 0.5rem;
+}
+.task-worklog-field {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+}
+.task-worklog-field .form-input { width: 100%; min-width: 0; }
+.task-worklog-form > .task-worklog-actions { grid-column: 1 / -1; justify-content: flex-end; }
+.task-worklog-direction { width: auto; padding-block: 0.35rem; font-size: 0.8125rem; }
 .task-worklog-list { margin: 0; padding: 0; list-style: none; }
 .task-worklog-record {
   padding: 0.6rem 0.75rem;
@@ -339,6 +352,11 @@
 }
 
 .task-worklog-note { overflow-wrap: anywhere; }
+
+@media (max-width: 480px) {
+  .modal-content .task-worklog-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .task-worklog-note-field { grid-column: 1 / -1; }
+}
 
 /* --------------------------------------------------------------------------
    Personal Center View

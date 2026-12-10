@@ -5,7 +5,7 @@
 import { readStoredValue, writeStoredValue } from '../utils/browser-storage';
 import type { ActivitySummary, User, Project, Task, Phase, NotificationItem, SyncStatus } from '../types';
 import type { ConversationGrade, ConversationGradePage, ConversationSubmission, MoruLinkRequest, MoruLinkStatus } from '../types';
-import type { ClassObservation, SchoolMember, SchoolMembership, TaskComment, TaskActivity, TaskWorklog } from '../types';
+import type { ClassObservation, SchoolMember, SchoolMembership, TaskComment, TaskActivity, TaskWorklog, TaskWorklogInput } from '../types';
 
 export type GeneratedTask = Pick<Task, 'phaseId' | 'title' | 'description' | 'estimatedHours' | 'priority' | 'difficulty' | 'requiredSkills'>;
 export type GeneratedPhase = Pick<Phase, 'title' | 'goal' | 'order'>;
@@ -404,11 +404,11 @@ class ApiClient {
     });
   }
 
-  saveTaskWorklog(taskId: string, data: Pick<TaskWorklog, 'hours' | 'note'>, record?: TaskWorklog) {
+  updateTaskWorklogs(taskId: string, data: TaskWorklogInput | null, record?: TaskWorklog) {
     const endpoint = `/api/tasks/${encodeURIComponent(taskId)}/worklogs`;
     return this.request<{ task: Pick<Task, 'actualHours' | 'worklogs' | 'updatedAt'> }>(
       record ? `${endpoint}/${encodeURIComponent(record.id)}` : endpoint, {
-        method: record ? 'PUT' : 'POST',
+        method: data === null ? 'DELETE' : record ? 'PUT' : 'POST',
         body: JSON.stringify({ ...data, expectedUpdatedAt: record?.updatedAt ?? record?.date ?? null })
       }
     );

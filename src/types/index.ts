@@ -166,6 +166,11 @@ export interface TaskWorklog {
   updatedAt?: string;
 }
 
+export interface TaskWorklogInput {
+  minutes: number;
+  note: string;
+}
+
 export interface TaskReview {
   id: string;
   reviewerId: string;
@@ -321,6 +326,16 @@ export function formatDateTime(isoString?: string | null): string {
   const hour = d.getHours().toString().padStart(2, '0');
   const minute = d.getMinutes().toString().padStart(2, '0');
   return `${month}/${day} ${hour}:${minute}`;
+}
+
+export function formatWorkDuration(hours: number): string {
+  const duration = Math.round(Math.abs(hours) * 6000);
+  const wholeHours = Math.floor(duration / 6000);
+  const minutes = (duration % 6000) / 100;
+  const parts = [];
+  if (wholeHours) parts.push(`${wholeHours} 小時`);
+  if (minutes || !wholeHours) parts.push(`${minutes} 分鐘`);
+  return `${hours < 0 ? '−' : ''}${parts.join(' ')}`;
 }
 
 export function getDaysRemaining(dueDate?: string | null): number {

@@ -126,11 +126,12 @@ test('schema upgrades and project hot paths', async t => {
     worklogTest.after(() => apiDb.prepare('DELETE FROM tasks WHERE id = ?').run(taskId));
     const load = async () => (await (await request(`/projects/${project}`, leader)).json()).project.tasks.find(task => task.id === taskId);
     const edit = (id, user, hours, expectedUpdatedAt) => request(`${path}/${id}`, user, { hours, note: '修正', expectedUpdatedAt }, 'PUT');
+    const remove = (id, user, expectedUpdatedAt) => request(`${path}/${id}`, user, { expectedUpdatedAt }, 'DELETE');
 
     assert.deepEqual((await load()).worklogs.map(record => record.hours), [2.75, 2, -1]);
     assert.equal((await request(path, 'empty', { hours: 1, note: '' })).status, 404);
     assert.equal((await edit('old-add', member, 1, date)).status, 403);
-    const added = await request(path, member, { hours: 1.25, note: '整理' });
+    const added = await request(path, member, { minutes: 75, note: '整理' });
     assert.equal(added.status, 201);
     const { task } = await added.json();
     const entry = task.worklogs.at(-1);
@@ -149,6 +150,23 @@ test('schema upgrades and project hot paths', async t => {
     assert.equal(saved.actualHours, 5.75);
     assert.deepEqual(saved.worklogs.map(record => record.hours), [2.75, 1.5, -1, 2.5]);
     assert.deepEqual(saved.activities, legacy);
+
+    assert.equal((await remove('old-add', member, date)).status, 403);
+    assert.equal((await remove('old-add', leader, date)).status, 409);
+    assert.equal((await request(path, leader, { minutes: 0.5, note: '' })).status, 400);
+    const minute = await request(path, member, { minutes: 1, note: '補一分鐘' });
+    assert.equal(minute.status, 201);
+    const { task: withMinute } = await minute.json();
+    assert.equal(withMinute.actualHours, 346 / 60);
+
+    for (const record of withMinute.worklogs.filter(item => item.hours > 0)) {
+      assert.equal((await remove(record.id, leader, record.updatedAt ?? record.date ?? null)).status, 200);
+    }
+    const withDeduction = await load();
+    assert.equal(withDeduction.actualHours, 0);
+    assert.deepEqual(withDeduction.worklogs.map(record => record.hours), [-1]);
+    assert.equal((await remove('old-deduct', leader, date)).status, 200);
+    assert.deepEqual((await load()).worklogs, []);
   });
 
   await t.test('activity deduplication retains insertion order and checks both sides of the time window', async () => {
