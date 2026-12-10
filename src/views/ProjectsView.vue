@@ -20,9 +20,12 @@
       正在載入專題…
     </div>
     <div v-else-if="!projectStore.workspaceProjects.length" class="card empty-state">
-      <AppIcon name="create_new_folder" class="empty-state-icon" />
+      <div v-if="canWorkOnProjects" class="empty-state-icon overview-empty-moru">
+        <img :src="moruPet" alt="MORU" width="68" height="68" />
+      </div>
+      <AppIcon v-else name="create_new_folder" class="empty-state-icon" />
       <h2>{{ workspace.activeClass ? '目前沒有班級專題' : '你們的小組建好了嗎？' }}</h2>
-      <p v-if="canWorkOnProjects">還沒建立的話，可以先用作業名稱開一個專題。已有同學建立，就拿邀請碼或連結加入同一個專題。</p>
+      <p v-if="canWorkOnProjects">先建立專題，或用同學給的邀請碼加入。</p>
       <p v-else>前往「學校與班級」查看負責班級的分工和進度。</p>
     </div>
     <template v-else>
@@ -100,6 +103,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import moruPet from '../assets/moru-pet.png';
 import { useOpenProjectWorkspace } from '../router/project-workspace';
 import AppIcon from '../components/common/AppIcon.vue';
 import ProjectInfoButton from '../components/common/ProjectInfoButton.vue';

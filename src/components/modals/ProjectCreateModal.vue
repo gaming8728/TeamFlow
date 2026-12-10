@@ -18,34 +18,28 @@
         />
       </div>
 
-      <div v-if="classId" class="form-group">
-        <p v-if="projectTeam" class="task-planning-note">所屬班級：{{ projectTeam.schoolName }} · {{ projectTeam.name }}</p>
-        <p v-else class="task-planning-note" role="alert">目前無法使用這個班級，請回「學校」確認加入狀態。</p>
+      <div class="form-group">
+        <label for="new-project-description" class="form-label">專題簡介</label>
+        <textarea id="new-project-description" v-model="description" class="form-textarea" rows="2"
+          placeholder="例如：記下老師的作業要求或你們選題的原因"></textarea>
       </div>
 
       <div class="form-group">
-        <label for="new-project-due-date" class="form-label">交件日期（選填）</label>
+        <label for="new-project-start-date" class="form-label">開始日期</label>
+        <input id="new-project-start-date" type="date" v-model="startDate" class="form-input" />
+      </div>
+
+      <div class="form-group">
+        <label for="new-project-due-date" class="form-label">結束日期（選填）</label>
         <input id="new-project-due-date" type="date" v-model="dueDate" class="form-input" />
       </div>
 
-      <details class="student-form-options">
-        <summary>其他設定（簡介、開始日期、成果審核）</summary>
-        <div class="student-form-fields">
-          <div class="form-group">
-            <label for="new-project-description" class="form-label">專題簡介</label>
-            <textarea id="new-project-description" v-model="description" class="form-textarea" rows="2"
-              placeholder="例如：記下老師的作業要求或你們選題的原因"></textarea>
-          </div>
-          <div class="form-group">
-            <label for="new-project-start-date" class="form-label">開始日期</label>
-            <input id="new-project-start-date" type="date" v-model="startDate" class="form-input" />
-          </div>
-          <label class="checkbox-label">
-            <input type="checkbox" v-model="requireReview" />
-            <span>需要其他組員審核成果後，任務才能完成</span>
-          </label>
-        </div>
-      </details>
+      <label class="checkbox-label">
+        <input type="checkbox" v-model="requireReview" />
+        <span>任務須經其他成員審核通過才能完成</span>
+      </label>
+
+      <p v-if="invalidClass" class="task-planning-note" role="alert">目前無法使用這個班級，請回「學校」確認加入狀態。</p>
 
       <div class="modal-actions">
         <button type="button" class="btn btn-secondary" :disabled="isSubmitting" @click="uiStore.closeModal()">
@@ -98,7 +92,7 @@ async function handleSubmit() {
   if (isSubmitting.value || invalidClass.value || !title.value.trim()) return;
 
   if (startDate.value && dueDate.value && dueDate.value < startDate.value) {
-    uiStore.showToast('交件日期要在開始日期當天或之後。你可以在「其他設定」調整開始日期。', 'warning');
+    uiStore.showToast('結束日期要在開始日期當天或之後。', 'warning');
     return;
   }
 
@@ -129,6 +123,10 @@ async function handleSubmit() {
   display: flex;
   flex-direction: column;
   gap: 1rem;
+}
+
+.project-create-form > .form-group {
+  margin-bottom: 0;
 }
 
 .checkbox-label {

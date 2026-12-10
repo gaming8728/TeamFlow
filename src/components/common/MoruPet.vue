@@ -11,7 +11,7 @@
       }"
       :data-reaction="reminder?.reaction"
       :style="{ transform: 'translate(' + position.x + 'px, ' + position.y + 'px)' }"
-      :aria-label="open ? '收合 MORU AI' : '開啟 MORU AI'"
+      :aria-label="open ? '收合 MORU 對話' : '開啟 MORU 對話'"
       :aria-expanded="open" :aria-controls="hasOpened ? 'moru-chat-panel' : undefined"
       @click="activate" @pointerdown="grab" @pointermove="move" @pointerup="drop"
       @pointercancel="drop" @lostpointercapture="drop">

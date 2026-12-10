@@ -43,12 +43,6 @@
               </div>
               <div class="task-tools-footer">
                 <div v-if="!projectStore.observation" class="task-tools-actions">
-                  <button type="button" class="btn btn-secondary btn-sm task-tools-ai" :disabled="isGenerating" @click="handleAIGeneratePhases">
-                    <AppIcon name="auto_awesome" /> AI 規劃分區
-                  </button>
-                  <button type="button" class="btn btn-secondary btn-sm task-tools-ai" :disabled="isGenerating" @click="handleAIGenerateTasks()">
-                    <AppIcon name="auto_awesome" /> AI 拆解任務
-                  </button>
                   <button type="button" class="btn btn-secondary btn-sm"
                     @click="uiStore.openModal('modal-phase-form')">
                     <AppIcon name="folder_open" /> 新增分區
@@ -66,7 +60,17 @@
                   </select>
                 </FormDropdown>
               </div>
-              <p v-if="!projectStore.observation" class="task-planning-note">AI 幫忙整理分區和任務，組員可以一起確認內容，再安排負責人。</p>
+              <details v-if="!projectStore.observation" :key="projectStore.activeProject.id" class="task-tools-planning">
+                <summary>AI 規劃工具</summary>
+                <div class="task-tools-planning-actions">
+                  <button type="button" class="btn btn-secondary btn-sm" :disabled="isGenerating" @click="handleAIGeneratePhases">
+                    產生分區建議
+                  </button>
+                  <button type="button" class="btn btn-secondary btn-sm" :disabled="isGenerating" @click="handleAIGenerateTasks()">
+                    產生並新增任務
+                  </button>
+                </div>
+              </details>
             </div>
           </section>
         </template>
@@ -109,22 +113,21 @@
               </div>
 
               <div v-if="!projectStore.observation" class="task-phase-actions">
-                <!-- 為目前的分區生成任務 -->
-                <button
-                  type="button"
-                  class="btn btn-secondary btn-sm"
-                  title="用 AI 拆解此分區的任務"
-                  :disabled="isGenerating"
-                  @click="handleAIGenerateTasks(group.phase)"
-                >
-                  <AppIcon name="auto_awesome" /> AI 拆解任務
-                </button>
                 <button
                   type="button"
                   class="btn btn-subtle btn-sm"
                   @click="uiStore.openModal('modal-task-form', { phaseId: group.key })"
                 >
                   + 快速建立
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-sm task-phase-generate"
+                  title="用 AI 產生任務並直接加入此分區"
+                  :disabled="isGenerating"
+                  @click="handleAIGenerateTasks(group.phase)"
+                >
+                  產生並新增任務
                 </button>
                 <button
                   type="button"

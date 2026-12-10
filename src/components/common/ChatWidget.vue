@@ -37,7 +37,7 @@ import { nextTick, ref } from 'vue';
 import MoruPet from './MoruPet.vue';
 import { moruUrl as chatUrl } from '../../utils/moru';
 
-const chatName = 'MORU AI';
+const chatName = 'MORU 對話';
 defineProps<{ remindersPaused: boolean }>();
 const hasOpened = ref(false);
 const isOpen = ref(false);
