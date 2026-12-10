@@ -4,13 +4,7 @@
  * 檔案路徑：css/base.css
  * 核心職責：CSS Reset、精緻滾動條美化、字型排版標籤、全域按鈕家族與表單控制項樣式。
  * 
- * 區塊導航索引 (Block Navigation Index)：
- * 1. [Line 18-35]   全域 Reset 與自訂微滾動條 (::-webkit-scrollbar)
- * 2. [Line 37-55]   標題與段落文字排版 (h1~h4, p, a)
- * 3. [Line 57-135]  按鈕樣式家族 (.btn, .btn-primary, .btn-secondary, .btn-danger, .btn-icon)
- * 4. [Line 137-185] 表單控制項樣式 (.form-group, .form-input, .form-select, .form-textarea)
- * 5. [Line 187-210] 核取方塊與單選樣式 (.form-check, input[type="checkbox"])
- * 6. [Line 212-230] 佈局通用類別 (.app-container, .flex-between, .flex-center, .hidden)
+ * 區塊導航索引：全域 Reset、滾動條、排版、按鈕、表單與佈局工具。
  * ============================================================================
  */
 
@@ -151,24 +145,6 @@ button, input, select, textarea { font-family: inherit; }
   color: var(--text-main);
 }
 
-.btn-accent {
-  background-color: var(--color-lavender);
-  color: var(--text-inverse);
-}
-
-.btn-accent:hover {
-  background-color: var(--color-lavender-dark);
-}
-
-.btn-warning {
-  background-color: var(--color-apricot);
-  color: var(--text-inverse);
-}
-
-.btn-warning:hover {
-  background-color: var(--color-apricot-dark);
-}
-
 .btn-danger {
   background-color: var(--color-rose-light);
   color: var(--color-rose-dark);
@@ -204,12 +180,6 @@ button, input, select, textarea { font-family: inherit; }
   border-radius: var(--radius-sm);
 }
 
-.btn-lg {
-  padding: 0.75rem 1.4rem;
-  font-size: 0.95rem;
-  border-radius: var(--radius-lg);
-}
-
 /* Form Controls */
 .form-group {
   margin-bottom: 1.15rem;
@@ -225,12 +195,6 @@ button, input, select, textarea { font-family: inherit; }
   display: flex;
   align-items: center;
   justify-content: space-between;
-}
-
-.form-label .helper-text {
-  font-size: 0.75rem;
-  font-weight: 400;
-  color: var(--text-muted);
 }
 
 .form-input,
@@ -275,50 +239,7 @@ button, input, select, textarea { font-family: inherit; }
   min-width: 0;
 }
 
-/* Checkbox & Radio */
-.form-check {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  cursor: pointer;
-  user-select: none;
-  font-size: 0.875rem;
-  color: var(--text-secondary);
-}
-
-.form-check input[type="checkbox"] {
-  width: 16px;
-  height: 16px;
-  border-radius: 4px;
-  accent-color: var(--color-sage);
-  cursor: pointer;
-}
-
 /* Layout Utilities */
-.app-container {
-  width: 100%;
-  max-width: var(--max-content-width);
-  margin: 0 auto;
-  padding: 1.25rem 1.5rem;
-  flex: 1;
-  box-sizing: border-box;
-}
-
-.flex-between {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.flex-center {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.gap-sm { gap: 0.5rem; }
-.gap-md { gap: 1rem; }
-.gap-lg { gap: 1.5rem; }
 
 .hidden {
   display: none !important;

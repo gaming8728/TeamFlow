@@ -2,90 +2,9 @@
  * ============================================================================
  * 模組名稱：跨視圖通用 UI 組件樣式 (Reusable UI Components)
  * 檔案路徑：css/components.css
- * 核心職責：頂部導航列、操作者視角切換器、組員頭像疊加組、狀態標籤徽章、
- *          卡片骨幹、工時加權進度條、彈窗 (Modal)、Toast 通知、空狀態與次分頁標籤。
- * 
- * 區塊導航索引 (Block Navigation Index)：
- * 1. [Line 20-80]   頂部導航列與導航 Tab (.navbar, .nav-brand, .nav-menu, .nav-item)
- * 2. [Line 82-135]  操作者視角切換器下拉選單 (.perspective-wrapper, .perspective-dropdown)
- * 3. [Line 137-175] 組員圓形頭像與堆疊組 (.avatar, .avatar-stack)
- * 4. [Line 177-215] 狀態標籤徽章家族 (.badge, .badge-sage, .badge-slate, .badge-apricot)
- * 5. [Line 217-235] 通用卡片結構 (.card, .card-header)
- * 6. [Line 237-255] 平滑進度條組件 (.progress-bar-container, .progress-bar-fill)
- * 7. [Line 257-310] 模態彈窗視窗 (.modal-backdrop, .modal-content, .modal-header, .modal-footer)
- * 8. [Line 312-355] Toast 提示通知 (.toast-container, .toast, .toast-success, .toast-warning)
- * 9. [Line 357-385] 空狀態展示塊 (.empty-state, .empty-state-icon)
- * 10.[Line 387-420] 工作區次級標籤頁 (.subnav-tabs, .subnav-tab)
+ * 區塊導航索引：身分驗證表單、頭像、徽章、卡片、彈窗、Toast、空狀態、動態清單與留言活動。
  * ============================================================================
  */
-
-/* Top Navigation Bar */
-
-/* Nav Menu Tabs */
-
-/* Mobile User Drawer Section (Hidden on Desktop) */
-
-/* User Auth Badge & Nav Actions */
-
-.user-auth-badge {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.25rem 0.4rem 0.25rem 0.45rem;
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-full);
-  box-shadow: var(--shadow-xs);
-  height: 38px;
-  box-sizing: border-box;
-}
-
-.user-auth-info {
-  display: flex;
-  flex-direction: column;
-  max-width: 110px;
-  overflow: hidden;
-}
-
-.user-auth-name {
-  font-size: 0.825rem;
-  font-weight: 600;
-  color: var(--text-main);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  line-height: 1.1;
-}
-
-.user-auth-role {
-  font-size: 0.68rem;
-  color: var(--text-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  line-height: 1.1;
-}
-
-.btn-logout {
-  padding: 0.25rem 0.55rem;
-  font-size: 0.775rem;
-  color: var(--color-rose-dark);
-  background: var(--color-rose-light);
-  border-radius: var(--radius-full);
-  border: 1px solid rgba(224, 112, 112, 0.25);
-  cursor: pointer;
-  transition: all var(--transition-fast);
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  margin-left: 0.25rem;
-}
-
-.btn-logout:hover {
-  background: color-mix(in srgb, var(--color-rose) 28%, var(--bg-card));
-  border-color: var(--color-rose);
-  transform: translateY(-1px);
-}
 
 /* Authentication Tabs & Forms */
 .auth-tabs {
@@ -96,81 +15,6 @@
   margin-bottom: 1rem;
   border: 1px solid var(--border-subtle);
   gap: 0.35rem;
-}
-
-.auth-tab-btn {
-  flex: 1;
-  padding: 0.5rem 0.75rem;
-  font-size: 0.85rem;
-  font-weight: 500;
-  color: var(--text-secondary);
-  border: none;
-  background: transparent;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  transition: all var(--transition-fast);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.4rem;
-}
-
-.auth-tab-btn:hover {
-  color: var(--text-main);
-  background: rgba(var(--surface-rgb), 0.5);
-}
-
-.auth-tab-btn.active {
-  color: var(--color-sage-dark);
-  background: var(--bg-surface);
-  box-shadow: var(--shadow-xs);
-  font-weight: 600;
-}
-
-.auth-form-panel {
-  display: flex;
-  flex-direction: column;
-}
-
-.auth-demo-hint {
-  margin-top: 1.15rem;
-  padding: 0.75rem 0.85rem;
-  background: var(--color-sage-light);
-  border: 1px solid rgba(107, 143, 119, 0.25);
-  border-radius: var(--radius-md);
-  font-size: 0.775rem;
-  line-height: 1.5;
-  color: var(--text-main);
-}
-
-.auth-demo-hint code {
-  background: rgba(var(--surface-rgb), 0.8);
-  padding: 0.1rem 0.35rem;
-  border-radius: 4px;
-  font-family: monospace;
-  font-size: 0.8rem;
-  color: var(--color-sage-dark);
-}
-
-.avatar-color-radio {
-  width: 22px;
-  height: 22px;
-  border-radius: var(--radius-full);
-  cursor: pointer;
-  display: inline-block;
-  transition: transform var(--transition-fast);
-  border: 2px solid transparent;
-  box-sizing: border-box;
-}
-
-.avatar-color-radio:hover {
-  transform: scale(1.15);
-}
-
-.avatar-color-radio.selected {
-  border-color: var(--text-main);
-  transform: scale(1.15);
-  box-shadow: 0 0 0 1px var(--bg-surface);
 }
 
 /* Avatars */
@@ -200,20 +44,6 @@
   width: 44px;
   height: 44px;
   font-size: 1rem;
-}
-
-.avatar-stack {
-  display: flex;
-  align-items: center;
-}
-
-.avatar-stack .avatar {
-  margin-left: -8px;
-  border: 2px solid var(--bg-surface);
-}
-
-.avatar-stack .avatar:first-child {
-  margin-left: 0;
 }
 
 /* Badges */
@@ -278,31 +108,6 @@
   align-items: center;
   justify-content: space-between;
   margin-bottom: 0.85rem;
-}
-
-/* Progress Bars */
-.progress-bar-container {
-  width: 100%;
-  height: 8px;
-  background-color: var(--bg-subtle);
-  border-radius: var(--radius-full);
-  overflow: hidden;
-  position: relative;
-}
-
-.progress-bar-fill {
-  height: 100%;
-  border-radius: var(--radius-full);
-  background: var(--color-sage);
-  transition: width 0.4s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.progress-bar-fill.warning {
-  background: var(--color-apricot);
-}
-
-.progress-bar-fill.danger {
-  background: var(--color-rose);
 }
 
 /* Modals */
@@ -521,17 +326,9 @@
   margin-bottom: 1.25rem;
 }
 
-/* Sub Navigation Tabs */
-
 /* ============================================================================
    Dynamic Interactive List Component (動態方框元件：＋新增與－刪除)
    ============================================================================ */
-.dynamic-list-wrapper {
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  margin-top: 0.25rem;
-}
 
 .dynamic-list-input-row {
   display: flex;
@@ -548,32 +345,6 @@
 
 .dynamic-list-input-row .form-input {
   flex: 1;
-}
-
-.btn-dynamic-add {
-  width: 38px;
-  height: 38px;
-  flex-shrink: 0;
-  background: var(--color-sage);
-  color: var(--text-inverse);
-  border: none;
-  border-radius: var(--radius-md);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: all var(--transition-fast);
-  box-shadow: var(--shadow-xs);
-}
-
-.btn-dynamic-add:hover {
-  background: var(--color-sage-dark);
-  transform: translateY(-1px);
-  box-shadow: var(--shadow-sm);
-}
-
-.btn-dynamic-add:active {
-  transform: translateY(0);
 }
 
 .dynamic-list-items {
@@ -619,235 +390,15 @@
   box-shadow: var(--shadow-xs);
 }
 
-.dynamic-list-item-bullet {
-  color: var(--color-sage-dark);
-  font-size: 0.9rem;
-  font-weight: 700;
-  flex-shrink: 0;
-}
-
 .dynamic-list-item-text {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.btn-dynamic-remove {
-  width: 38px;
-  height: 38px;
-  flex-shrink: 0;
-  background: var(--color-rose);
-  color: var(--text-inverse);
-  border: none;
-  border-radius: var(--radius-md);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: all var(--transition-fast);
-  box-shadow: var(--shadow-xs);
-}
-
-.btn-dynamic-remove:hover {
-  background: var(--color-rose-dark);
-  transform: translateY(-1px);
-  box-shadow: var(--shadow-sm);
-}
-
-.btn-dynamic-remove:active {
-  transform: translateY(0);
-}
-
-.dynamic-list-empty {
-  font-size: 0.785rem;
-  color: var(--text-muted);
-  padding: 0.4rem 0.2rem;
-  font-style: italic;
-}
-
-/* ============================================================================
-   AI Sparkle Action Buttons (Pastel Minimalist 視覺系統)
-   ============================================================================ */
-.btn-ai-sparkle {
-  background: var(--color-sage-light);
-  color: var(--teal);
-  border: 1px solid var(--border-medium);
-  box-shadow: 0 1px 3px rgba(142, 122, 168, 0.12);
-  font-weight: 600;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.4rem;
-  border-radius: var(--radius-md);
-  padding: 0.35rem 0.75rem;
-  font-size: 0.8rem;
-  cursor: pointer;
-  transition: all var(--transition-fast);
-  white-space: nowrap;
-  user-select: none;
-}
-
-.btn-ai-sparkle:hover {
-  background: var(--bg-hover);
-  color: var(--teal);
-  border-color: var(--border-focus);
-}
-
-.btn-ai-sparkle:disabled,
-.btn-ai-sparkle.loading {
-  opacity: 0.65;
-  cursor: wait;
-  pointer-events: none;
-}
-
-/* ============================================================================
-   12. Notification Center & Bell Component (需求 2: 通知中心與 @提及)
-   ============================================================================ */
-.notification-center-container {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-}
-
-.btn-notification-bell {
-  position: relative;
-  transition: transform var(--transition-fast), background var(--transition-fast);
-}
-
-.btn-notification-bell:hover {
-  background: var(--bg-subtle);
-  transform: scale(1.05);
-}
-
-.notification-badge {
-  position: absolute;
-  top: -2px;
-  right: -2px;
-  background: var(--color-rose, #e07070);
-  color: var(--text-inverse);
-  font-size: 0.65rem;
-  font-weight: 700;
-  min-width: 17px;
-  height: 17px;
-  line-height: 17px;
-  border-radius: var(--radius-full);
-  text-align: center;
-  padding: 0 4px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
-  pointer-events: none;
-}
-
-.notification-dropdown {
-  position: absolute;
-  top: calc(100% + 10px);
-  right: 0;
-  width: 360px;
-  max-width: 90vw;
-  max-height: 480px;
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-lg);
-  display: flex;
-  flex-direction: column;
-  z-index: 1000;
-  overflow: hidden;
-  animation: fadeIn 0.18s ease-out;
-}
-
-.notification-header {
-  padding: 0.75rem 1rem;
-  border-bottom: 1px solid var(--border-subtle);
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  background: var(--bg-subtle);
-}
-
-.notification-list {
-  overflow-y: auto;
-  max-height: 380px;
-  display: flex;
-  flex-direction: column;
-}
-
-.notification-item {
-  padding: 0.75rem 1rem;
-  border-bottom: 1px solid var(--border-subtle);
-  display: flex;
-  gap: 0.65rem;
-  cursor: pointer;
-  transition: background var(--transition-fast);
-}
-
-.notification-item:hover {
-  background: var(--bg-subtle);
-}
-
-.notification-item.unread {
-  background: rgba(107, 143, 119, 0.08);
-}
-
-.notification-item.unread:hover {
-  background: rgba(107, 143, 119, 0.14);
-}
-
-.notification-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--color-sage, #6B8F77);
-  flex-shrink: 0;
-  margin-top: 5px;
-}
-
 /* ============================================================================
    13. Mentions & Task Comments / Activity Log (需求 1 & 2)
    ============================================================================ */
-.mention-autocomplete {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
-  width: 260px;
-  max-height: 200px;
-  overflow-y: auto;
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-lg);
-  z-index: 1050;
-  display: flex;
-  flex-direction: column;
-}
-
-.mention-item {
-  padding: 0.5rem 0.75rem;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-size: 0.85rem;
-  cursor: pointer;
-  transition: background var(--transition-fast);
-}
-
-.mention-item:hover,
-.mention-item.active {
-  background: var(--color-sage-light);
-  color: var(--color-sage-dark);
-  font-weight: 600;
-}
-
-.mention-tag {
-  display: inline-block;
-  background: var(--color-lavender-light, #ede7f6);
-  color: var(--color-lavender-dark, #5e35b1);
-  padding: 0.1rem 0.4rem;
-  border-radius: var(--radius-sm);
-  font-weight: 600;
-  font-size: 0.825rem;
-  margin: 0 0.15rem;
-  border: 1px solid rgba(142, 122, 168, 0.25);
-}
 
 .comment-card {
   display: flex;
@@ -963,27 +514,6 @@
   margin-top: 0.1rem;
 }
 
-.comment-filter-tab {
-  background: var(--bg-subtle);
-  color: var(--text-secondary);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  padding: 0.2rem 0.55rem;
-  font-size: 0.75rem;
-  cursor: pointer;
-}
-
-.comment-filter-tab.active {
-  background: var(--color-sage-light);
-  color: var(--color-sage-dark);
-  border-color: var(--color-sage);
-  font-weight: 600;
-}
-
-/* ==========================================================================
-   Hamburger Menu & Mobile Responsive Styles (RWD 響應式適配)
-   ========================================================================== */
-
 /* ============================================================================
    14. Dynamic List Component (動態清單規範)
    ============================================================================ */
@@ -991,12 +521,6 @@
   display: flex;
   flex-direction: column;
   gap: 0.65rem;
-}
-
-.dynamic-list-input-row {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
 }
 
 .dynamic-list-btn-add {
@@ -1107,61 +631,6 @@
 
 /* --- Mobile Media Queries (<= 768px) --- */
 @media (max-width: 768px) {
-
-  /* Mobile Nav Menu Drawer */
-
-  .user-auth-info {
-    max-width: 80px;
-  }
-
-  .user-auth-name {
-    font-size: 0.775rem;
-  }
-
-  /* Compact Top Navbar Actions on Mobile (避免擠出螢幕或擠壓漢堡按鈕) */
-
-  /* Notification Dropdown on Mobile (防超出畫面左側邊界，固定對齊視窗右側並限制最大寬度) */
-  .notification-dropdown {
-    position: fixed !important;
-    top: calc(var(--header-height) + 8px) !important;
-    right: 12px !important;
-    left: auto !important;
-    width: calc(100vw - 24px) !important;
-    max-width: 360px !important;
-    max-height: 80vh !important;
-    box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.25), 0 8px 10px -6px rgba(0, 0, 0, 0.1) !important;
-    z-index: 1050 !important;
-  }
-
-  .user-auth-badge {
-    padding: 0 !important;
-    border: none !important;
-    background: transparent !important;
-    box-shadow: none !important;
-    height: auto !important;
-  }
-
-  .user-auth-badge .user-auth-info,
-  .user-auth-badge .btn-logout {
-    display: none !important;
-  }
-
-  .user-auth-badge .avatar {
-    width: 32px;
-    height: 32px;
-    font-size: 0.85rem;
-  }
-
-  #btn-nav-login {
-    display: none !important;
-  }
-
-  /* Mobile Drawer User Profile */
-
-  #btn-mobile-logout {
-    margin-left: auto;
-  }
-
   /* Modals on Mobile Devices (自適應螢幕置中與內部垂直滾動防溢出) */
   .modal-backdrop {
     padding: 0.75rem !important;
@@ -1216,8 +685,7 @@
     white-space: nowrap !important;
   }
 
-  .modal-header .badge,
-  #detail-task-status-badge {
+  .modal-header .badge {
     white-space: nowrap !important;
     flex-shrink: 0 !important;
     word-break: keep-all !important;

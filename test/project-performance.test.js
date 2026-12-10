@@ -66,7 +66,7 @@ test('schema upgrades and project hot paths', async t => {
       body: body && JSON.stringify(body)
     });
   }
-  await t.test('summaries and detail retain membership and personal contribution scope', async () => {
+  await t.test('project list and detail enforce membership and omit retired fields', async () => {
     assert.deepEqual((await (await request('/projects', 'empty')).json()).projects, []);
     assert.equal((await request('/projects/' + project, 'empty')).status, 403);
     const [summary] = (await (await request('/projects', member)).json()).projects;
@@ -76,7 +76,14 @@ test('schema upgrades and project hot paths', async t => {
       await apiDb.prepare('INSERT INTO invisible_contributions (id, project_id, user_id, hours, category, date) VALUES (?, ?, ?, 1, ?, ?)').run(id, project, id, 'test', '2026-01-01');
     }
     const detail = (await (await request('/projects/' + project, member)).json()).project;
-    assert.deepEqual(detail.invisibleContributions.map(item => item.memberId), [member]);
+    assert.equal(detail.tasks.length, summary.taskCount);
+    for (const field of ['invisibleContributions', 'collaborationNotes', 'aiLogs', 'aiRecommendationLogs']) {
+      assert.ok(!(field in detail));
+    }
+    for (const retiredPath of [`/projects/${project}/notes`, `/projects/${project}/ai-logs`,
+      '/ai/generate-checklist', '/ai/generate-keywords']) {
+      assert.equal((await request(retiredPath, member, {})).status, 404);
+    }
   });
 
   const comments = '/tasks/task_001/comments';

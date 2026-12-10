@@ -532,7 +532,6 @@ export const useProjectStore = defineStore('project', () => {
           }
           task.status = 'done';
           task.progress = 100;
-          uiStore.fireConfetti();
           await saveTask(task);
           uiStore.showToast(`任務「${task.title}」已正式結案！🎉`, 'success');
           return true;
@@ -637,7 +636,6 @@ export const useProjectStore = defineStore('project', () => {
     task.status = targetStatus;
     if (targetStatus === 'done') {
       task.progress = 100;
-      uiStore.fireConfetti();
     }
 
     await saveTask(task);
@@ -699,7 +697,6 @@ export const useProjectStore = defineStore('project', () => {
       if (result === 'rejected') {
         uiStore.showToast(`任務「${task.title}」已退回修改。`, 'warning');
       } else if (response.task.status === 'done') {
-        uiStore.fireConfetti();
         uiStore.showToast(`全員審核通過！任務「${task.title}」已結案。`, 'success');
       } else {
         uiStore.showToast('已記錄您的核准，其他組員仍可繼續審核。', 'info');

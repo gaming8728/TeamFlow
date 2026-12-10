@@ -2,17 +2,10 @@
  * ============================================================================
  * 模組名稱：前後端整合全端伺服器 (Fullstack Application Server & REST API)
  * 檔案路徑：server.js
- * 核心職責：整合 Node.js 原生 HTTP 伺服器、靜態前端資源託管、SQLite 資料庫 (node:sqlite)
+ * 核心職責：整合 Node.js 原生 HTTP 伺服器、靜態前端資源託管、Turso 資料庫（libSQL）
  *          以及完整的 RESTful API 端點 (使用者 bcrypt 註冊/登入驗證、專案與任務 CRUD、權限隔離)。
  * 
- * 區塊導航索引 (Block Navigation Index)：
- * 1. [Line 25-50]  模組匯入、常數定義 (PORT: 5173, MIME_TYPES) 與 DB 連線
- * 2. [Line 52-95]  共用工具函式 (parseJsonBody, sendJson, getAuthUser, sanitizeUser)
- * 3. [Line 97-200] 身份驗證 API 路由 (/api/auth/register, /api/auth/login, /api/auth/me, /api/auth/logout)
- * 4. [Line 202-360]專案管理 API 路由 (GET /api/projects, POST /api/projects, GET /api/projects/:id, PUT, DELETE, join)
- * 5. [Line 362-460]任務管理 API 路由 (POST /api/projects/:id/tasks, PUT /api/tasks/:id, DELETE /api/tasks/:id)
- * 6. [Line 462-520]階段分區與留言 API 路由 (/api/projects/:id/phases, notes)
- * 7. [Line 522-570]前端靜態資源託管 (MIME-type 映射、SPA 路由 Fallback) 與伺服器監聽啟動
+ * 區塊導航索引：共用工具、專題資料組裝、即時同步、handleRequest 的 API 路由與靜態檔案託管。
  * ============================================================================
  */
 
@@ -22,7 +15,7 @@ const path = require('path');
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const { db, initSchema } = require('./server/db.js');
-const { generateJson, generatePhases, generateTasks } = require('./server/gemini');
+const { generatePhases, generateTasks } = require('./server/gemini');
 const googleAuth = require('./server/google-auth');
 const grades = require('./server/conversation-grades');
 const moruLinks = require('./server/moru-links');
@@ -104,154 +97,6 @@ function sendJson(res, statusCode, data, headers = {}) {
     ...headers
   });
   res.end(JSON.stringify(data));
-}
-
-/**
- * ============================================================================
- * AI 大模型動態生成服務 (Gemini API & Dynamic Semantic Engine)
- * ============================================================================
- */
-async function callGeminiApi(prompt, systemInstruction, apiKey) {
-  // Checklist and keyword suggestions retain their existing local fallback.
-  try {
-    return await generateJson(prompt, systemInstruction, { apiKey });
-  } catch {
-    return null;
-  }
-}
-
-/**
- * 智慧動態生成任務檢查清單 (依據任務標題、所屬分區與任務說明) (需求 9)
- */
-async function generateChecklistDynamic(taskTitle, taskDescription, phaseTitle, phaseGoal, apiKey = null) {
-  const prompt = `你是敏捷專案的技術主管。針對以下任務：
-任務名稱：「${taskTitle}」
-所屬分區：「${phaseTitle || '專案分區'}」
-分區目標：「${phaseGoal || '達成階段里程碑'}」
-任務說明：「${taskDescription || '無特別說明'}」
-
-請針對此任務的技術與驗收細節，拆解出 3 到 6 項條理分明、可獨立勾選執行的步驟檢查清單 (Checklist items)。
-每項檢查清單應為精簡的具體行動敘述（例如：「定義資料表關聯與建立索引結構」或「完成高保真 Mockup 並匯出設計元件標記」）。
-
-請嚴格輸出符合以下 JSON 格式：
-{
-  "checklist": [
-    "步驟一...",
-    "步驟二...",
-    "步驟三...",
-    "步驟四..."
-  ]
-}`;
-
-  const aiResult = await callGeminiApi(prompt, '你是一名嚴謹的技術指導，產出繁體中文 JSON 檢查清單。', apiKey);
-  if (aiResult && Array.isArray(aiResult.checklist) && aiResult.checklist.length > 0) {
-    return aiResult.checklist;
-  }
-
-  // 本地高階語意動態生成
-  const cleanTitle = (taskTitle || '任務實作').trim();
-  const fullContext = cleanTitle + ' ' + (taskDescription || '');
-  const isDesign = /(設計|ui|ux|介面|原型|figma|視覺)/i.test(fullContext);
-  const isBackend = /(api|後端|資料庫|sql|伺服器|架構|模組)/i.test(fullContext);
-  const isFrontend = /(前端|畫面|組件|css|html|畫面|點擊)/i.test(fullContext);
-  const isSpec = /(規格|需求|訪談|調研|文件|手冊|報告)/i.test(fullContext);
-
-  if (isDesign) {
-    return [
-      `梳理「${cleanTitle}」的目標使用者流程與視覺層級規範`,
-      `於 Figma 建立標準色票、字型階層與可複用組件庫`,
-      `繪製高保真操作畫面並配置元件懸浮與點擊互動狀態`,
-      `執行組內同儕介面走查，針對反饋微調間距與易讀性`,
-      `匯出標註規格與切圖資源，登錄交付連結`
-    ];
-  }
-
-  if (isBackend) {
-    return [
-      `確認「${cleanTitle}」之資料欄位模型與 API 請求/回應規格`,
-      `撰寫關聯資料表 Schema，配置索引約束與外鍵關聯`,
-      `實作後端 Controller 與 Service 業務處理邏輯`,
-      `加入邊界條件檢核、防呆機制與標準錯誤代碼`,
-      `執行本機端到端 API 呼叫測試並驗證回應結構`
-    ];
-  }
-
-  if (isFrontend) {
-    return [
-      `分析「${cleanTitle}」所需的前端狀態流轉與視覺佈局結構`,
-      `編寫語意化 HTML 骨幹並套用響應式 CSS 樣式規範`,
-      `封裝資料綁定與事件監聽處理器，接入非同步 API`,
-      `驗證跨尺寸裝置 (手機/平板/桌面) 排版一致性`,
-      `測試極端長文字與空狀態視覺呈現`
-    ];
-  }
-
-  if (isSpec) {
-    return [
-      `收集與歸納「${cleanTitle}」的利害關係人需求要點`,
-      `撰寫條理清晰的章節大綱與專案功能邊界說明`,
-      `繪製輔助示意圖表 (如流程圖、時序圖或線框圖)`,
-      `組織小組共同檢閱會議並修正模糊用詞`,
-      `定稿文件版本並匯出標準 PDF/Markdown 交付成果`
-    ];
-  }
-
-  return [
-    `確認「${cleanTitle}」之先備規格要求與驗收指標`,
-    `擬定詳細執行步驟並準備所需之工具與參考資源`,
-    `落實核心工作項目並進行階段性自我功能檢視`,
-    `排查潛在異常與邊界問題，確保符合小組品質水準`,
-    `上傳成果交付物或檔案連結，提請組員雙軌審查`
-  ];
-}
-
-/**
- * 智慧動態生成所需專長關鍵字 (依據任務內容與說明) (需求 10)
- */
-async function generateKeywordsDynamic(taskTitle, taskDescription, phaseTitle = '', apiKey = null) {
-  const prompt = `你是技術主管。針對以下任務：
-任務名稱：「${taskTitle}」
-任務說明：「${taskDescription || ''}」
-所屬分區：「${phaseTitle || ''}」
-
-請分析此任務所需的最核心 2 到 4 項專業技能關鍵字標籤（例如：["UI設計", "Figma", "使用者研究"] 或 ["Node.js", "RESTful API", "資料庫設計"]）。
-請嚴格輸出符合以下 JSON 格式：
-{
-  "keywords": ["技能一", "技能二", "技能三"]
-}`;
-
-  const aiResult = await callGeminiApi(prompt, '你是一名資深專案技術主管，產出繁體中文 JSON 關鍵字陣列。', apiKey);
-  if (aiResult && Array.isArray(aiResult.keywords) && aiResult.keywords.length > 0) {
-    return aiResult.keywords;
-  }
-
-  // 本地高階語意動態技能擷取
-  const text = `${taskTitle} ${taskDescription} ${phaseTitle}`.toLowerCase();
-  const skillDict = [
-    { name: 'UI設計', pattern: /(ui|介面|版面|視覺|排版)/i },
-    { name: 'UX研究', pattern: /(ux|體驗|易用性|旅程|調研|訪談)/i },
-    { name: 'Figma', pattern: /(figma|原型|mockup|prototype)/i },
-    { name: '前端開發', pattern: /(前端|frontend|html|css|javascript|vue|react)/i },
-    { name: '後端開發', pattern: /(後端|backend|server|伺服器|node|express|python)/i },
-    { name: 'API設計', pattern: /(api|rest|crud|端點|串接)/i },
-    { name: '資料庫', pattern: /(資料庫|sql|sqlite|schema|erd|關聯)/i },
-    { name: '測試驗收', pattern: /(測試|test|驗收|qa|除錯|debug)/i },
-    { name: '規格制定', pattern: /(規格|srs|需求|分析|架構)/i },
-    { name: '專案管理', pattern: /(專案|進度|時程|甘特圖|協調)/i },
-    { name: '簡報文檔', pattern: /(簡報|文檔|報告|手冊|展示|slide)/i },
-    { name: '雲端部署', pattern: /(部署|雲端|上線|devops|docker|環境)/i }
-  ];
-
-  const matched = [];
-  skillDict.forEach(s => {
-    if (s.pattern.test(text)) matched.push(s.name);
-  });
-
-  if (matched.length === 0) {
-    matched.push('專案實作', '團隊協同');
-  }
-
-  return matched.slice(0, 4);
 }
 
 function sanitizeUser(userRow) {
@@ -439,7 +284,7 @@ async function readBatch(statements) {
  */
 async function getFullProject(projectId, requestingUserId = null) {
 
-  const [[projectRow], memberRows, phaseRows, taskRows, noteRows, aiLogRows] = await readBatch([
+  const [[projectRow], memberRows, phaseRows, taskRows] = await readBatch([
     { sql: 'SELECT p.*, c.school_id FROM projects p LEFT JOIN school_classes c ON c.id = p.class_id WHERE p.id = ?', args: [projectId] },
     { sql: `
       SELECT u.id, u.name, u.email, u.avatar, u.avatar_color,
@@ -453,9 +298,7 @@ async function getFullProject(projectId, requestingUserId = null) {
       ORDER BY pm.joined_at ASC
     `, args: [projectId] },
     { sql: 'SELECT * FROM phases WHERE project_id = ? ORDER BY phase_order ASC', args: [projectId] },
-    { sql: 'SELECT * FROM tasks WHERE project_id = ? ORDER BY created_at DESC', args: [projectId] },
-    { sql: 'SELECT * FROM collaboration_notes WHERE project_id = ? ORDER BY created_at DESC', args: [projectId] },
-    { sql: 'SELECT * FROM ai_logs WHERE project_id = ? ORDER BY created_at DESC', args: [projectId] }
+    { sql: 'SELECT * FROM tasks WHERE project_id = ? ORDER BY created_at DESC', args: [projectId] }
   ]);
 
   if (!projectRow) return null;
@@ -505,24 +348,6 @@ async function getFullProject(projectId, requestingUserId = null) {
     updatedAt: t.updated_at
   }));
 
-  const collaborationNotes = noteRows.map(n => ({
-    id: n.id,
-    projectId: n.project_id,
-    author: n.author_name,
-    content: n.content,
-    createdAt: n.created_at
-  }));
-
-  const aiLogs = aiLogRows.map(l => ({
-    id: l.id,
-    projectId: l.project_id,
-    actionType: l.action_type,
-    title: l.title,
-    summary: l.summary,
-    details: JSON.parse(l.details_json || '{}'),
-    createdAt: l.created_at
-  }));
-
   const taskCount = tasks.length;
   const doneTasksCount = tasks.filter(t => t.status === 'done').length;
   const progress = taskCount > 0 ? Math.round((doneTasksCount / taskCount) * 100) : 0;
@@ -546,10 +371,7 @@ async function getFullProject(projectId, requestingUserId = null) {
     progress,
     members,
     phases,
-    tasks,
-    collaborationNotes,
-    aiLogs,
-    aiRecommendationLogs: aiLogs
+    tasks
   };
 }
 
@@ -1175,9 +997,6 @@ async function handleRequest(req, res) {
           return;
         }
         delete project.inviteCode;
-        delete project.collaborationNotes;
-        project.aiLogs = [];
-        project.aiRecommendationLogs = [];
         project.canManagePhases = false;
         for (const member of project.members) delete member.email;
         if (role === 'admin') {
@@ -2579,35 +2398,6 @@ async function handleRequest(req, res) {
         return;
       }
 
-      // 13. Collaboration Notes: Add
-      const notesMatch = pathname.match(/^\/api\/projects\/([^/]+)\/notes$/);
-      if (notesMatch && method === 'POST') {
-        const projId = notesMatch[1];
-        if (!(await userHasProjectAccess(authUser.id, projId))) {
-          sendJson(res, 403, { success: false, error: '無權限操作！' });
-          return;
-        }
-        const body = await parseJsonBody(req);
-        const { content } = body;
-        const noteId = 'note_' + crypto.randomBytes(6).toString('hex');
-        const now = new Date().toISOString();
-
-        await db.prepare(`
-          INSERT INTO collaboration_notes (id, project_id, user_id, author_name, content, created_at)
-          VALUES (?, ?, ?, ?, ?, ?)
-        `).run(
-          noteId,
-          projId,
-          authUser.id,
-          authUser.name,
-          content ? content.trim() : '',
-          now
-        );
-
-        sendJson(res, 201, { success: true, message: '留言已發佈！' });
-        return;
-      }
-
       // 13.5 Project Member Profile Update: PUT /api/projects/:id/members/:userId (需求 4 & 5)
       const memberUpdateMatch = pathname.match(/^\/api\/projects\/([^/]+)\/members\/([^/]+)$/);
       if (memberUpdateMatch && method === 'PUT') {
@@ -2653,36 +2443,6 @@ async function handleRequest(req, res) {
         return;
       }
 
-      // 13.6 AI History Logs: Add /api/projects/:id/ai-logs (需求 7)
-      const aiLogsMatch = pathname.match(/^\/api\/projects\/([^/]+)\/ai-logs$/);
-      if (aiLogsMatch && method === 'POST') {
-        const projId = aiLogsMatch[1];
-        if (!(await userHasProjectAccess(authUser.id, projId))) {
-          sendJson(res, 403, { success: false, error: '無權限記錄此專案 AI 歷程！' });
-          return;
-        }
-        const body = await parseJsonBody(req);
-        const { actionType, title, summary, details } = body;
-        const logId = 'ailog_' + crypto.randomBytes(6).toString('hex');
-        const now = new Date().toISOString();
-
-        await db.prepare(`
-          INSERT INTO ai_logs (id, project_id, action_type, title, summary, details_json, created_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?)
-        `).run(
-          logId,
-          projId,
-          actionType || 'ai_action',
-          title || 'AI 操作紀錄',
-          summary || '',
-          JSON.stringify(details || {}),
-          now
-        );
-
-        sendJson(res, 201, { success: true, logId });
-        return;
-      }
-
       const aiPlanRoutes = ['/api/ai/generate-phases', '/api/ai/generate-tasks', '/api/ai/generate-all-tasks'];
       if (method === 'POST' && aiPlanRoutes.includes(pathname)) {
         const { projectId, phaseId } = await parseJsonBody(req);
@@ -2718,37 +2478,6 @@ async function handleRequest(req, res) {
         return;
       }
 
-      // 16. AI Dynamic Generation: Checklist /api/ai/generate-checklist (需求 9)
-      if (pathname === '/api/ai/generate-checklist' && method === 'POST') {
-        const body = await parseJsonBody(req);
-        const { taskTitle, taskDescription, phaseTitle, phaseGoal, apiKey } = body;
-
-        const checklist = await generateChecklistDynamic(
-          (taskTitle || '').trim() || '任務實作',
-          (taskDescription || '').trim(),
-          (phaseTitle || '').trim(),
-          (phaseGoal || '').trim(),
-          apiKey
-        );
-        sendJson(res, 200, { success: true, checklist });
-        return;
-      }
-
-      // 17. AI Dynamic Generation: Keywords /api/ai/generate-keywords (需求 10)
-      if (pathname === '/api/ai/generate-keywords' && method === 'POST') {
-        const body = await parseJsonBody(req);
-        const { taskTitle, taskDescription, phaseTitle, apiKey } = body;
-
-        const keywords = await generateKeywordsDynamic(
-          (taskTitle || '').trim() || '任務',
-          (taskDescription || '').trim(),
-          (phaseTitle || '').trim(),
-          apiKey
-        );
-        sendJson(res, 200, { success: true, keywords });
-        return;
-      }
-
       // 404 for Unknown API
       sendJson(res, 404, { success: false, error: `API endpoint ${method} ${pathname} not found` });
       return;
@@ -2772,9 +2501,7 @@ async function handleRequest(req, res) {
   let reqPath = pathname;
   if (reqPath === '/') reqPath = '/index.html';
 
-  const distDir = path.join(__dirname, 'dist');
-  const hasDist = fs.existsSync(distDir) && fs.existsSync(path.join(distDir, 'index.html'));
-  const staticRoot = hasDist ? distDir : __dirname;
+  const staticRoot = path.join(__dirname, 'dist');
 
   const filePath = path.join(staticRoot, reqPath);
   const ext = path.extname(filePath).toLowerCase();
@@ -2817,7 +2544,6 @@ if (require.main === module) {
   server.listen(PORT, '0.0.0.0', () => {
     console.log(`[TeamFlow Server] Running with Turso (libSQL) Cloud Database:`);
     console.log(`  - Local:   http://localhost:${PORT}/`);
-    console.log(`  - Network: http://192.168.1.105:${PORT}/`);
   });
 }
 

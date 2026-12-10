@@ -1,1 +1,0 @@
-{"name":"TeamFlow 小組專案協作與任務分工追蹤平台","short_name":"TeamFlow","description":"視覺化小組專案協作、工時負荷統計與任務進度追蹤平台","start_url":"/","display":"standalone","background_color":"#F4F8F5","theme_color":"#4A7C59","lang":"en","scope":"/","orientation":"portrait-primary","icons":[{"src":"/pwa-icon.svg","sizes":"192x192 512x512","type":"image/svg+xml","purpose":"any maskable"}]}

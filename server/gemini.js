@@ -11,8 +11,8 @@ function geminiModel() {
   return process.env.GEMINI_MODEL?.trim() || DEFAULT_MODEL;
 }
 
-async function generateJson(prompt, systemInstruction, { schema, apiKey, model = geminiModel(), timeoutMs = 20_000 } = {}) {
-  const key = apiKey || process.env.GEMINI_API_KEY?.trim() || process.env.GOOGLE_API_KEY?.trim();
+async function generateJson(prompt, systemInstruction, { schema, model = geminiModel(), timeoutMs = 20_000 } = {}) {
+  const key = process.env.GEMINI_API_KEY?.trim() || process.env.GOOGLE_API_KEY?.trim();
   if (!key) throw generationError('尚未設定 Gemini API 金鑰，請聯絡管理員。', 503);
 
   const signal = AbortSignal.timeout(timeoutMs);

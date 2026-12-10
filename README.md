@@ -21,7 +21,7 @@
 
 ### 正式部署（Vercel 與 Turso）
 
-Vercel 依 `vercel.json` 執行 `npm run build`，並以 `dist/` 提供前端。`/api/*` 由 Vercel Function `api/[...all].js` 轉交 `server.js` 的共用處理器，再透過 `server/db.js` 連到 Turso。
+Vercel 依 `vercel.json` 執行 `npm run build`，並以 `dist/` 提供前端。`dist/` 由 Vite 產生，Git 會忽略此目錄。`/api/*` 由 Vercel Function `api/[...all].js` 轉交 `server.js` 的共用處理器，再透過 `server/db.js` 連到 Turso。
 
 在 Vercel 專案的 **Settings → Environment Variables** 中，為 **Production** 設定 `TURSO_DATABASE_URL` 與 `TURSO_AUTH_TOKEN`。變更會套用到下一次部署。若使用 Preview 部署，替 **Preview** 設定該環境專用的資料庫網址和權杖。兩項變數都是必填，缺少任一項時，後端會在建立連線前停止。
 

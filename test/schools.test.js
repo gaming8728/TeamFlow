@@ -15,6 +15,7 @@ test('school migration preserves existing project rows', async () => {
       CREATE TABLE users (id TEXT PRIMARY KEY);
       CREATE TABLE projects (id TEXT PRIMARY KEY, title TEXT);
       INSERT INTO projects VALUES ('old-project', 'Existing group');
+      CREATE TABLE notifications (id TEXT PRIMARY KEY);
       CREATE TABLE teamflow_schema_v2 (version INTEGER PRIMARY KEY);
     `);
     await initSchema();
@@ -176,7 +177,7 @@ test('school onboarding, classroom assignments and student project boundaries', 
     assert.equal(independent.classId, null);
     assert.equal(independent.schoolId, null);
     for (const member of ['other-class', 'teacher', 'outsider']) {
-      await request('/projects/join', member, { inviteCode: group.inviteCode }, 'POST', 404);
+      await request('/projects/join', member, { inviteCode: group.inviteCode }, 'POST', 403);
     }
     await request('/projects/join', 'student', { inviteCode: group.inviteCode }, 'POST', 200);
     await request('/projects/join', 'student', { inviteCode: group.inviteCode }, 'POST', 200);
@@ -251,7 +252,8 @@ test('school onboarding, classroom assignments and student project boundaries', 
     await request(workspacePath, 'other-teacher', undefined, 'GET', 403);
     const { notifications } = await request('/notifications', 'student');
     assert.ok(notifications.some(item => item.taskId === task.id && item.senderId === 'teacher'));
-    await request(commentsPath + '/' + comment.id, 'teacher', undefined, 'DELETE', 403);
+    await request(commentsPath + '/' + discussion.comments[0].id, 'teacher', undefined, 'DELETE', 403);
+    await request(commentsPath + '/' + comment.id, 'teacher', undefined, 'DELETE', 200);
     await request(viewPath, 'teacher', { title: 'Cannot edit' }, 'PUT', 405);
     await request(`/projects/${group.id}`, 'teacher', { title: 'Cannot edit' }, 'PUT', 403);
     await request(`/tasks/${task.id}`, 'teacher', { title: 'Cannot edit' }, 'PUT', 403);

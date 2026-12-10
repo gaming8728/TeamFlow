@@ -102,20 +102,12 @@
 .school-member-list li > div { flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; }
 .school-member-list small { display: block; color: var(--text-muted); }
 .school-member-list .school-member-error { flex-basis: 100%; color: var(--color-danger); }
-.school-admin-forms, .school-class-detail, .school-observation, .school-invite-result {
+.school-admin-forms, .school-class-detail, .school-observation {
   display: grid;
   min-width: 0;
   gap: 12px;
 }
 .school-admin-forms { grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); }
-.school-invite-result {
-  padding: 12px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  background: var(--bg-subtle);
-}
-.school-invite-result .form-label { margin: 0; }
-.school-invite-result input { font-family: var(--font-mono); }
 .school-class-layout {
   display: grid;
   grid-template-columns: minmax(154px, 200px) minmax(0, 1fr);
@@ -227,7 +219,7 @@
   border-radius: var(--radius-lg);
   background: var(--bg-card);
 }
-.class-roster summary, .school-project-task summary {
+.class-roster summary {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -239,8 +231,8 @@
   cursor: pointer;
   overflow-wrap: anywhere;
 }
-:is(.class-roster, .school-project-task) summary::-webkit-details-marker { display: none; }
-:is(.class-roster, .school-project-task) summary::after {
+.class-roster summary::-webkit-details-marker { display: none; }
+.class-roster summary::after {
   content: "";
   width: 7px;
   height: 7px;
@@ -250,7 +242,7 @@
   border-width: 0 1.5px 1.5px 0;
   transform: rotate(45deg);
 }
-:is(.class-roster, .school-project-task)[open] summary::after { transform: rotate(225deg); }
+.class-roster[open] summary::after { transform: rotate(225deg); }
 .class-roster-body { display: grid; gap: 12px; padding: 4px 14px 14px; }
 @media (max-width: 720px) {
   .school-class-layout { grid-template-columns: minmax(0, 1fr); }

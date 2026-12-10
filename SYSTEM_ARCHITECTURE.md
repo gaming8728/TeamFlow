@@ -16,12 +16,10 @@ TeamFlow/
 ├── tsconfig.json                 # TypeScript 編譯與路徑映射
 ├── index.html                    # SPA 單頁面進入點 (<div id="app"></div>)
 ├── server.js                     # 全端整合 RESTful API 與 dist/ 靜態資源託管伺服器
-├── api/                          # Vercel 請求入口，轉交 server.js 處理
+├── api/                          # [...all].js將 Vercel 請求轉交 server.js
 │
 ├── server/                       # 後端資料庫引擎
 │   └── db.js                     # Turso (libSQL) 雲端關聯資料庫連線、Schema 與非同步查詢驅動器
-├── data/                         # 舊版 SQLite 本機資料目錄
-│
 ├── css/                          # Precision Teal 視覺設計系統
 │   ├── variables.css             # 深淺色、色階、排版、圓角及動態設計變數
 │   ├── shell.css                 # 桌面側欄、頂部列與手機底部導覽
@@ -33,7 +31,7 @@ TeamFlow/
 │
 ├── src/                          # 【核心前端】Vue 3 + Vite + TypeScript 前端模組架構
 │   ├── main.ts                   # 應用程式進入點 (createApp, Pinia, Vue Router, 全域樣式注入)
-│   ├── App.vue                   # 根組件 (Navbar, RouterView, 全域彈窗容器, Toast, Confetti)
+│   ├── App.vue                   # 根組件 (Navbar, RouterView, 全域彈窗容器, Toast, Moru 聊天)
 │   ├── types/                    # TypeScript 型態定義 (User, Project, Task, Phase, Member)
 │   │   └── index.ts              # 集中定義全系統資料契約與狀態常數
 │   ├── api/                      # RESTful API 客戶端 (Bearer 認證自動注入、端點封裝)
@@ -41,21 +39,21 @@ TeamFlow/
 │   ├── stores/                   # Pinia 集中狀態管理
 │   │   ├── auth.ts               # 使用者認證 Store (Token, 登入/註冊/登出, 權限判定)
 │   │   ├── project.ts            # 專案與任務 Store (CRUD, 權限隔離, 狀態自動校正, SSE 即時同步)
-│   │   └── ui.ts                 # 介面回饋 Store (彈窗狀態, 微通知, 彩帶動畫觸發)
+│   │   └── ui.ts                 # 介面回饋 Store (彈窗狀態、通知與介面偏好)
 │   ├── router/                   # Vue Router 路由系統
 │   │   └── index.ts              # (/projects, /board, /tasks, /dashboard, /my-tasks, /profile, /login)
 │   ├── components/               # 可複用 UI 組件庫
 │   │   ├── layout/               # 頁面骨幹組件 (Navbar, WorkspaceHeader, NotificationsDropdown)
 │   │   ├── modals/               # 模態彈窗 (TaskDetailModal, TaskFormModal, PhaseFormModal, etc.)
 │   │   ├── kanban/               # 看板組件 (KanbanBoard, KanbanCard, 觸控拖曳)
-│   │   └── common/               # 通用反饋 (ToastContainer, ConfettiCanvas)
+│   │   └── common/               # 共用元件 (ToastContainer、MoruPet、ChatWidget 等)
 │   └── views/                    # 獨立路由頁面 (ProjectsView, KanbanView, TasksView, etc.)
 │
-├── dist/                         # Vite 生產環境優化打包產物目錄 (由 server.js 自動優先託管)
+├── dist/                         # Vite 建置產物，由 server.js 或 Vercel 託管，Git 忽略
 │   ├── index.html                # 壓縮優化之 SPA HTML 產物
 │   └── assets/                   # JS Chunks 與 CSS Bundle
 │
-└── archive/                      # 歷史舊版封存目錄 (不參與生產運行)
+└── archive/                      # 本機舊版封存目錄（若有保存）
     └── legacy_vanilla/           # 舊版原生前端 (Vanilla JS) 歷史檔案封存區
         ├── README.md             # 封存說明文件
         ├── index.vanilla.html    # 舊版單頁 HTML 結構
@@ -73,12 +71,12 @@ TeamFlow/
 | `server/db.js` | 資料庫引擎 | 連線 Turso，初始化關聯資料表（users、projects、tasks、sessions 等）及示範資料 | `@libsql/client`, `bcryptjs` |
 | `api/` | Vercel API 入口 | Vercel 將 `/api/*` 轉送至 `api/[...all].js`，由 `server.js` 的共用處理器回應 | `vercel.json`, `server.js` |
 | `src/main.ts` | 前端啟動主檔 | 初始化 Vue 3 應用、註冊 Pinia 與 Vue Router、引入全域 CSS 設計系統 | `vue`, `pinia`, `vue-router` |
-| `src/App.vue` | 前端根組件 | 佈局 Navbar、`<router-view>`、集中掛載 7 大全域彈窗、Toast 通知容器與彩帶 Canvas | `vue-router`, 各彈窗組件 |
+| `src/App.vue` | 前端根組件 | 佈局 Navbar、`<router-view>`、集中掛載全域彈窗、Toast 通知容器與 Moru 聊天入口 | `vue-router`, 各彈窗組件 |
 | `src/types/index.ts` | 型態常數契約 | `User`, `Project`, `Task`, `Phase`, `TASK_STATUS_CONFIG`, `TASK_PRIORITY_CONFIG` 等 | 無 |
 | `src/api/index.ts` | 前端 API 客戶端 | 集中封裝 `/api/*` REST 請求、管理 Token 與 401 攔截跳轉 | 原生 Fetch API |
 | `src/stores/auth.ts` | 認證狀態 Store | 管理 Token、目前登入者、登入/註冊/登出、個人檔案修改 | `api`, `uiStore` |
 | `src/stores/project.ts` | 專案狀態 Store | 專案與任務 CRUD、生命週期自動校正、SSE 即時協同同步與輪詢備援 | `api`, `uiStore`, `authStore` |
-| `src/stores/ui.ts` | UI 互動 Store | 全域 Toast 訊息堆疊、彈窗開關控制 (`activeModal`)、彩帶發射觸發 | 無 |
+| `src/stores/ui.ts` | UI 互動 Store | 全域 Toast 訊息堆疊、彈窗開關控制 (`activeModal`) 與介面偏好 | 無 |
 | `src/router/index.ts` | 前端路由引擎 | 歷史紀錄路由設定、路由守衛（Auth Guard 阻斷未登入存取） | `vue-router`, `authStore` |
 | `src/views/ProjectsView.vue` | 專案總覽頁 | 登入者參與專案列表、建立/加入專案、加權完成進度、成員大頭貼 | `projectStore`, `uiStore` |
 | `src/views/KanbanView.vue` | 任務看板頁 | 6 欄看板（含拖曳、手機版單欄滑動切換、快速流轉按鈕） | `projectStore`, `uiStore` |
@@ -91,9 +89,9 @@ TeamFlow/
 | `src/views/AuthView.vue` | 登入與註冊頁 | 登入/註冊模式切換、展示帳號快捷填入按鈕 | `authStore`, `uiStore` |
 | `css/variables.css` | 設計變數 | Precision Teal 深淺主題、字體、陰影、圓角與間距 | 無 |
 | `css/base.css` | 基礎樣式 | 標籤重置、滾動條樣式、按鈕 (`.btn-primary`, `.btn-secondary`)、表單控制項 | `variables.css` |
-| `css/components.css` | 組件樣式 | `.navbar`, `.user-auth-badge`, `.btn-logout`, `.avatar`, `.badge`, `.card`, `.modal-*`, `.toast-*` | `variables.css` |
+| `css/components.css` | 組件樣式 | `.avatar`、`.badge`、`.card`、`.modal-*`、`.toast-*` | `variables.css` |
 | `css/views.css` | 視圖樣式 | 專案卡片佈局、儀表板格線 (`.dashboard-grid`)、看板網格 (`.kanban-board-container`) | `variables.css` |
-| `css/animations.css` | 動畫效果 | `@keyframes pulseHelp`, `@keyframes toastSlideIn`, `#confetti-canvas` | `variables.css` |
+| `css/animations.css` | 動畫效果 | `@keyframes toastSlideIn`、卡關標示、路由過渡 | `variables.css` |
 
 ---
 
@@ -106,7 +104,7 @@ TeamFlow/
 | `teamflow_4` | `teamflow_mobile_3` | `/profile` 個人中心 |
 | `teamflow_3` | `teamflow_mobile_4` | `/login` 登入、註冊及 Google 綁定確認 |
 
-`/moru/connect`、編輯與加入專案的表單、通知、3D 路線圖及對話證據評分沿用共用色階、間距和控制項。任務清單預設依分區分組，兩種分組方式共用任務列，桌面右側顯示選取任務的狀態、資料與檢查清單。完整任務詳情可開啟工時、留言和編輯。分組方式、篩選與 AI 生成可在「篩選與分區管理」操作。
+`/moru/connect`、編輯與加入專案的表單、通知及對話證據評分沿用共用色階、間距和控制項。任務清單預設依分區分組，兩種分組方式共用任務列，桌面右側顯示選取任務的狀態、資料與檢查清單。完整任務詳情可開啟工時、留言和編輯。分組方式、篩選與 AI 生成可在「篩選與分區管理」操作。
 
 ## 🔄 任務生命週期流轉與狀態校正 (Task Status Lifecycle)
 
@@ -118,7 +116,7 @@ flowchart LR
     F -->|"🤝 排除障礙"| C
     C -->|"📤 提交成果審核"| D["待審核 (Review)<br/>雙軌審核機制把關"]
     D -->|"↩️ 退回修改 (附改善建議)"| C
-    D -->|"✓ 審核通過結案"| E["已完成 (Done)<br/>觸發全螢幕彩帶慶祝 🎉"]
+    D -->|"✓ 審核通過結案"| E["已完成 (Done)<br/>顯示結案通知"]
 ```
 
 ---

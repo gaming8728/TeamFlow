@@ -8,7 +8,7 @@ export default defineConfig({
     vue(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.ico', 'pwa-icon.svg'],
+      includeAssets: ['pwa-icon.svg'],
       manifest: {
         name: 'TeamFlow',
         short_name: 'TeamFlow',

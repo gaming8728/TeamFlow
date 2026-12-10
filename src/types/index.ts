@@ -82,24 +82,6 @@ export interface ClassObservation {
   }[];
 }
 
-export interface ClassProjectObservation {
-  id: string;
-  className: string;
-  title: string;
-  description: string;
-  goal: string;
-  status: string | null;
-  dueDate: string;
-  canDiscussTasks: boolean;
-  members: { id: string; name: string }[];
-  phases: { id: string; title: string; goal: string | null }[];
-  tasks: (Pick<Task, 'id' | 'title' | 'description' | 'status' | 'dueDate' | 'progress' | 'checklist' | 'blocker'> & {
-    phaseId: string | null;
-    assigneeId: string | null;
-    collaboratorId: string | null;
-  })[];
-}
-
 export interface Member {
   id: string;
   name: string;
@@ -318,11 +300,6 @@ export const TASK_PRIORITY_CONFIG: Record<TaskPriorityKey, { label: string; badg
   medium: { label: '中', badgeClass: 'badge-lavender', weight: 2 },
   low: { label: '低', badgeClass: 'badge-slate', weight: 1 }
 };
-
-export function isProjectLeader(project: Project | null | undefined, user: User | null | undefined): boolean {
-  if (!project || !user) return false;
-  return project.createdBy === user.id;
-}
 
 export function formatDateTime(isoString?: string | null): string {
   if (!isoString) return '';

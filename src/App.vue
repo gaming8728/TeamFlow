@@ -35,7 +35,6 @@
 
     <!-- Global Visual Feedbacks -->
     <ToastContainer />
-    <ConfettiCanvas />
 
     <ChatWidget
       v-if="authStore.isLoggedIn && route.name !== 'Auth'"
@@ -59,7 +58,6 @@ import Navbar from './components/layout/Navbar.vue';
 import WorkspaceHeader from './components/layout/WorkspaceHeader.vue';
 import ChatWidget from './components/common/ChatWidget.vue';
 import ToastContainer from './components/common/ToastContainer.vue';
-import ConfettiCanvas from './components/common/ConfettiCanvas.vue';
 
 // Modals
 import TaskDetailModal from './components/modals/TaskDetailModal.vue';

@@ -733,7 +733,7 @@ const mentionCandidates = computed(() => {
   return projectMembers.value.filter(m => m.name.toLowerCase().includes(q));
 });
 
-function handleCommentInput(e: Event) {
+function handleCommentInput() {
   const textarea = commentTextareaRef.value;
   if (!textarea) return;
   const cursor = textarea.selectionStart;
@@ -839,7 +839,7 @@ async function handleSendComment() {
   showMentionMenu.value = false;
 
   try {
-    const res = await projectStore.saveTaskComment(task.value.id, {
+    await projectStore.saveTaskComment(task.value.id, {
       text,
       attachment,
       mentions: mentionsToSend

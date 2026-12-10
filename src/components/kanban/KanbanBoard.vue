@@ -1,5 +1,5 @@
 <template>
-  <div class="kanban-wrapper" ref="wrapperRef">
+  <div class="kanban-wrapper">
     <!-- Mobile Single Column Navigation Bar (◀ 上一欄位 / 欄位分頁標籤 / 下一欄位 ▶) -->
     <div class="kanban-mobile-nav">
       <button
@@ -12,7 +12,7 @@
         <AppIcon name="chevron_left" />
       </button>
 
-      <div class="kanban-mobile-tabs" ref="tabsContainerRef">
+      <div class="kanban-mobile-tabs">
         <button
           v-for="(col, idx) in visibleColumns"
           :key="col.key"
@@ -48,7 +48,6 @@
     <div
       class="kanban-board-container"
       :style="{ '--kanban-column-count': visibleColumns.length }"
-      ref="boardContainerRef"
       @touchstart.passive="handleBoardTouchStart"
       @touchend.passive="handleBoardTouchEnd"
     >
@@ -97,7 +96,7 @@
             :key="task.id"
             :task="task"
             @touchstart="handleCardTouchStart($event, task)"
-            @touchmove="handleCardTouchMove($event, task)"
+            @touchmove="handleCardTouchMove"
             @touchend="handleCardTouchEnd"
           />
 
@@ -122,21 +121,14 @@ import KanbanCard from './KanbanCard.vue';
 const projectStore = useProjectStore();
 const uiStore = useUiStore();
 
-const wrapperRef = ref<HTMLElement | null>(null);
-const tabsContainerRef = ref<HTMLElement | null>(null);
-const boardContainerRef = ref<HTMLElement | null>(null);
 
 const activeColKey = ref<TaskStatusKey>('backlog');
 const slideDirection = ref<'left' | 'right' | null>(null);
 
-const COLUMNS_DEF: { key: TaskStatusKey; label: string; dotColor: string }[] = [
-  { key: 'backlog', label: '待分派', dotColor: 'var(--color-slate)' },
-  { key: 'todo', label: '待處理', dotColor: 'var(--color-lavender)' },
-  { key: 'inprogress', label: '進行中', dotColor: 'var(--color-apricot)' },
-  { key: 'review', label: '待審核', dotColor: 'var(--color-slate-dark)' },
-  { key: 'done', label: '已完成', dotColor: 'var(--color-sage)' },
-  { key: 'blocked', label: '暫停/需協助', dotColor: 'var(--color-rose)' }
-];
+const COLUMNS_DEF = (Object.keys(TASK_STATUS_CONFIG) as TaskStatusKey[]).map(key => ({
+  key,
+  ...TASK_STATUS_CONFIG[key]
+}));
 
 const visibleColumns = computed(() => {
   const isReviewRequired = projectStore.activeProject?.requireReview !== false;
@@ -273,7 +265,7 @@ function handleCardTouchStart(e: TouchEvent, task: Task) {
   }
 }
 
-function handleCardTouchMove(e: TouchEvent, task: Task) {
+function handleCardTouchMove(e: TouchEvent) {
   if (!touchDragCard || e.touches.length !== 1) return;
   const curX = e.touches[0].clientX;
   const curY = e.touches[0].clientY;

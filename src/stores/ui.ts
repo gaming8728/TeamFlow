@@ -42,7 +42,6 @@ export const useUiStore = defineStore('ui', () => {
   const modalPayload = ref<any>(null);
   const projectSearch = ref('');
   const taskSearch = ref('');
-  const confettiTrigger = ref(0);
   const pendingProjectInvite = ref(restoreProjectInvite());
 
   function setPendingProjectInvite(code: string) {
@@ -79,10 +78,6 @@ export const useUiStore = defineStore('ui', () => {
     modalPayload.value = null;
   }
 
-  function fireConfetti() {
-    confettiTrigger.value++;
-  }
-
   return {
     isDark,
     toggleTheme,
@@ -93,13 +88,11 @@ export const useUiStore = defineStore('ui', () => {
     modalPayload,
     projectSearch,
     taskSearch,
-    confettiTrigger,
     pendingProjectInvite,
     setPendingProjectInvite,
     showToast,
     removeToast,
     openModal,
-    closeModal,
-    fireConfetti
+    closeModal
   };
 });

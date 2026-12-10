@@ -2,18 +2,7 @@
  * ============================================================================
  * 模組名稱：業務視圖專屬排版樣式 (View-Specific Styles)
  * 檔案路徑：css/views.css
- * 核心職責：專案總覽卡片網格、儀表板指標列、置頂卡關求助專區、任務清單分區與表格、
- *          進度看板 6 欄網格、組員五星檔案、幕後隱形投入紀錄表與雙軌審核抽屜樣式。
- * 
- * 區塊導航索引 (Block Navigation Index)：
- * 1. [Line 20-110]  專案總覽視圖 (.projects-grid, .project-card, .status-tab-btn)
- * 2. [Line 112-145] 工作區通用頂部區塊 (.workspace-header, .workspace-project-info)
- * 3. [Line 147-240] 專案儀表板視圖 (.stat-cards-row, .stuck-tasks-banner, .workload-item)
- * 4. [Line 242-320] 任務清單管理視圖 (.phase-group, .task-table, .task-row)
- * 5. [Line 322-410] 6 欄進度看板視圖 (.kanban-board-container, .kanban-col, .kanban-card)
- * 6. [Line 412-480] 組員與合作概況視圖 (.members-grid, .member-card, .invisible-contrib-table)
- * 7. [Line 482-530] 任務詳情與雙軌審核抽屜 (.review-panel, .checklist-item, .ai-recommend-box)
- * 8. [Line 532-560] 個人中心視圖 (.personal-hero-card, .personal-tasks-grid)
+ * 區塊導航索引：Moru 授權、儀表板、任務清單、看板、組員、審核、個人中心與響應式佈局。
  * ============================================================================
  */
 
@@ -34,15 +23,7 @@
 }
 
 /* --------------------------------------------------------------------------
-   1. Projects Overview View
-   -------------------------------------------------------------------------- */
-
-/* --------------------------------------------------------------------------
-   2. Workspace - Common Header & Layout
-   -------------------------------------------------------------------------- */
-
-/* --------------------------------------------------------------------------
-   3. Workspace - Dashboard
+   Workspace - Dashboard
    -------------------------------------------------------------------------- */
 .dashboard-grid {
   display: grid;
@@ -51,17 +32,6 @@
 }
 
 .dashboard-workload-panel { order: -1; }
-
-.col-span-12 { grid-column: span 12; }
-.col-span-8 { grid-column: span 8; }
-.col-span-4 { grid-column: span 4; }
-.col-span-6 { grid-column: span 6; }
-
-@media (max-width: 992px) {
-  .col-span-8, .col-span-4, .col-span-6 {
-    grid-column: span 12;
-  }
-}
 
 .stat-cards-row {
   display: grid;
@@ -81,169 +51,15 @@
   gap: 1rem;
 }
 
-.stat-card-icon {
-  width: 44px;
-  height: 44px;
-  border-radius: var(--radius-md);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 1.25rem;
-}
-
-.stat-card-content h4 {
-  font-size: 0.825rem;
-  color: var(--text-muted);
-  margin-bottom: 0.2rem;
-  font-weight: 500;
-}
-
-.stat-card-value {
-  font-size: 1.5rem;
-  font-weight: 700;
-  color: var(--text-main);
-  line-height: 1.1;
-}
-
-.stat-card-sub {
-  font-size: 0.75rem;
-  color: var(--text-muted);
-  margin-top: 0.2rem;
-}
-
-/* Stuck / Need Help Section */
-.stuck-tasks-banner {
-  background: var(--color-rose-light);
-  border: 1px solid rgba(var(--color-rose-rgb), 0.25);
-  border-radius: var(--radius-lg);
-  padding: 1.25rem;
-  margin-bottom: 1.5rem;
-}
-
-.stuck-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 0.75rem;
-}
-
-.stuck-header h4 {
-  color: var(--color-rose-dark);
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-size: 0.95rem;
-}
-
-.stuck-item-card {
-  background: var(--bg-surface);
-  border: 1px solid rgba(var(--color-rose-rgb), 0.2);
-  border-radius: var(--radius-md);
-  padding: 0.85rem 1rem;
-  margin-top: 0.6rem;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-}
-
-.stuck-item-info h5 {
-  font-size: 0.9rem;
-  color: var(--text-main);
-  margin-bottom: 0.2rem;
-}
-
-.stuck-item-reason {
-  font-size: 0.825rem;
-  color: var(--color-rose-dark);
-}
-
-/* Workload Distribution */
-.workload-item {
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
-  padding: 0.85rem 0;
-  border-bottom: 1px solid var(--border-subtle);
-}
-
-.workload-item:last-child {
-  border-bottom: none;
-}
-
-.workload-info {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 0.85rem;
-}
-
-.workload-user {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-weight: 500;
-}
-
-.workload-numbers {
-  font-size: 0.8rem;
-  color: var(--text-muted);
-}
-
 /* --------------------------------------------------------------------------
-   4. Workspace - Task List View
+   Workspace - Task List View
    -------------------------------------------------------------------------- */
 .phase-group {
   margin-bottom: 1.5rem;
 }
 
-.phase-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0.65rem 1rem;
-  background: var(--bg-subtle);
-  border-radius: var(--radius-md);
-  margin-bottom: 0.6rem;
-  cursor: pointer;
-  user-select: none;
-}
-
-.phase-title-left {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  font-weight: 600;
-  font-size: 0.95rem;
-  color: var(--text-main);
-}
-
-.phase-header-actions {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.task-cell {
-  padding: 0.75rem 1rem;
-  font-size: 0.875rem;
-  vertical-align: middle;
-}
-
-.task-cell:first-child {
-  border-top-left-radius: var(--radius-md);
-  border-bottom-left-radius: var(--radius-md);
-  border-left: 1px solid var(--border-subtle);
-}
-
-.task-cell:last-child {
-  border-top-right-radius: var(--radius-md);
-  border-bottom-right-radius: var(--radius-md);
-  border-right: 1px solid var(--border-subtle);
-}
-
 /* --------------------------------------------------------------------------
-   5. Workspace - Kanban Board
+   Workspace - Kanban Board
    -------------------------------------------------------------------------- */
 .kanban-mobile-nav {
   display: none;
@@ -444,7 +260,7 @@
 }
 
 /* --------------------------------------------------------------------------
-   6. Workspace - Members & Collaboration
+   Workspace - Members & Collaboration
    -------------------------------------------------------------------------- */
 .members-grid {
   display: grid;
@@ -470,57 +286,8 @@
   gap: 0.85rem;
 }
 
-.member-card-info h4 {
-  font-size: 1rem;
-  color: var(--text-main);
-}
-
-.member-card-info p {
-  font-size: 0.8rem;
-  color: var(--text-muted);
-}
-
-.skills-tags-wrap {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-}
-
-.skill-tag {
-  background: var(--bg-subtle);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-full);
-  padding: 0.2rem 0.6rem;
-  font-size: 0.75rem;
-  color: var(--text-secondary);
-  display: flex;
-  align-items: center;
-  gap: 0.3rem;
-}
-
-.invisible-contrib-table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.invisible-contrib-table th {
-  text-align: left;
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: var(--text-muted);
-  padding: 0.65rem 0.85rem;
-  border-bottom: 1px solid var(--border-subtle);
-}
-
-.invisible-contrib-table td {
-  padding: 0.75rem 0.85rem;
-  font-size: 0.85rem;
-  color: var(--text-secondary);
-  border-bottom: 1px solid var(--border-subtle);
-}
-
 /* --------------------------------------------------------------------------
-   7. Task Details Modal & Two-Track Review
+   Task Details Modal & Two-Track Review
    -------------------------------------------------------------------------- */
 .review-panel {
   background: var(--color-lavender-light);
@@ -528,23 +295,6 @@
   border-radius: var(--radius-md);
   padding: 1rem;
   margin: 1.25rem 0;
-}
-
-.review-panel-header {
-  font-size: 0.9rem;
-  font-weight: 600;
-  color: var(--color-lavender-dark);
-  margin-bottom: 0.5rem;
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-}
-
-.checklist-container {
-  display: flex;
-  flex-direction: column;
-  gap: 0.45rem;
-  margin-top: 0.5rem;
 }
 
 .checklist-item {
@@ -562,60 +312,9 @@
   color: var(--text-muted);
 }
 
-.ai-recommend-box {
-  background: var(--color-sage-light);
-  border: 1px solid rgba(var(--color-sage-rgb), 0.3);
-  border-radius: var(--radius-lg);
-  padding: 1.15rem;
-  margin-bottom: 1rem;
-}
-
-.ai-recommend-title {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  color: var(--color-sage-dark);
-  font-weight: 600;
-  font-size: 0.95rem;
-  margin-bottom: 0.5rem;
-}
-
-.ai-score-badge {
-  background: var(--color-sage);
-  color: var(--text-inverse);
-  font-size: 0.75rem;
-  font-weight: 700;
-  padding: 0.15rem 0.5rem;
-  border-radius: var(--radius-full);
-}
-
 /* --------------------------------------------------------------------------
-   8. Personal Center View
+   Personal Center View
    -------------------------------------------------------------------------- */
-.personal-hero-card {
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-xl);
-  padding: 1.75rem;
-  margin-bottom: 1.5rem;
-  display: flex;
-  align-items: center;
-  gap: 1.5rem;
-  box-shadow: var(--shadow-xs);
-  flex-wrap: wrap;
-}
-
-.personal-tasks-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 1.5rem;
-}
-
-@media (max-width: 860px) {
-  .personal-tasks-grid {
-    grid-template-columns: 1fr;
-  }
-}
 
 .profile-account-access {
   margin-top: 1.25rem;
@@ -817,36 +516,6 @@
     transition: all 0.15s ease !important;
   }
 
-  /* Projects Grid */
-
-  /* Phase Header & Action Buttons */
-  .phase-header {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 0.6rem;
-    padding: 0.75rem 0.85rem !important;
-  }
-
-  .phase-header-actions {
-    display: flex !important;
-    flex-wrap: wrap !important;
-    gap: 0.35rem !important;
-    justify-content: flex-start !important;
-  }
-
-  .phase-header-actions .btn {
-    font-size: 0.75rem !important;
-    padding: 0.25rem 0.5rem !important;
-  }
-
-  /* 任務清單表格轉為手機響應式垂直卡片 (100% 寬度自適應，絕不超出邊界) */
-  .phase-content {
-    width: 100% !important;
-    max-width: 100% !important;
-    overflow-x: hidden !important;
-    box-sizing: border-box;
-  }
-
   /* Dashboard View Stats */
   .stat-cards-row {
     grid-template-columns: 1fr 1fr;
@@ -858,10 +527,6 @@
     grid-template-columns: 1fr;
   }
 
-  /* App Container Padding */
-  .app-container {
-    padding: 0.85rem 1rem;
-  }
 }
 
 @media (max-width: 480px) {

@@ -1,16 +1,4 @@
-/**
- * ============================================================================
- * 模組名稱：微互動與動畫效果 (Animations & Keyframes)
- * 檔案路徑：css/animations.css
- * 核心職責：定義 Toast 滑入滑出動畫、卡關求助呼吸告警燈、淡入過渡與全螢幕彩帶 Canvas 樣式。
- * 
- * 區塊導航索引 (Block Navigation Index)：
- * 1. [Line 15-30] Toast 彈出與淡出關鍵影格 (@keyframes toastSlideIn, toastFadeOut)
- * 2. [Line 32-48] 卡關求助脈衝呼吸燈動畫 (@keyframes pulseHelp, .pulse-stuck)
- * 3. [Line 50-60] 視圖平滑淡入動畫 (@keyframes fadeIn, .fade-in)
- * 4. [Line 62-72] 全螢幕慶祝彩帶畫布樣式 (#confetti-canvas)
- * ============================================================================
- */
+/* 通知、卡關標示與路由過渡。 */
 
 @keyframes toastSlideIn {
   from {
@@ -23,28 +11,8 @@
   }
 }
 
-@keyframes toastFadeOut {
-  from {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-  to {
-    opacity: 0;
-    transform: translateY(-8px) scale(0.95);
-  }
-}
-
 .pulse-stuck {
   border-color: var(--color-rose);
-}
-
-@keyframes fadeIn {
-  from { opacity: 0; transform: translateY(4px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-.fade-in {
-  animation: fadeIn 0.25s ease-out forwards;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -55,15 +23,4 @@
   .view-enter-enter-from {
     opacity: 0.5;
   }
-}
-
-/* Confetti Canvas Container */
-#confetti-canvas {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100vw;
-  height: 100vh;
-  pointer-events: none;
-  z-index: 999;
 }

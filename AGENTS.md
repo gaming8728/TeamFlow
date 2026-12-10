@@ -17,5 +17,5 @@
 ## Windows 開發與驗證
 
 - 依 [README.md](README.md) 安裝與啟動。Vite 使用 `5174`，並把 `/api` 轉送至 `5173` 的 Node 後端。啟動後端前，設定開發用的 `TURSO_DATABASE_URL` 和 `TURSO_AUTH_TOKEN`，因為啟動會執行資料庫初始化。
-- 型別檢查用 `npm.cmd run type-check`。只需驗證建置時，依 README 將輸出指定到獨立的暫存目錄，避免覆寫已由 Git 追蹤的 `dist/`。
+- 型別檢查用 `npm.cmd run type-check`。只需驗證建置時，依 README 將輸出指定到獨立的暫存目錄，避免覆寫本機整合版使用的 `dist/`。
 - 提交前用 `git status --short` 確認變更範圍。Turso 和 Gemini 憑證透過環境變數設定，避免將值寫進專案檔案或對話。
