@@ -277,31 +277,7 @@ export interface ConversationGradePage {
   nextCursor: string | null;
 }
 
-export interface DirectMessageContact {
-  projectId: string;
-  projectTitle: string;
-  userId: string;
-  name: string;
-  avatar?: string | null;
-  avatarColor?: string | null;
-  latestText?: string | null;
-  latestAt?: string | null;
-}
-
-export interface DirectMessage {
-  id: number;
-  senderId: string;
-  text: string;
-  createdAt: string;
-}
-
-export interface DirectMessagePage {
-  messages: DirectMessage[];
-  nextBefore: number | null;
-}
-
 export interface NotificationItem {
-  directMessageId?: number | null;
   id: string;
   userId: string;
   projectId?: string;

@@ -48,7 +48,7 @@ const uiStore = useUiStore();
 const emit = defineEmits(['close']);
 const openingNotification = ref(false);
 const markingRead = ref(false);
-const notifications = computed(() => projectStore.notifications.filter(notification => !notification.directMessageId));
+const notifications = computed(() => projectStore.notifications);
 
 async function markAllRead() {
   markingRead.value = true;

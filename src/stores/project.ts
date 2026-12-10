@@ -75,9 +75,8 @@ export const useProjectStore = defineStore('project', () => {
   });
 
   const unreadNotificationCount = computed(() => {
-    return notifications.value.filter(n => !n.isRead && !n.directMessageId).length;
+    return notifications.value.filter(n => !n.isRead).length;
   });
-  const unreadDirectMessageCount = computed(() => notifications.value.filter(n => !n.isRead && n.directMessageId).length);
 
   const needsProjectDetails = ref(false);
 
@@ -833,9 +832,7 @@ export const useProjectStore = defineStore('project', () => {
 
   async function markAllNotificationsRead() {
     await api.markAllNotificationsRead();
-    notifications.value.forEach(n => {
-      if (!n.directMessageId) n.isRead = true;
-    });
+    notifications.value.forEach(n => { n.isRead = true; });
   }
 
   async function checkSyncStatus(generation: number) {
@@ -1072,7 +1069,6 @@ export const useProjectStore = defineStore('project', () => {
     currentMember,
     isLeader,
     unreadNotificationCount,
-    unreadDirectMessageCount,
     needsProjectDetails,
     refreshCurrentView,
     fetchProjects,

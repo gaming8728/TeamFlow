@@ -16,7 +16,7 @@
       </div>
       <router-view v-else v-slot="{ Component }">
         <Transition name="view-enter" @leave="removeLeavingView">
-          <keep-alive exclude="AuthView,SchoolsView,MessagesView">
+          <keep-alive exclude="AuthView,SchoolsView">
             <component :is="Component" :key="route.name" />
           </keep-alive>
         </Transition>
@@ -171,7 +171,7 @@ watch(defaultObservationQuery, query => {
 const projectPage = computed(() => {
   if (!authStore.isLoggedIn || !route.name || route.name === 'Auth' || route.name === 'MoruConnect') return null;
   return projectStore.observation || defaultObservationQuery.value
-    || ['Projects', 'Profile', 'Schools', 'Messages'].includes(String(route.name)) ? 'summary' : 'detail';
+    || ['Projects', 'Profile', 'Schools'].includes(String(route.name)) ? 'summary' : 'detail';
 });
 
 watch(projectPage, page => {

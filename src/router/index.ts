@@ -67,11 +67,6 @@ const routes: RouteRecordRaw[] = [
     component: ProfileView
   },
   {
-    path: '/messages',
-    name: 'Messages',
-    component: () => import('../views/MessagesView.vue')
-  },
-  {
     path: '/moru/connect',
     name: 'MoruConnect',
     component: () => import('../views/MoruConnectView.vue')

@@ -132,6 +132,7 @@ async function migrateSchema() {
 }
 
 async function createDirectMessageSchema(tx) {
+  // Keep the historical migration so existing messages and notification references are preserved.
   await tx.executeMultiple(`
     CREATE TABLE direct_messages (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
