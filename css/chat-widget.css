@@ -65,6 +65,20 @@
   transform-origin: center 80%;
 }
 
+.moru-reaction {
+  position: absolute;
+  inset: -0.65rem -0.25rem auto auto;
+  display: grid;
+  place-items: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  border-radius: 50%;
+  background: var(--color-lavender-light);
+  color: var(--color-lavender-dark);
+  font-size: 0.875rem;
+  pointer-events: none;
+}
+
 .moru-reminder {
   position: absolute;
   inset: auto 0 calc(100% + var(--chat-gap)) auto;
@@ -82,21 +96,30 @@
 .moru-reminder:empty { opacity: 0; padding: 0; border: 0; }
 
 @media (prefers-reduced-motion: no-preference) {
-  .chat-widget-launcher[aria-expanded='false']:not(.moru-walking, .moru-dragging, .moru-reminding, :focus-visible) .chat-widget-logo {
-    animation: moru-idle 9s ease-in-out infinite;
+  .chat-widget-launcher[aria-expanded='false']:not(.moru-walking, .moru-dragging, .moru-reminding, .moru-landing) .chat-widget-logo {
+    animation: moru-idle 18s ease-in-out infinite;
   }
 
-  .chat-widget-launcher.moru-walking {
-    transition: transform 900ms ease-in-out;
+  @media (hover: hover) {
+    .chat-widget-launcher[aria-expanded='false']:hover:not(.moru-walking, .moru-dragging, .moru-reminding, .moru-landing) .chat-widget-logo {
+      animation: moru-greet 660ms ease-in-out;
+    }
   }
 
+  .chat-widget-launcher.moru-walking { transition: transform 900ms ease-in-out; }
   .moru-walking .chat-widget-logo { animation: moru-step 300ms ease-in-out infinite; }
-  .moru-reminding .chat-widget-logo { animation: moru-hop 460ms ease-in-out 2; }
-  .moru-dragging .chat-widget-logo { transform: rotate(-8deg) scale(1.14); }
+  .moru-dragging .chat-widget-logo { animation: moru-dangle 680ms ease-in-out infinite alternate; }
+  .moru-landing .chat-widget-logo { animation: moru-land 440ms ease-out; }
+  .moru-reminding[data-reaction='water'] .chat-widget-logo { animation: moru-hop 480ms ease-in-out 2; }
+  .moru-reminding[data-reaction='eyes'] .chat-widget-logo { animation: moru-peek 900ms ease-in-out 2; }
+  .moru-reminding[data-reaction='stretch'] .chat-widget-logo { animation: moru-stretch 900ms ease-in-out 2; }
+  .moru-reaction { animation: moru-reaction-in 660ms ease-out both; }
+  .moru-reminder:not(:empty) { animation: moru-reaction-in 280ms ease-out both; }
 
   @keyframes moru-step {
-    0%, 100% { transform: rotate(-7deg); }
-    50% { transform: translateY(-5px) rotate(7deg); }
+    0%, 100% { transform: rotate(-8deg) scale(1.03, 0.96); }
+    25%, 75% { transform: translateY(-5px); }
+    50% { transform: rotate(8deg) scale(1.03, 0.96); }
   }
 
   @keyframes moru-hop {
@@ -105,9 +128,52 @@
   }
 
   @keyframes moru-idle {
-    0%, 56%, 74%, 100% { transform: none; }
-    63% { transform: translateY(-3px) rotate(-6deg) scale(1.06); }
-    69% { transform: rotate(3deg); }
+    0%, 10%, 23%, 39%, 53%, 71%, 85%, 100% { transform: none; }
+    5%, 46%, 92% { transform: scale(1.02, 1.05); }
+    14% { transform: translateX(-2px) rotate(-12deg); }
+    19% { transform: translateX(2px) rotate(9deg); }
+    29% { transform: scale(1.08, 0.88); }
+    34% { transform: translateY(-2px) scale(0.96, 1.1); }
+    59%, 67% { transform: rotate(8deg) scale(1.05, 0.89); }
+    63% { transform: rotate(8deg) scale(1.07, 0.85); }
+    76% { transform: translateY(-4px) rotate(-6deg); }
+    81% { transform: scale(1.06, 0.93); }
+  }
+
+  @keyframes moru-greet {
+    0%, 100% { transform: none; }
+    20% { transform: scale(1.1, 0.9); }
+    45% { transform: translateY(-8px) rotate(-10deg); }
+    72% { transform: translateY(-2px) rotate(8deg); }
+  }
+
+  @keyframes moru-dangle {
+    from { transform: rotate(-12deg) scale(1.12); }
+    to { transform: translateY(2px) rotate(9deg) scale(1.08, 1.14); }
+  }
+
+  @keyframes moru-land {
+    0% { transform: translateY(-3px) scale(0.98, 1.06); }
+    30% { transform: scale(1.18, 0.8); }
+    65% { transform: translateY(-3px) scale(0.95, 1.05); }
+    100% { transform: none; }
+  }
+
+  @keyframes moru-peek {
+    0%, 100% { transform: none; }
+    30% { transform: rotate(-14deg) translateX(-3px); }
+    70% { transform: rotate(14deg) translateX(3px); }
+  }
+
+  @keyframes moru-stretch {
+    0%, 100% { transform: none; }
+    25% { transform: scale(1.1, 0.85); }
+    65% { transform: translateY(-4px) scale(0.9, 1.18); }
+  }
+
+  @keyframes moru-reaction-in {
+    from { opacity: 0; transform: translateY(4px) scale(0.88); }
+    to { opacity: 1; transform: none; }
   }
 
   .chat-panel-enter-active {

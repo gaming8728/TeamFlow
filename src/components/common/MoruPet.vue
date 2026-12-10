@@ -5,15 +5,21 @@
       <AppIcon name="home" />
     </button>
     <button ref="launcher" type="button" class="chat-widget-launcher"
-      :class="{ 'moru-away': isAway, 'moru-dragging': dragging, 'moru-walking': walking, 'moru-reminding': reminder }"
+      :class="{
+        'moru-away': isAway, 'moru-dragging': dragging, 'moru-walking': walking,
+        'moru-landing': landing, 'moru-reminding': !!reminder
+      }"
+      :data-reaction="reminder?.reaction"
       :style="{ transform: 'translate(' + position.x + 'px, ' + position.y + 'px)' }"
       :aria-label="open ? '收合 MORU AI' : '開啟 MORU AI'"
       :aria-expanded="open" :aria-controls="hasOpened ? 'moru-chat-panel' : undefined"
       @click="activate" @pointerdown="grab" @pointermove="move" @pointerup="drop"
       @pointercancel="drop" @lostpointercapture="drop">
-      <img class="chat-widget-logo" :src="petIcon" alt="" width="50" height="50" draggable="false" />
+      <img class="chat-widget-logo" :src="petIcon" alt="" width="50" height="50" draggable="false"
+        @animationend="finishLanding" />
+      <span v-if="reminder" class="moru-reaction" aria-hidden="true"><AppIcon :name="reminder.icon" /></span>
     </button>
-    <div class="moru-reminder" role="status">{{ reminder }}</div>
+    <div class="moru-reminder" role="status">{{ reminder?.text }}</div>
   </div>
 </template>
 
@@ -30,8 +36,14 @@ const position = ref({ x: 0, y: 0 });
 const isAway = computed(() => position.value.x !== 0 || position.value.y !== 0);
 const dragging = ref(false);
 const walking = ref(false);
-const reminder = ref('');
-const reminders = ['喝口水，休息一下吧！', '看向遠方，讓眼睛休息一下。', '起來伸個懶腰，活動一下吧！'];
+const landing = ref(false);
+const reminders = [
+  { text: '喝口水，休息一下吧！', reaction: 'water', icon: 'water_drop' },
+  { text: '看向遠方，讓眼睛休息一下。', reaction: 'eyes', icon: 'visibility' },
+  { text: '起來伸個懶腰，活動一下吧！', reaction: 'stretch', icon: 'accessibility_new' }
+];
+const reminder = ref<(typeof reminders)[number]>();
+const walkDuration = 900;
 const minute = 60_000;
 let reminderIndex = 0;
 let reminderTimer: number | undefined;
@@ -53,7 +65,7 @@ function cancelOuting() {
   window.clearTimeout(outingTimer);
   automaticOuting = false;
   walking.value = false;
-  reminder.value = '';
+  reminder.value = undefined;
 }
 
 function goHome() {
@@ -66,8 +78,27 @@ function focusLauncher() {
 }
 
 function returnAndFocus() {
-  goHome();
+  walkHome();
   focusLauncher();
+}
+
+function walkHome() {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    goHome();
+    return;
+  }
+  cancelOuting();
+  automaticOuting = true;
+  walking.value = true;
+  position.value = { x: 0, y: 0 };
+  outingTimer = window.setTimeout(() => {
+    cancelOuting();
+    landing.value = true;
+  }, walkDuration);
+}
+
+function finishLanding(event: AnimationEvent) {
+  if (event.animationName === 'moru-land') landing.value = false;
 }
 
 function grab(event: PointerEvent) {
@@ -78,6 +109,7 @@ function grab(event: PointerEvent) {
   const current = pet.getBoundingClientRect();
   const wasWalking = walking.value;
   cancelOuting();
+  landing.value = false;
   if (wasWalking) position.value = { x: current.left - bounds.left, y: current.top - bounds.top };
   suppressClick = false;
   grabState = {
@@ -102,6 +134,7 @@ function drop(event: PointerEvent) {
   if (dragging.value) {
     suppressClick = true;
     if (Math.hypot(position.value.x, position.value.y) < 34) goHome();
+    landing.value = true;
   }
   dragging.value = false;
 }
@@ -125,6 +158,7 @@ function showReminder() {
   automaticOuting = !isAway.value && !launcher.value?.matches(':focus-visible')
     && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (automaticOuting) {
+    landing.value = false;
     walking.value = true;
     position.value = bounded(-96, -5);
   }
@@ -132,13 +166,10 @@ function showReminder() {
     walking.value = false;
     reminder.value = reminders[reminderIndex++ % reminders.length];
     outingTimer = window.setTimeout(() => {
-      reminder.value = '';
-      if (!automaticOuting) return;
-      walking.value = true;
-      position.value = { x: 0, y: 0 };
-      outingTimer = window.setTimeout(cancelOuting, 900);
+      if (automaticOuting) walkHome();
+      else cancelOuting();
     }, 9_000);
-  }, automaticOuting ? 900 : 0);
+  }, automaticOuting ? walkDuration : 0);
 }
 
 function keepInView() {
