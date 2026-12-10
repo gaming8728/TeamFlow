@@ -5,7 +5,7 @@ import { api, ClaimConflict, type GeneratedTask, type GeneratedPhase } from '../
 import { useAuthStore } from './auth';
 import { useUiStore } from './ui';
 import { useWorkspaceStore } from './workspace';
-import type { Project, Task, Phase, InvisibleContribution, NotificationItem, SyncStatus } from '../types';
+import type { Project, Task, Phase, NotificationItem, SyncStatus } from '../types';
 
 const SYNC_INTERVAL_MS = 30_000;
 const QUIET_SYNC_INTERVAL_MS = 60_000;
@@ -298,7 +298,10 @@ export const useProjectStore = defineStore('project', () => {
   }
 
   // --- Task Operations (支援樂觀更新與失敗回滾) ---
-  async function saveTask({ expectedAssigneeId, ...taskData }: Partial<Task> & { expectedAssigneeId?: string | null }) {
+  async function saveTask({ expectedAssigneeId, activityLog, ...taskData }: Partial<Task> & {
+    expectedAssigneeId?: string | null;
+    activityLog?: { type?: string; action?: string; details?: string };
+  }) {
     if (observation.value) return;
     const project = activeProject.value;
     if (!project) return;
@@ -318,7 +321,7 @@ export const useProjectStore = defineStore('project', () => {
       try {
         // 留言與活動由各自的操作寫入，普通任務編輯只送任務欄位。
         const { comments, activities, reviews, ...fields } = taskData;
-        const res = await api.updateTask(taskData.id, { ...fields, expectedAssigneeId });
+        const res = await api.updateTask(taskData.id, { ...fields, expectedAssigneeId, activityLog });
         if (res && res.success && res.task) {
           const currentProject = activeProject.value;
           if (currentProject?.id === project.id) {
@@ -777,17 +780,6 @@ export const useProjectStore = defineStore('project', () => {
     return res;
   }
 
-  // --- Invisible Contributions ---
-  async function recordInvisibleContribution(contribData: any) {
-    if (!activeProject.value) return;
-    const res = await api.addInvisibleContribution(activeProject.value.id, contribData);
-    if (res && res.success) {
-      uiStore.showToast('已儲存幕後貢獻。', 'success');
-      await fetchActiveProject(activeProject.value.id);
-    }
-    return res;
-  }
-
   // --- Project Status (Archive / Unarchive) ---
   async function archiveProject(id?: string) {
     const targetId = id || activeProject.value?.id;
@@ -1099,7 +1091,6 @@ export const useProjectStore = defineStore('project', () => {
     addGeneratedPhases,
     deletePhase,
     updateProjectMember,
-    recordInvisibleContribution,
     archiveProject,
     unarchiveProject,
     fetchNotifications,

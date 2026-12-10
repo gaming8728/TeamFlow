@@ -69,9 +69,21 @@
               >
                 <AppIcon name="edit" /> 編輯我的組員資料
               </button>
+
+              <button
+                type="button"
+                class="btn btn-icon member-info-button"
+                :aria-label="`${member.name}的成員資訊`"
+                :aria-expanded="expandedMemberId === member.id"
+                :aria-controls="`member-info-${member.id}`"
+                :title="expandedMemberId === member.id ? '收合成員資訊' : '查看成員資訊'"
+                @click="toggleMemberDetails(member.id)"
+              >
+                <AppIcon :name="expandedMemberId === member.id ? 'expand_less' : 'info'" />
+              </button>
             </div>
 
-            <div class="member-card-body">
+            <div v-if="expandedMemberId === member.id" :id="`member-info-${member.id}`" class="member-card-body">
               <div class="member-meta-item">
                 <span class="meta-label">每週可投入時間</span>
                 <span class="meta-val">{{ member.weeklyCapacityHours || 15 }} hr / 週</span>
@@ -98,7 +110,7 @@
 
 <script setup lang="ts">
 import AppIcon from '../components/common/AppIcon.vue';
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { useAuthStore } from '../stores/auth';
 import { useProjectStore } from '../stores/project';
 import { useUiStore } from '../stores/ui';
@@ -107,6 +119,12 @@ import UserAvatar from '../components/common/UserAvatar.vue';
 const authStore = useAuthStore();
 const projectStore = useProjectStore();
 const uiStore = useUiStore();
+const expandedMemberId = ref<string | null>(null);
+
+function toggleMemberDetails(memberId: string) {
+  expandedMemberId.value = expandedMemberId.value === memberId ? null : memberId;
+}
+
 const workload = computed(() => {
   const counts = new Map<string, { total: number; done: number; progress: number }>();
   for (const task of projectStore.activeProject?.tasks ?? []) {
@@ -197,7 +215,7 @@ function parseSkill(skill: any): { name: string; level?: number | null } {
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  margin-bottom: 1rem;
+  margin-bottom: 0;
 }
 
 .member-header-info {
@@ -227,10 +245,15 @@ function parseSkill(skill: any): { name: string; level?: number | null } {
   white-space: nowrap;
 }
 
+.member-info-button { margin-inline-start: auto; }
+
 .member-card-body {
   display: flex;
   flex-direction: column;
   gap: 0.65rem;
+  margin-block-start: 1rem;
+  padding-block-start: 1rem;
+  border-block-start: 1px solid var(--border-subtle);
 }
 
 .member-meta-item {

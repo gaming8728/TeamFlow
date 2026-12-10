@@ -890,7 +890,8 @@
 }
 
 .my-tasks-conversation-panel {
-  margin-top: 1.5rem;
+  grid-column: 1 / -1;
+  margin-top: 0;
 }
 
 .conversation-panel summary {

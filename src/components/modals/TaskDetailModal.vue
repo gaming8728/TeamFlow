@@ -265,6 +265,14 @@
             placeholder="工時 (hr)"
             style="width: 110px;"
           />
+          <input
+            v-model="logHoursNote"
+            type="text"
+            class="form-input"
+            placeholder="這次投入內容（選填）"
+            aria-label="這次投入內容"
+            style="flex: 1; min-width: 180px;"
+          />
           <button type="button" class="btn btn-secondary btn-sm" @click="handleAdjustActualHours('add')">
             ＋ 增加工時
           </button>
@@ -583,6 +591,7 @@ async function removeChecklistItem(idx: number) {
 
 // --- Hours ---
 const logHoursInput = ref<number | ''>('');
+const logHoursNote = ref('');
 const isEditingDirectHours = ref(false);
 const directHoursInput = ref<number>(0);
 
@@ -608,15 +617,26 @@ async function handleAdjustActualHours(mode: 'add' | 'sub') {
   const hours = Number(logHoursInput.value);
   if (!hours || hours <= 0 || !task.value) return;
   const current = Number(task.value.actualHours || 0);
+  const amount = Number(hours.toFixed(1));
+  const nextHours = mode === 'add'
+    ? Number((current + amount).toFixed(1))
+    : Number(Math.max(0, current - amount).toFixed(1));
+  const note = logHoursNote.value.trim();
+  const details = `${mode === 'add' ? '增加' : '扣減'} ${amount} 小時${note ? `：${note}` : ''}`;
+  const savedTask = await projectStore.saveTask({
+    id: task.value.id,
+    actualHours: nextHours,
+    activityLog: { type: 'worklog', action: mode === 'add' ? '記錄任務工時' : '調整任務工時', details }
+  });
+  if (!savedTask) return;
+  Object.assign(task.value, savedTask);
   if (mode === 'add') {
-    task.value.actualHours = Number((current + hours).toFixed(1));
-    uiStore.showToast(`已登記投入工時 +${hours} hr！`, 'success');
+    uiStore.showToast(`已登記投入工時 +${amount} hr！`, 'success');
   } else {
-    task.value.actualHours = Number(Math.max(0, current - hours).toFixed(1));
-    uiStore.showToast(`已扣減工時 -${hours} hr（現累計 ${task.value.actualHours} hr）！`, 'info');
+    uiStore.showToast(`已扣減工時 -${amount} hr（現累計 ${nextHours} hr）！`, 'info');
   }
   logHoursInput.value = '';
-  await projectStore.saveTask(task.value);
+  logHoursNote.value = '';
 }
 
 // --- Lifecycle Actions ---

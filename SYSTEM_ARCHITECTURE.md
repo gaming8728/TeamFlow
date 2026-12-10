@@ -84,7 +84,7 @@ TeamFlow/
 | `src/views/KanbanView.vue` | 任務看板頁 | 6 欄看板（含拖曳、手機版單欄滑動切換、快速流轉按鈕） | `projectStore`, `uiStore` |
 | `src/views/TasksView.vue` | 任務清單管理頁 | 階段分區摺疊展開、任務搜尋與多重篩選、次要資訊橫向並排、AI 分區與任務生成 | `projectStore`, `uiStore` |
 | `src/views/DashboardView.vue` | 專案儀表板頁 | 加權進度統計、卡關求助專區置頂、時程警示、工作負荷分配 | `projectStore` |
-| `src/views/MyTasksView.vue` | 個人任務台 | 「待我處理」「待他人審核」「需要審核」分組工作台、幕後付出紀錄 | `projectStore`, `uiStore` |
+| `src/views/MyTasksView.vue` | 個人任務台 | 「我負責的任務」「等我審核的成果」工作台 | `projectStore`, `uiStore` |
 | `src/views/MembersView.vue` | 組員與合作頁 | 成員技能專長評級、週可用工時、任務分工分佈 | `projectStore` |
 | `src/views/SettingsView.vue` | 專案設定頁 | 專案基本資料修改、雙軌成果審核開關、專案邀請碼產生、封存/刪除 | `projectStore`, `uiStore` |
 | `src/views/ProfileView.vue` | 個人中心頁 | 個人基本資料檢視、修改職稱/工時/代表色/技能 | `authStore`, `uiStore` |

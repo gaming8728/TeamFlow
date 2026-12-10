@@ -11,7 +11,7 @@
  * 3. [Line 97-200] 身份驗證 API 路由 (/api/auth/register, /api/auth/login, /api/auth/me, /api/auth/logout)
  * 4. [Line 202-360]專案管理 API 路由 (GET /api/projects, POST /api/projects, GET /api/projects/:id, PUT, DELETE, join)
  * 5. [Line 362-460]任務管理 API 路由 (POST /api/projects/:id/tasks, PUT /api/tasks/:id, DELETE /api/tasks/:id)
- * 6. [Line 462-520]階段分區、幕後投入與留言 API 路由 (/api/projects/:id/phases, invisible, notes)
+ * 6. [Line 462-520]階段分區與留言 API 路由 (/api/projects/:id/phases, notes)
  * 7. [Line 522-570]前端靜態資源託管 (MIME-type 映射、SPA 路由 Fallback) 與伺服器監聽啟動
  * ============================================================================
  */
@@ -439,21 +439,7 @@ async function readBatch(statements) {
  */
 async function getFullProject(projectId, requestingUserId = null) {
 
-  let invQuery = `
-    SELECT ic.*, u.name as member_name, t.title as task_title, t.difficulty as task_difficulty
-    FROM invisible_contributions ic
-    JOIN users u ON ic.user_id = u.id
-    LEFT JOIN tasks t ON ic.task_id = t.id
-    WHERE ic.project_id = ?
-  `;
-  const invParams = [projectId];
-  if (requestingUserId) {
-    invQuery += ' AND ic.user_id = ?';
-    invParams.push(requestingUserId);
-  }
-  invQuery += ' ORDER BY ic.date DESC';
-
-  const [[projectRow], memberRows, phaseRows, taskRows, invRows, noteRows, aiLogRows] = await readBatch([
+  const [[projectRow], memberRows, phaseRows, taskRows, noteRows, aiLogRows] = await readBatch([
     { sql: 'SELECT p.*, c.school_id FROM projects p LEFT JOIN school_classes c ON c.id = p.class_id WHERE p.id = ?', args: [projectId] },
     { sql: `
       SELECT u.id, u.name, u.email, u.avatar, u.avatar_color,
@@ -468,7 +454,6 @@ async function getFullProject(projectId, requestingUserId = null) {
     `, args: [projectId] },
     { sql: 'SELECT * FROM phases WHERE project_id = ? ORDER BY phase_order ASC', args: [projectId] },
     { sql: 'SELECT * FROM tasks WHERE project_id = ? ORDER BY created_at DESC', args: [projectId] },
-    { sql: invQuery, args: invParams },
     { sql: 'SELECT * FROM collaboration_notes WHERE project_id = ? ORDER BY created_at DESC', args: [projectId] },
     { sql: 'SELECT * FROM ai_logs WHERE project_id = ? ORDER BY created_at DESC', args: [projectId] }
   ]);
@@ -520,20 +505,6 @@ async function getFullProject(projectId, requestingUserId = null) {
     updatedAt: t.updated_at
   }));
 
-  const invisibleContributions = invRows.map(inv => ({
-    id: inv.id,
-    projectId: inv.project_id,
-    taskId: inv.task_id || '',
-    taskTitle: inv.task_title || '',
-    taskDifficulty: inv.task_difficulty || '',
-    memberId: inv.user_id,
-    memberName: inv.member_name,
-    hours: inv.hours,
-    category: inv.category,
-    description: inv.description,
-    date: inv.date
-  }));
-
   const collaborationNotes = noteRows.map(n => ({
     id: n.id,
     projectId: n.project_id,
@@ -576,7 +547,6 @@ async function getFullProject(projectId, requestingUserId = null) {
     members,
     phases,
     tasks,
-    invisibleContributions,
     collaborationNotes,
     aiLogs,
     aiRecommendationLogs: aiLogs
@@ -1206,7 +1176,6 @@ async function handleRequest(req, res) {
         }
         delete project.inviteCode;
         delete project.collaborationNotes;
-        project.invisibleContributions = [];
         project.aiLogs = [];
         project.aiRecommendationLogs = [];
         project.canManagePhases = false;
@@ -2477,7 +2446,13 @@ async function handleRequest(req, res) {
           sendJson(res, 200, {
             success: true,
             message: '任務更新成功！',
-            task: { status: saved.status, progress: saved.progress, reviews: JSON.parse(saved.reviews_json || '[]'), updatedAt: now }
+            task: {
+              status: saved.status,
+              progress: saved.progress,
+              reviews: JSON.parse(saved.reviews_json || '[]'),
+              ...(updatedActivitiesJson ? { activities: JSON.parse(updatedActivitiesJson) } : {}),
+              updatedAt: now
+            }
           });
           return;
         }
@@ -2601,37 +2576,6 @@ async function handleRequest(req, res) {
           { sql: 'DELETE FROM phases WHERE id = ? AND project_id = ?', args: [phaseId, projectId] }
         ], 'write');
         sendJson(res, 200, { success: true, message: '階段分區及所屬任務已成功刪除！' });
-        return;
-      }
-
-      // 12. Invisible Contributions: Add
-      const invisibleMatch = pathname.match(/^\/api\/projects\/([^/]+)\/(invisible|invisible-contributions)$/);
-      if (invisibleMatch && method === 'POST') {
-        const projId = invisibleMatch[1];
-        if (!(await userHasProjectAccess(authUser.id, projId))) {
-          sendJson(res, 403, { success: false, error: '無權限操作！' });
-          return;
-        }
-        const body = await parseJsonBody(req);
-        const { taskId, hours, category, description, date } = body;
-        const invId = 'inv_' + crypto.randomBytes(6).toString('hex');
-
-        // Enforce Rule 4: Users can only record invisible contributions for themselves
-        await db.prepare(`
-          INSERT INTO invisible_contributions (id, project_id, user_id, task_id, hours, category, description, date)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        `).run(
-          invId,
-          projId,
-          authUser.id,
-          taskId || null,
-          Number(hours) || 1,
-          category || '協同支援',
-          description || '',
-          date || new Date().toISOString().split('T')[0]
-        );
-
-        sendJson(res, 201, { success: true, message: '隱形付出紀錄已登錄！' });
         return;
       }
 

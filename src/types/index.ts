@@ -221,18 +221,6 @@ export interface Phase {
   order: number;
 }
 
-export interface InvisibleContribution {
-  id: string;
-  projectId: string;
-  memberId: string;
-  taskId?: string | null;
-  hours: number;
-  category: string;
-  description: string;
-  date: string;
-  impactNote?: string;
-}
-
 export interface Project {
   id: string;
   classId?: string | null;
@@ -255,7 +243,6 @@ export interface Project {
   taskCount?: number;
   completedTaskCount?: number;
   progress?: number;
-  invisibleContributions?: InvisibleContribution[];
 }
 
 export type ConversationCriterionId = 'relevance' | 'initiative' | 'verification' | 'deliverable';

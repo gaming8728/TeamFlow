@@ -19,12 +19,6 @@
             <input id="project-settings-title" type="text" v-model="form.title" class="form-input" required :disabled="!isLeader" />
           </div>
           <div class="form-group">
-            <label for="project-settings-invite" class="form-label">專案邀請碼</label>
-            <input id="project-settings-invite" class="form-input settings-invite-input" type="text"
-              :value="projectStore.activeProject.inviteCode || '尚未生成'" readonly />
-          </div>
-
-          <div class="form-group">
             <label for="project-settings-description" class="form-label">專案簡介</label>
             <textarea id="project-settings-description" v-model="form.description" class="form-textarea" rows="3" :disabled="!isLeader"></textarea>
           </div>

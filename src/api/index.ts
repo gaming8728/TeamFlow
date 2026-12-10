@@ -3,7 +3,7 @@
  */
 
 import { readStoredValue, writeStoredValue } from '../utils/browser-storage';
-import type { ActivitySummary, User, Project, Task, Phase, InvisibleContribution, NotificationItem, SyncStatus } from '../types';
+import type { ActivitySummary, User, Project, Task, Phase, NotificationItem, SyncStatus } from '../types';
 import type { ConversationGrade, ConversationGradePage, ConversationSubmission, MoruLinkRequest, MoruLinkStatus } from '../types';
 import type { ClassObservation, SchoolMember, SchoolMembership, TaskComment, TaskActivity } from '../types';
 
@@ -379,7 +379,10 @@ class ApiClient {
     });
   }
 
-  async updateTask(id: string, taskData: Partial<Task> & { expectedAssigneeId?: string | null }): Promise<{ success: boolean; task: Pick<Task, 'status' | 'progress' | 'reviews' | 'updatedAt'> }> {
+  async updateTask(id: string, taskData: Partial<Task> & {
+    expectedAssigneeId?: string | null;
+    activityLog?: { type?: string; action?: string; details?: string };
+  }): Promise<{ success: boolean; task: Pick<Task, 'status' | 'progress' | 'reviews' | 'updatedAt'> & Partial<Pick<Task, 'activities'>> }> {
     return await this.request(`/api/tasks/${id}`, {
       method: 'PUT',
       body: JSON.stringify(taskData)
@@ -415,18 +418,6 @@ class ApiClient {
   async deleteTaskComment(taskId: string, commentId: string): Promise<{ success: boolean; message?: string }> {
     return await this.request(`/api/tasks/${taskId}/comments/${commentId}`, {
       method: 'DELETE'
-    });
-  }
-
-  // --- Invisible Contributions ---
-  async addInvisibleContribution(projectId: string, contribData: Partial<InvisibleContribution>): Promise<{
-    success: boolean;
-    contribution?: InvisibleContribution;
-    message?: string;
-  }> {
-    return await this.request(`/api/projects/${projectId}/invisible`, {
-      method: 'POST',
-      body: JSON.stringify(contribData)
     });
   }
 
