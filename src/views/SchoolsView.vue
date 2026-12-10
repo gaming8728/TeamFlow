@@ -146,6 +146,7 @@
 import FormDropdown from '../components/common/FormDropdown.vue';
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { useOpenProjectWorkspace } from '../router/project-workspace';
 import { api } from '../api';
 import AppIcon from '../components/common/AppIcon.vue';
 import ClassObservationPanel from '../components/schools/ClassObservationPanel.vue';
@@ -287,8 +288,5 @@ function deleteClass(classId: string, name: string) {
   }, '已刪除班級。');
 }
 
-function openProject(id: string) {
-  void projectStore.setActiveProject(id);
-  void router.push({ name: 'Tasks' });
-}
+const openProject = useOpenProjectWorkspace();
 </script>

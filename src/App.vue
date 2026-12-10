@@ -48,7 +48,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { api } from './api';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from './stores/auth';
 import { useProjectStore } from './stores/project';
 import { useUiStore } from './stores/ui';
@@ -70,6 +70,7 @@ import ProjectJoinModal from './components/modals/ProjectJoinModal.vue';
 import ProjectInfoModal from './components/modals/ProjectInfoModal.vue';
 
 const route = useRoute();
+const router = useRouter();
 const isWorkspacePage = computed(() => ['Dashboard', 'Tasks', 'MyTasks', 'Kanban', 'Members', 'Settings'].includes(String(route.name)));
 const authStore = useAuthStore();
 const projectStore = useProjectStore();
@@ -150,9 +151,20 @@ async ([classId, projectId, loggedIn, supported], _, onCleanup) => {
   }
 }, { immediate: true, flush: 'sync' });
 
+const defaultObservationQuery = computed(() => isWorkspacePage.value && !route.query.observe
+  ? projectStore.observationQueryFor(projectStore.activeProjectId) : undefined);
+
+watch(defaultObservationQuery, query => {
+  if (!query) return;
+  const currentName = String(route.name);
+  const name = ['Tasks', 'Dashboard', 'Kanban', 'Members'].includes(currentName) ? currentName : 'Tasks';
+  void router.replace({ name, query: { ...route.query, ...query } });
+}, { immediate: true });
+
 const projectPage = computed(() => {
   if (!authStore.isLoggedIn || !route.name || route.name === 'Auth' || route.name === 'MoruConnect') return null;
-  return projectStore.observation || ['Projects', 'Profile', 'Schools'].includes(String(route.name)) ? 'summary' : 'detail';
+  return projectStore.observation || defaultObservationQuery.value
+    || ['Projects', 'Profile', 'Schools'].includes(String(route.name)) ? 'summary' : 'detail';
 });
 
 watch(projectPage, page => {

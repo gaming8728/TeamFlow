@@ -23,7 +23,7 @@
         <section v-if="quickProjects.length" class="shell-quick-projects" aria-labelledby="quick-projects-title">
           <h2 id="quick-projects-title">釘選專題</h2>
           <button v-for="project in quickProjects" :key="project.id" type="button" class="shell-link"
-            :aria-current="isWorkspace && project.id === projectStore.activeProjectId ? 'true' : undefined"
+            :aria-current="isWorkspace && project.id === (projectStore.observation?.projectId ?? projectStore.activeProjectId) ? 'true' : undefined"
             :title="project.title" @click="openProject(project.id)">
             <span class="shell-project-dot" aria-hidden="true"></span>
             <span class="shell-truncate">{{ project.title }}</span>
@@ -107,6 +107,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { useOpenProjectWorkspace } from '../../router/project-workspace';
 import { useAuthStore } from '../../stores/auth';
 import { useProjectStore } from '../../stores/project';
 import { useUiStore } from '../../stores/ui';
@@ -206,10 +207,7 @@ function handleShortcut(event: KeyboardEvent) {
 onMounted(() => window.addEventListener('keydown', handleShortcut));
 onUnmounted(() => window.removeEventListener('keydown', handleShortcut));
 
-function openProject(id: string) {
-  projectStore.setActiveProject(id);
-  void router.push({ name: 'Tasks' });
-}
+const openProject = useOpenProjectWorkspace();
 
 async function handleLogout() {
   await authStore.logout();

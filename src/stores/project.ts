@@ -80,6 +80,13 @@ export const useProjectStore = defineStore('project', () => {
 
   const needsProjectDetails = ref(false);
 
+  function observationQueryFor(projectId: string | null) {
+    const project = projects.value.find(item => item.id === projectId);
+    const classId = project?.classId;
+    if (!project || !classId || !workspace.classTeams.some(team => team.id === classId && team.role === 'teacher')) return;
+    return { class: classId, observe: project.id };
+  }
+
   function alignActiveProject() {
     if (!workspaceProjects.value.some(project => project.id === activeProjectId.value)) {
       detailRequest++;
@@ -117,7 +124,7 @@ export const useProjectStore = defineStore('project', () => {
   }
 
   async function fetchActiveProject(projectId: string, isSilent = false, openInWorkspace = false) {
-    if (!projectId) return;
+    if (!projectId || observationQueryFor(projectId)) return;
     const request = ++detailRequest;
     pendingDetail.value = request;
     projectLoadError.value = '';
@@ -154,9 +161,9 @@ export const useProjectStore = defineStore('project', () => {
         }
       }
     } catch (err: any) {
-      if (request === detailRequest && err.name !== 'AbortError') projectLoadError.value = '無法載入專題，請重試。';
-      if (err.name !== 'AbortError' && !isSilent) {
-        uiStore.showToast('載入專案失敗：' + err.message, 'danger');
+      if (request === detailRequest && err.name !== 'AbortError') {
+        projectLoadError.value = '無法載入專題，請重試。';
+        if (!isSilent) uiStore.showToast('載入專案失敗：' + err.message, 'danger');
       }
     } finally {
       if (pendingDetail.value === request) pendingDetail.value = null;
@@ -1053,6 +1060,7 @@ export const useProjectStore = defineStore('project', () => {
     activeProjectId,
     activeProject: displayedProject,
     observation,
+    observationQueryFor,
     notifications,
     isLoading,
     isProjectLoading,

@@ -201,6 +201,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { useOpenProjectWorkspace } from '../router/project-workspace';
 import { api } from '../api';
 import { useAuthStore } from '../stores/auth';
 import { useProjectStore } from '../stores/project';
@@ -356,10 +357,7 @@ function parseSkill(skill: any): { name: string; level?: number | null } {
   return { name: String(skill), level: null };
 }
 
-function handleSelectProject(id: string) {
-  projectStore.setActiveProject(id);
-  void router.push({ name: 'Tasks' });
-}
+const handleSelectProject = useOpenProjectWorkspace();
 
 async function handleLogout() {
   await authStore.logout();

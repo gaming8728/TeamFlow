@@ -103,7 +103,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { useOpenProjectWorkspace } from '../router/project-workspace';
 import AppIcon from '../components/common/AppIcon.vue';
 import ProjectInfoButton from '../components/common/ProjectInfoButton.vue';
 import ProjectMembers from '../components/common/ProjectMembers.vue';
@@ -114,7 +114,7 @@ import { useUiStore } from '../stores/ui';
 import { useWorkspaceStore } from '../stores/workspace';
 import type { Project } from '../types';
 
-const router = useRouter();
+const selectProject = useOpenProjectWorkspace();
 const authStore = useAuthStore();
 const projectStore = useProjectStore();
 const uiStore = useUiStore();
@@ -138,16 +138,6 @@ const projectGroups = computed(() => ({
 }));
 const displayedProjects = computed(() => projectGroups.value[currentTab.value]);
 const featuredProjects = computed(() => currentTab.value === 'active' && !searchTerm.value ? projectGroups.value.active.slice(0, 2) : []);
-
-function selectProject(id: string) {
-  const project = projectStore.projects.find(item => item.id === id);
-  if (workspace.activeClass?.role === 'teacher' && project?.classId) {
-    void router.push({ name: 'Tasks', query: { class: project.classId, observe: id } });
-    return;
-  }
-  projectStore.setActiveProject(id);
-  void router.push({ name: 'Tasks' });
-}
 
 function getProjectRole(project: Project) {
   if (project.createdBy === authStore.currentUser?.id) return '專案組長';
