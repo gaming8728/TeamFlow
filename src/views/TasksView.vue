@@ -47,6 +47,12 @@
                     @click="uiStore.openModal('modal-phase-form')">
                     <AppIcon name="folder_open" /> 新增分區
                   </button>
+                  <button type="button" class="btn btn-secondary btn-sm" :disabled="isGenerating" @click="handleAIGeneratePhases">
+                    <AppIcon name="auto_awesome" /> AI生成分區
+                  </button>
+                  <button type="button" class="btn btn-secondary btn-sm" :disabled="isGenerating" @click="handleAIGenerateTasks()">
+                    <AppIcon name="auto_awesome" /> AI生成任務
+                  </button>
                 </div>
                 <FormDropdown class="task-tools-status">
                   <select v-model="filterStatus" class="form-select task-tools-status" aria-label="依任務狀態篩選">
@@ -60,17 +66,6 @@
                   </select>
                 </FormDropdown>
               </div>
-              <details v-if="!projectStore.observation" :key="projectStore.activeProject.id" class="task-tools-planning">
-                <summary>AI 規劃工具</summary>
-                <div class="task-tools-planning-actions">
-                  <button type="button" class="btn btn-secondary btn-sm" :disabled="isGenerating" @click="handleAIGeneratePhases">
-                    產生分區建議
-                  </button>
-                  <button type="button" class="btn btn-secondary btn-sm" :disabled="isGenerating" @click="handleAIGenerateTasks()">
-                    產生並新增任務
-                  </button>
-                </div>
-              </details>
             </div>
           </section>
         </template>
@@ -122,12 +117,12 @@
                 </button>
                 <button
                   type="button"
-                  class="btn btn-sm task-phase-generate"
+                  class="btn btn-secondary btn-sm"
                   title="用 AI 產生任務並直接加入此分區"
                   :disabled="isGenerating"
                   @click="handleAIGenerateTasks(group.phase)"
                 >
-                  產生並新增任務
+                  <AppIcon name="auto_awesome" /> AI生成任務
                 </button>
                 <button
                   type="button"
