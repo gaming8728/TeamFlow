@@ -282,6 +282,10 @@ export interface DirectMessageContact {
   projectTitle: string;
   userId: string;
   name: string;
+  avatar?: string | null;
+  avatarColor?: string | null;
+  latestText?: string | null;
+  latestAt?: string | null;
 }
 
 export interface DirectMessage {

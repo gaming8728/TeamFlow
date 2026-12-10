@@ -13,13 +13,20 @@ function toMessage(row) {
 
 async function listContacts(userId) {
   return db.prepare(`
-    SELECT p.id AS projectId, p.title AS projectTitle, u.id AS userId, u.name
+    SELECT p.id AS projectId, p.title AS projectTitle, u.id AS userId, u.name,
+      u.avatar, u.avatar_color AS avatarColor, substr(last.body, 1, 100) AS latestText, last.created_at AS latestAt
     FROM project_members own
     JOIN projects p ON p.id = own.project_id
     JOIN project_members peer ON peer.project_id = own.project_id
     JOIN users u ON u.id = peer.user_id
+    LEFT JOIN direct_messages last ON last.id = MAX(
+      COALESCE((SELECT MAX(id) FROM direct_messages
+        WHERE project_id = p.id AND sender_id = own.user_id AND recipient_id = peer.user_id), 0),
+      COALESCE((SELECT MAX(id) FROM direct_messages
+        WHERE project_id = p.id AND sender_id = peer.user_id AND recipient_id = own.user_id), 0)
+    )
     WHERE own.user_id = ? AND peer.user_id <> own.user_id
-    ORDER BY p.title, u.name, p.id, u.id
+    ORDER BY last.id DESC, p.title, u.name, p.id, u.id
   `).all(userId);
 }
 

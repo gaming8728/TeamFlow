@@ -15,8 +15,8 @@
         <RouterLink :to="{ name: 'Schools', query: { class: projectStore.observation.classId } }">返回班級</RouterLink>
       </div>
       <router-view v-else v-slot="{ Component }">
-        <Transition name="view-transition" mode="out-in">
-          <keep-alive exclude="AuthView,SchoolsView">
+        <Transition name="view-enter" @leave="removeLeavingView">
+          <keep-alive exclude="AuthView,SchoolsView,MessagesView">
             <component :is="Component" :key="route.name" />
           </keep-alive>
         </Transition>
@@ -79,6 +79,11 @@ const projectStore = useProjectStore();
 const uiStore = useUiStore();
 const isTaskDetailOpen = computed(() => uiStore.activeModal === 'modal-task-detail');
 const showNavigation = computed(() => authStore.isLoggedIn && route.name !== 'Auth');
+
+function removeLeavingView(_view: Element, done: () => void) {
+  // The workspace header follows the new route immediately. Remove the old view in the same update.
+  done();
+}
 
 watch(
   [() => route.name, () => authStore.isLoggedIn, () => uiStore.pendingProjectInvite],
@@ -166,7 +171,7 @@ watch(defaultObservationQuery, query => {
 const projectPage = computed(() => {
   if (!authStore.isLoggedIn || !route.name || route.name === 'Auth' || route.name === 'MoruConnect') return null;
   return projectStore.observation || defaultObservationQuery.value
-    || ['Projects', 'Profile', 'Schools'].includes(String(route.name)) ? 'summary' : 'detail';
+    || ['Projects', 'Profile', 'Schools', 'Messages'].includes(String(route.name)) ? 'summary' : 'detail';
 });
 
 watch(projectPage, page => {

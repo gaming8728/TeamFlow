@@ -14,9 +14,10 @@
           <RouterLink
             v-for="item in navigation" :key="item.to" :to="item.to" class="shell-link"
             :class="{ 'is-active': (item.to === '/tasks' && isWorkspace) || (item.to === '/schools' && route.name === 'SchoolProject') }"
-            :aria-label="item.label" :title="uiStore.isSidebarCollapsed ? item.label : undefined"
+            :aria-label="navigationLabel(item)" :title="uiStore.isSidebarCollapsed ? item.label : undefined"
           >
             <AppIcon :name="item.icon" /> <span class="shell-link-label">{{ item.label }}</span>
+            <span v-if="item.to === '/messages' && projectStore.unreadDirectMessageCount" class="shell-chat-count" aria-hidden="true">{{ projectStore.unreadDirectMessageCount }}</span>
           </RouterLink>
         </nav>
 
@@ -82,7 +83,7 @@
         </button>
         <div class="shell-notifications">
           <button ref="notificationButton" type="button" class="btn btn-icon shell-notification-button"
-            :aria-label="projectStore.unreadNotificationCount ? `訊息中心，${projectStore.unreadNotificationCount} 則未讀` : '訊息中心'"
+            :aria-label="projectStore.unreadNotificationCount ? `通知中心，${projectStore.unreadNotificationCount} 則未讀` : '通知中心'"
             :aria-expanded="isNotifOpen" @click="isNotifOpen = !isNotifOpen">
             <AppIcon name="notifications" />
             <span v-if="projectStore.unreadNotificationCount" class="shell-notification-count">
@@ -97,8 +98,10 @@
     <nav class="shell-mobile-nav" aria-label="主要導覽">
       <WorkspaceSwitcher />
       <RouterLink v-for="item in navigation" :key="item.to" :to="item.to"
+        :aria-label="navigationLabel(item)"
         :class="{ 'is-active': item.to === '/tasks' && isWorkspace }">
         <AppIcon :name="item.icon" /> {{ item.to === '/tasks' ? '工作區' : item.label }}
+        <span v-if="item.to === '/messages' && projectStore.unreadDirectMessageCount" class="shell-chat-count" aria-hidden="true">{{ projectStore.unreadDirectMessageCount }}</span>
       </RouterLink>
     </nav>
   </div>
@@ -129,13 +132,19 @@ const sidebarToggleLabel = computed(() => uiStore.isSidebarCollapsed ? '展開�
 const navigation = [
   { to: '/projects', icon: 'folder_open', label: '我的專題' },
   { to: '/tasks', icon: 'view_kanban', label: '專題工作區' },
+  { to: '/messages', icon: 'chat_bubble_outline', label: '聊天' },
   { to: '/schools', icon: 'groups', label: '學校' },
   { to: '/profile', icon: 'person', label: '個人中心' }
 ];
+function navigationLabel(item: (typeof navigation)[number]) {
+  const count = projectStore.unreadDirectMessageCount;
+  return item.to === '/messages' && count ? `聊天，${count} 則未讀` : item.label;
+}
 const isWorkspace = computed(() => ['Kanban', 'Tasks', 'Dashboard', 'MyTasks', 'Members', 'Settings'].some(name => route.name === name));
 const title = computed(() => {
   if (isWorkspace.value) return projectStore.activeProject?.title || '專題工作區';
   if (route.name === 'Profile') return '個人中心';
+  if (route.name === 'Messages') return '聊天';
   if (route.name === 'Schools' || route.name === 'SchoolProject') return '學校';
   if (route.name === 'MoruConnect') return 'Moru 授權';
   return '我的專題';

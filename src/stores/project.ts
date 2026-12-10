@@ -75,8 +75,9 @@ export const useProjectStore = defineStore('project', () => {
   });
 
   const unreadNotificationCount = computed(() => {
-    return notifications.value.filter(n => !n.isRead).length;
+    return notifications.value.filter(n => !n.isRead && !n.directMessageId).length;
   });
+  const unreadDirectMessageCount = computed(() => notifications.value.filter(n => !n.isRead && n.directMessageId).length);
 
   const needsProjectDetails = ref(false);
 
@@ -1071,6 +1072,7 @@ export const useProjectStore = defineStore('project', () => {
     currentMember,
     isLeader,
     unreadNotificationCount,
+    unreadDirectMessageCount,
     needsProjectDetails,
     refreshCurrentView,
     fetchProjects,

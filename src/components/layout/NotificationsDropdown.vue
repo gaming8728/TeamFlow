@@ -1,20 +1,11 @@
 <template>
   <div class="notifications-dropdown card" @click.stop>
     <header class="notif-header">
-      <h2><AppIcon name="notifications" /> 訊息中心</h2>
-      <button type="button" class="btn btn-icon btn-sm" aria-label="關閉訊息中心" @click="emit('close')"><AppIcon name="close" /></button>
+      <h2><AppIcon name="notifications" /> 通知中心</h2>
+      <button type="button" class="btn btn-icon btn-sm" aria-label="關閉通知中心" @click="emit('close')"><AppIcon name="close" /></button>
     </header>
-    <div class="segmented-control notif-sections" role="group" aria-label="訊息種類">
-      <button type="button" :aria-pressed="section === 'notifications'" @click="section = 'notifications'">
-        通知 <span v-if="unreadNotifications" class="badge badge-sage">{{ unreadNotifications }}</span>
-      </button>
-      <button type="button" :aria-pressed="section === 'messages'" @click="section = 'messages'">
-        私訊 <span v-if="unreadMessages" class="badge badge-sage">{{ unreadMessages }}</span>
-      </button>
-    </div>
-    <DirectMessagesPanel v-if="section === 'messages'" />
-    <div v-else class="notif-list">
-      <div v-if="unreadNotifications" class="notif-actions">
+    <div class="notif-list">
+      <div v-if="projectStore.unreadNotificationCount" class="notif-actions">
         <button type="button" class="btn-mark-all" :disabled="markingRead" @click="markAllRead">通知全標為已讀</button>
       </div>
       <div v-if="!notifications.length" class="notif-empty">
@@ -44,7 +35,6 @@
 
 <script setup lang="ts">
 import AppIcon from '../common/AppIcon.vue';
-import DirectMessagesPanel from './DirectMessagesPanel.vue';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { useProjectStore } from '../../stores/project';
@@ -59,9 +49,6 @@ const emit = defineEmits(['close']);
 const openingNotification = ref(false);
 const markingRead = ref(false);
 const notifications = computed(() => projectStore.notifications.filter(notification => !notification.directMessageId));
-const unreadNotifications = computed(() => notifications.value.filter(notification => !notification.isRead).length);
-const unreadMessages = computed(() => projectStore.notifications.filter(notification => notification.directMessageId && !notification.isRead).length);
-const section = ref<'notifications' | 'messages'>(unreadMessages.value && !unreadNotifications.value ? 'messages' : 'notifications');
 
 async function markAllRead() {
   markingRead.value = true;
@@ -136,8 +123,7 @@ async function handleNotificationClick(notif: NotificationItem) {
 }
 
 .notif-header h2 { font-size: 0.95rem; font-weight: 600; }
-.notif-sections { display: grid; grid-template-columns: 1fr 1fr; margin: 0.625rem 0.75rem; }
-.notif-actions { padding: 0.25rem 1rem 0.5rem; text-align: end; }
+.notif-actions { padding: 0.5rem 1rem; text-align: end; }
 
 .notif-header {
   display: flex;

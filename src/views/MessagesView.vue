@@ -1,70 +1,91 @@
 <template>
-  <section class="dm-panel" aria-label="組員私訊">
-    <template v-if="!selected">
-      <div class="dm-contact-search">
-        <input v-model.trim="search" type="search" class="form-input" placeholder="搜尋組員或專題" aria-label="搜尋組員或專題" />
-      </div>
-      <p v-if="loadingContacts" class="notif-empty" role="status">載入組員中…</p>
-      <div v-else-if="contactError" class="notif-empty">
-        <p role="alert">{{ contactError }}</p>
-        <button class="btn btn-secondary btn-sm" type="button" @click="loadContacts">重試</button>
-      </div>
-      <p v-else-if="!filteredContacts.length" class="notif-empty">
-        {{ search ? '找不到符合的組員或專題。' : '加入專題後，就能和同組組員私訊。' }}
-      </p>
-      <ul v-else class="dm-contacts">
-        <li v-for="contact in filteredContacts" :key="contact.projectId + ':' + contact.userId">
-          <button type="button" class="dm-contact" @click="selectContact(contact)">
-            <span class="dm-avatar" aria-hidden="true">{{ contact.name.charAt(0) }}</span>
-            <span class="dm-contact-label"><strong>{{ contact.name }}</strong><small>{{ contact.projectTitle }}</small></span>
-            <span v-if="unreadFor(contact)" class="badge badge-sage" :aria-label="unreadFor(contact) + ' 則未讀'">{{ unreadFor(contact) }}</span>
-          </button>
-        </li>
-      </ul>
-    </template>
-    <template v-else>
-      <div class="dm-thread-header">
-        <button type="button" class="btn btn-icon btn-sm" aria-label="返回組員清單" :disabled="sending" @click="backToContacts">
-          <AppIcon name="arrow_back" />
-        </button>
-        <span class="dm-contact-label"><strong>{{ selected.name }}</strong><small>{{ selected.projectTitle }}</small></span>
-      </div>
-      <div ref="history" class="dm-history" role="region" aria-label="對話記錄" tabindex="0">
-        <div v-if="threadError" class="dm-thread-error">
-          <p role="alert">{{ threadError }}</p>
-          <button type="button" class="btn btn-secondary btn-sm" @click="loadLatest">重試</button>
+  <div class="view-container dm-view">
+    <div class="dm-panel card" :class="{ 'dm-panel--thread': !!selected }">
+      <aside class="dm-sidebar" aria-labelledby="dm-title">
+        <header class="dm-sidebar-heading"><h1 id="dm-title">聊天</h1></header>
+        <div class="dm-contact-search">
+          <input v-model.trim="search" type="search" class="form-input" placeholder="搜尋組員或專題" aria-label="搜尋組員或專題" />
         </div>
-        <button v-if="nextBefore !== null" type="button" class="btn btn-secondary btn-sm dm-older"
-          :disabled="loadingOlder" @click="loadOlder">{{ loadingOlder ? '載入中…' : '載入較早的訊息' }}</button>
-        <p v-if="!threadReady && !threadError" class="notif-empty" role="status">載入對話中…</p>
-        <p v-else-if="threadReady && !messages.length" class="notif-empty">還沒有私訊，打個招呼吧。</p>
-        <ol v-if="messages.length" class="dm-messages" aria-live="polite" aria-relevant="additions">
-          <li v-for="message in messages" :key="message.id" class="dm-message"
-            :class="{ 'dm-message--mine': message.senderId === authStore.currentUser?.id }">
-            <p>{{ message.text }}</p>
-            <small>{{ message.senderId === authStore.currentUser?.id ? '你' : selected.name }} · {{ formatDateTime(message.createdAt) }}</small>
+        <p v-if="loadingContacts" class="notif-empty" role="status">載入組員中…</p>
+        <div v-else-if="contactError" class="notif-empty">
+          <p role="alert">{{ contactError }}</p>
+          <button class="btn btn-secondary btn-sm" type="button" @click="loadContacts">重試</button>
+        </div>
+        <p v-else-if="!filteredContacts.length" class="notif-empty">
+          {{ search ? '找不到符合的組員或專題。' : '加入專題後，就能和同組組員私訊。' }}
+        </p>
+        <ul v-else class="dm-contacts">
+          <li v-for="contact in filteredContacts" :key="contact.projectId + ':' + contact.userId">
+            <button type="button" class="dm-contact" :aria-current="sameContact(contact, selected) ? 'true' : undefined"
+              :disabled="sending" @click="selectContact(contact)">
+              <UserAvatar :name="contact.name" :avatar-url="contact.avatar" :avatar-color="contact.avatarColor" />
+              <span class="dm-contact-label">
+                <strong>{{ contact.name }}</strong>
+                <small>{{ contact.projectTitle }}</small>
+                <span v-if="contact.latestText" class="dm-preview">{{ contact.latestText }}</span>
+              </span>
+              <span class="dm-contact-meta">
+                <time v-if="contact.latestAt" :datetime="contact.latestAt">{{ formatDateTime(contact.latestAt) }}</time>
+                <span v-if="unreadFor(contact)" class="badge badge-sage" :aria-label="unreadFor(contact) + ' 則未讀'">{{ unreadFor(contact) }}</span>
+              </span>
+            </button>
           </li>
-        </ol>
+        </ul>
+      </aside>
+      <section v-if="selected" class="dm-thread" aria-label="組員私訊">
+        <div class="dm-thread-header">
+          <button type="button" class="btn btn-icon btn-sm dm-back" aria-label="返回組員清單" :disabled="sending" @click="backToContacts">
+            <AppIcon name="arrow_back" />
+          </button>
+          <UserAvatar :name="selected.name" :avatar-url="selected.avatar" :avatar-color="selected.avatarColor" />
+          <span class="dm-contact-label"><strong>{{ selected.name }}</strong><small>{{ selected.projectTitle }}</small></span>
+        </div>
+        <div ref="history" class="dm-history" role="region" aria-label="對話記錄" tabindex="0">
+          <div v-if="threadError" class="dm-thread-error">
+            <p role="alert">{{ threadError }}</p>
+            <button type="button" class="btn btn-secondary btn-sm" @click="loadLatest">重試</button>
+          </div>
+          <button v-if="nextBefore !== null" type="button" class="btn btn-secondary btn-sm dm-older"
+            :disabled="loadingOlder" @click="loadOlder">{{ loadingOlder ? '載入中…' : '載入較早的訊息' }}</button>
+          <p v-if="!threadReady && !threadError" class="notif-empty" role="status">載入對話中…</p>
+          <p v-else-if="threadReady && !messages.length" class="notif-empty">還沒有私訊，打個招呼吧。</p>
+          <ol v-if="messages.length" class="dm-messages" aria-live="polite" aria-relevant="additions">
+            <li v-for="(message, index) in messages" :key="message.id" class="dm-message-row"
+              :class="{ 'dm-message-row--mine': message.senderId === authStore.currentUser?.id }">
+              <span v-if="index === 0 || dateLabel(message.createdAt) !== dateLabel(messages[index - 1].createdAt)"
+                class="dm-day">{{ dateLabel(message.createdAt) }}</span>
+              <div class="dm-message">
+                <p>{{ message.text }}</p>
+                <small>{{ message.senderId === authStore.currentUser?.id ? '你' : selected.name }} · {{ timeLabel(message.createdAt) }}</small>
+              </div>
+            </li>
+          </ol>
+        </div>
+        <form class="dm-composer" @submit.prevent="send">
+          <p v-if="sendError" class="dm-thread-error" role="alert">{{ sendError }}</p>
+          <textarea ref="composer" v-model="draft" class="form-textarea" rows="2" maxlength="2000"
+            placeholder="輸入私訊…" aria-label="私訊內容" :disabled="!threadReady || !!threadError || sending" />
+          <button type="submit" class="btn btn-primary btn-sm" :disabled="!threadReady || !!threadError || sending || !draft.trim()">
+            <AppIcon name="send" /> {{ sending ? '傳送中…' : '傳送' }}
+          </button>
+        </form>
+      </section>
+      <div v-else class="dm-thread-empty">
+        <AppIcon name="chat_bubble_outline" />
+        <p>{{ contacts.length ? '選擇一位組員開始聊天' : '對話會顯示在這裡' }}</p>
       </div>
-      <form class="dm-composer" @submit.prevent="send">
-        <p v-if="sendError" class="dm-thread-error" role="alert">{{ sendError }}</p>
-        <textarea ref="composer" v-model="draft" class="form-textarea" rows="2" maxlength="2000"
-          placeholder="輸入私訊…" aria-label="私訊內容" :disabled="!threadReady || !!threadError || sending" />
-        <button type="submit" class="btn btn-primary btn-sm" :disabled="!threadReady || !!threadError || sending || !draft.trim()">
-          <AppIcon name="send" /> {{ sending ? '傳送中…' : '傳送' }}
-        </button>
-      </form>
-    </template>
-  </section>
+    </div>
+  </div>
 </template>
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
-import { api } from '../../api';
-import { useAuthStore } from '../../stores/auth';
-import { useProjectStore } from '../../stores/project';
-import { formatDateTime, type DirectMessage, type DirectMessageContact } from '../../types';
-import AppIcon from '../common/AppIcon.vue';
+import { api } from '../api';
+import { useAuthStore } from '../stores/auth';
+import { useProjectStore } from '../stores/project';
+import { formatDateTime, type DirectMessage, type DirectMessageContact } from '../types';
+import AppIcon from '../components/common/AppIcon.vue';
+import UserAvatar from '../components/common/UserAvatar.vue';
 
 const authStore = useAuthStore();
 const projectStore = useProjectStore();
@@ -88,6 +109,15 @@ let threadController: AbortController | undefined;
 let loadingLatest = false;
 let readThrough = 0;
 let interval: number;
+
+const dates = new Intl.DateTimeFormat('zh-TW', { timeZone: 'Asia/Taipei', dateStyle: 'medium' });
+const times = new Intl.DateTimeFormat('zh-TW', { timeZone: 'Asia/Taipei', hour: '2-digit', minute: '2-digit', hour12: false });
+const dateLabel = (value: string) => dates.format(new Date(value));
+const timeLabel = (value: string) => times.format(new Date(value));
+
+function sameContact(a: DirectMessageContact, b?: DirectMessageContact) {
+  return !!b && a.projectId === b.projectId && a.userId === b.userId;
+}
 
 function matches(contact: DirectMessageContact, notification: (typeof projectStore.notifications)[number]) {
   return !!notification.directMessageId && notification.projectId === contact.projectId
@@ -119,6 +149,7 @@ async function loadContacts() {
 }
 
 function selectContact(contact: DirectMessageContact) {
+  if (sending.value || sameContact(contact, selected.value)) return;
   threadController?.abort();
   threadController = new AbortController();
   selected.value = contact;
@@ -217,6 +248,7 @@ async function send() {
     const response = await api.sendDirectMessage(contact, text, signal);
     if (signal.aborted) return;
     mergeMessages([response.message]);
+    void loadContacts();
     draft.value = '';
     await scrollToEnd(signal);
   } catch (error) {
@@ -231,9 +263,11 @@ async function send() {
 }
 
 watch(() => {
-  const contact = selected.value;
-  return contact ? projectStore.notifications.find(notification => matches(contact, notification))?.id : undefined;
-}, () => void loadLatest());
+  return projectStore.notifications.find(notification => notification.directMessageId)?.id;
+}, () => {
+  void loadContacts();
+  void loadLatest();
+});
 
 onMounted(() => {
   void loadContacts();

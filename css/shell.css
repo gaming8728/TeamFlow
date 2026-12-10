@@ -302,6 +302,23 @@
 .shell-notification-button:hover { background: var(--bg-hover); }
 
 .shell-notifications { position: relative; }
+.shell-link:has(.shell-chat-count),
+.shell-mobile-nav > a:has(.shell-chat-count) { position: relative; }
+
+.shell-chat-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.125rem;
+  padding: 0 0.25rem;
+  margin-inline-start: auto;
+  border-radius: var(--radius-full);
+  background: var(--teal);
+  color: var(--bg-app);
+  font: 600 0.6875rem/1.125rem var(--font-mono);
+}
+
+.app-root--sidebar-collapsed .shell-chat-count,
+.shell-mobile-nav .shell-chat-count { position: absolute; inset: 2px 2px auto auto; }
 .shell-notification-count {
   position: absolute;
   inset: -4px -4px auto auto;
@@ -378,7 +395,7 @@
     inset: auto 0 0;
     height: var(--mobile-nav-height);
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     padding-bottom: env(safe-area-inset-bottom);
     border-top: 1px solid var(--border-subtle);
     background: var(--bg-app);
