@@ -887,6 +887,8 @@
 
 .conversation-panel {
   margin-bottom: 1.25rem;
+  padding: 0;
+  overflow: hidden;
 }
 
 .my-tasks-conversation-panel {
@@ -894,13 +896,55 @@
   margin-top: 0;
 }
 
-.conversation-panel summary {
+.conversation-panel > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 1.25rem;
   cursor: pointer;
+  list-style: none;
+}
+
+.conversation-panel > summary::-webkit-details-marker { display: none; }
+.conversation-panel[open] > summary { border-bottom: 1px solid var(--border-subtle); }
+.conversation-panel-title { display: flex; align-items: center; gap: 0.8rem; }
+.conversation-panel-title > span:last-child { display: grid; gap: 0.2rem; }
+.conversation-panel-title strong { font-size: 1rem; }
+.conversation-panel-title small { color: var(--text-muted); font-size: 0.8rem; }
+.conversation-panel-icon {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  flex: none;
+  border-radius: var(--radius-md);
+  background: var(--color-sage-light);
+  color: var(--color-sage-dark);
+}
+.conversation-panel-chevron { color: var(--text-muted); transition: transform 180ms ease; }
+.conversation-panel[open] .conversation-panel-chevron { transform: rotate(180deg); }
+
+.conversation-panel > :not(summary) { margin-inline: 1.25rem; }
+.conversation-panel > .conversation-intro { margin-block: 1rem 0; }
+
+.conversation-settings-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.conversation-source-field {
+  padding: 1rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
 }
 
 .conversation-form,
 .conversation-history {
-  margin-top: 1rem;
+  margin-top: 1.25rem;
+  margin-bottom: 1.25rem;
 }
 
 .conversation-form fieldset {
@@ -916,6 +960,19 @@
   overflow-wrap: anywhere;
 }
 
+.conversation-disclosure {
+  padding: 0.75rem 0.9rem;
+  border-inline-start: 3px solid var(--color-slate);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: var(--bg-subtle);
+  font-size: 0.8rem;
+}
+
+.conversation-submit-row { display: flex; justify-content: flex-end; }
+.conversation-history { padding-top: 1.25rem; border-top: 1px solid var(--border-subtle); }
+.conversation-history .panel-header { align-items: center; }
+.conversation-history .panel-header h3 { margin: 0; font-size: 1rem; }
+
 .conversation-error {
   color: var(--color-rose-dark);
   margin-top: 0.5rem;
@@ -923,17 +980,44 @@
 
 .conversation-grade {
   margin-bottom: 0.75rem;
-  padding: 0.75rem;
+  padding: 0;
   border: 1px solid var(--border-subtle);
-  border-radius: 0.5rem;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: var(--bg-card);
+}
+
+.conversation-grade > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.8rem 1rem;
+  cursor: pointer;
+  list-style: none;
+}
+
+.conversation-grade > summary::-webkit-details-marker { display: none; }
+.conversation-grade > summary strong {
+  flex: none;
+  padding: 0.25rem 0.55rem;
+  border-radius: var(--radius-full);
+  background: var(--color-sage-light);
+  color: var(--color-sage-dark);
+  font-size: 0.8rem;
 }
 
 .conversation-grade summary span {
-  margin-inline-start: 0.5rem;
+  margin-inline-start: auto;
   color: var(--text-secondary);
-  font-size: 0.875rem;
+  font-size: 0.8rem;
   overflow-wrap: anywhere;
+  text-align: end;
 }
+
+.conversation-grade > :not(summary) { margin-inline: 1rem; }
+.conversation-grade > p:first-of-type { margin-top: 0.9rem; }
+.conversation-grade > .conversation-criteria { margin-bottom: 1rem; }
 
 .conversation-criteria {
   padding-inline-start: 1.25rem;
@@ -952,4 +1036,12 @@
   border-inline-start: 3px solid var(--color-slate);
   padding-inline-start: 0.75rem;
   margin: 0.25rem 0 0;
+}
+
+@media (max-width: 700px) {
+  .conversation-settings-grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .conversation-panel > summary { padding-inline: 1rem; }
+  .conversation-panel > :not(summary) { margin-inline: 1rem; }
+  .conversation-grade > summary { align-items: flex-start; flex-direction: column; }
+  .conversation-grade summary span { margin-inline-start: 0; text-align: start; }
 }

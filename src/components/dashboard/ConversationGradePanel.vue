@@ -1,36 +1,44 @@
 <template>
   <details class="card dashboard-panel conversation-panel" @toggle="loadOnOpen">
-    <summary><strong>對話證據評分</strong></summary>
-    <p class="conversation-note">目前專題：{{ project.title }}。AI 評分根據提交的對話內容，可作為討論與成果審核的一項參考。評估實際貢獻或學習表現時，請一併看成果、工作內容與同儕回饋。</p>
+    <summary class="conversation-panel-summary">
+      <span class="conversation-panel-title">
+        <span class="conversation-panel-icon"><AppIcon name="chat_bubble_outline" /></span>
+        <span><strong>對話證據評分</strong><small>提交專題對話，取得 AI 評分參考</small></span>
+      </span>
+      <AppIcon name="expand_more" class="conversation-panel-chevron" />
+    </summary>
+    <p class="conversation-note conversation-intro">分析「{{ project.title }}」的 Gemini 或 ChatGPT 對話，作為討論與成果審核的參考。評估實際貢獻時，請一併查看成果、工作內容和同儕回饋。</p>
 
     <form class="conversation-form" @submit.prevent="submit">
       <fieldset :disabled="reading || submitting">
-        <div class="form-group">
-          <label for="conversation-task" class="form-label">評分範圍</label>
-          <FormDropdown>
-            <select id="conversation-task" v-model="taskId" class="form-select" @change="submissionId = null">
-              <option value="">整個專題</option>
-              <option v-for="task in project.tasks" :key="task.id" :value="task.id">{{ task.title }}</option>
-            </select>
-          </FormDropdown>
+        <div class="conversation-settings-grid">
+          <div class="form-group">
+            <label for="conversation-task" class="form-label">評分範圍</label>
+            <FormDropdown>
+              <select id="conversation-task" v-model="taskId" class="form-select" @change="submissionId = null">
+                <option value="">整個專題</option>
+                <option v-for="task in project.tasks" :key="task.id" :value="task.id">{{ task.title }}</option>
+              </select>
+            </FormDropdown>
+          </div>
+          <div class="form-group">
+            <label for="conversation-source" class="form-label">對話來源</label>
+            <FormDropdown>
+              <select id="conversation-source" v-model="source" class="form-select" @change="resetSubmission">
+                <option value="link">公開分享連結</option>
+                <option value="file">上傳檔案</option>
+              </select>
+            </FormDropdown>
+          </div>
         </div>
-        <div class="form-group">
-          <label for="conversation-source" class="form-label">對話來源</label>
-          <FormDropdown>
-            <select id="conversation-source" v-model="source" class="form-select" @change="resetSubmission">
-              <option value="link">公開分享連結</option>
-              <option value="file">上傳檔案</option>
-            </select>
-          </FormDropdown>
-        </div>
-        <div v-if="source === 'link'" class="form-group">
+        <div v-if="source === 'link'" class="form-group conversation-source-field">
           <label for="conversation-share-url" class="form-label">Gemini 或 ChatGPT 分享連結</label>
           <input id="conversation-share-url" v-model.trim="shareUrl" type="url" maxlength="2048"
                  class="form-input" placeholder="https://chatgpt.com/share/…" autocomplete="off"
                  aria-describedby="conversation-link-help conversation-disclosure" @input="resetSubmission" />
           <p id="conversation-link-help" class="conversation-note">請貼上可在登出時開啟的公開分享連結。每段最多 40,000 個 JavaScript 字元。</p>
         </div>
-        <div v-else class="form-group">
+        <div v-else class="form-group conversation-source-field">
           <label for="conversation-file" class="form-label">單段 UTF-8 對話檔</label>
           <input id="conversation-file" ref="fileInput" type="file" accept=".txt,.md,.json" class="form-input"
                  aria-describedby="conversation-format conversation-disclosure" @change="readFile" />
@@ -40,13 +48,13 @@
             Gemini 等來源可使用有發言者標記的 TXT 或 messages JSON。每段上限為 40,000 個 JavaScript 字元。
           </p>
         </div>
-        <p id="conversation-disclosure" class="conversation-note">
+        <p id="conversation-disclosure" class="conversation-note conversation-disclosure">
           送出後，對話和專題脈絡會傳給 Google Gemini。TeamFlow 僅儲存評分及引用的原文片段，提交者與專題組長可查閱。
         </p>
-        <button type="submit" class="btn btn-primary" :disabled="!canSubmit"
+        <div class="conversation-submit-row"><button type="submit" class="btn btn-primary" :disabled="!canSubmit"
                 aria-describedby="conversation-disclosure">
           {{ submitting ? '評分中…' : '送出評分' }}
-        </button>
+        </button></div>
       </fieldset>
       <p v-if="statusMessage" class="conversation-note" role="status">{{ statusMessage }}</p>
       <p v-if="submissionError" class="conversation-error" role="alert">{{ submissionError }}</p>
@@ -86,6 +94,7 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '../common/AppIcon.vue';
 import FormDropdown from '../common/FormDropdown.vue';
 import { computed, nextTick, ref } from 'vue';
 import { api } from '../../api';

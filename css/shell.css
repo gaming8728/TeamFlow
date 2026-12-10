@@ -357,7 +357,7 @@
 }
 
 @media (max-width: 900px) {
-  .shell-search--workspace, .shell-notifications--workspace { display: none; }
+  .shell-search--workspace { display: none; }
   .app-root--workspace {
     grid-template-columns: minmax(0, 1fr);
     padding-bottom: var(--mobile-nav-height);

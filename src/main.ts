@@ -9,6 +9,7 @@ import '../css/variables.css';
 import '../css/base.css';
 import '../css/components.css';
 import '../css/chat-widget.css';
+import '../css/direct-messages.css';
 import '../css/views.css';
 import '../css/animations.css';
 import '../css/shell.css';

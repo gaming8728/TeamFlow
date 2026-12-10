@@ -80,9 +80,9 @@
           aria-label="新增任務" @click="uiStore.openModal('modal-task-form')">
           <AppIcon name="add" />
         </button>
-        <div class="shell-notifications" :class="{ 'shell-notifications--workspace': isWorkspace }">
+        <div class="shell-notifications">
           <button ref="notificationButton" type="button" class="btn btn-icon shell-notification-button"
-            :aria-label="projectStore.unreadNotificationCount ? `通知中心，${projectStore.unreadNotificationCount} 則未讀` : '通知中心'"
+            :aria-label="projectStore.unreadNotificationCount ? `訊息中心，${projectStore.unreadNotificationCount} 則未讀` : '訊息中心'"
             :aria-expanded="isNotifOpen" @click="isNotifOpen = !isNotifOpen">
             <AppIcon name="notifications" />
             <span v-if="projectStore.unreadNotificationCount" class="shell-notification-count">

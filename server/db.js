@@ -111,23 +111,42 @@ async function ensureSchema() {
 }
 
 async function schemaVersion(connection) {
-  const result = await connection.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('teamflow_schema_v1','teamflow_schema_v2','teamflow_schema_v3') ORDER BY name DESC LIMIT 1");
+  const result = await connection.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('teamflow_schema_v1','teamflow_schema_v2','teamflow_schema_v3','teamflow_schema_v4') ORDER BY name DESC LIMIT 1");
   return result.rows[0]?.name;
 }
 
 async function migrateSchema() {
-  if (await schemaVersion(client) === 'teamflow_schema_v3') return;
+  if (await schemaVersion(client) === 'teamflow_schema_v4') return;
   const tx = await client.transaction('write');
   try {
     const version = await schemaVersion(tx);
-    if (version === 'teamflow_schema_v3') return;
+    if (version === 'teamflow_schema_v4') return;
     if (!version) await createInitialSchema(tx);
-    if (version !== 'teamflow_schema_v2') await createSyncRevisions(tx);
-    await createSchoolSchema(tx);
+    if (!version || version === 'teamflow_schema_v1') await createSyncRevisions(tx);
+    if (version !== 'teamflow_schema_v3') await createSchoolSchema(tx);
+    await createDirectMessageSchema(tx);
     await tx.commit();
   } finally {
     tx.close();
   }
+}
+
+async function createDirectMessageSchema(tx) {
+  await tx.executeMultiple(`
+    CREATE TABLE direct_messages (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      sender_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      recipient_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      body TEXT NOT NULL CHECK(length(body) BETWEEN 1 AND 2000),
+      created_at TEXT NOT NULL,
+      CHECK(sender_id <> recipient_id)
+    );
+    CREATE INDEX idx_direct_messages_thread ON direct_messages(project_id, sender_id, recipient_id, id);
+    ALTER TABLE notifications ADD COLUMN direct_message_id INTEGER REFERENCES direct_messages(id) ON DELETE CASCADE;
+    CREATE INDEX idx_notifications_direct_message ON notifications(direct_message_id) WHERE direct_message_id IS NOT NULL;
+    CREATE TABLE teamflow_schema_v4 (version INTEGER PRIMARY KEY);
+  `);
 }
 
 async function createSchoolSchema(tx) {

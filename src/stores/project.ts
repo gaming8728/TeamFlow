@@ -832,7 +832,9 @@ export const useProjectStore = defineStore('project', () => {
 
   async function markAllNotificationsRead() {
     await api.markAllNotificationsRead();
-    notifications.value.forEach(n => n.isRead = true);
+    notifications.value.forEach(n => {
+      if (!n.directMessageId) n.isRead = true;
+    });
   }
 
   async function checkSyncStatus(generation: number) {
@@ -1046,6 +1048,7 @@ export const useProjectStore = defineStore('project', () => {
       }
     } else if (event.type === 'NOTIFICATION_CREATED') {
       if (event.targetUserId === authStore.currentUser?.id) {
+        if (notifications.value.some(notification => notification.id === event.notification.id)) return;
         notifications.value.unshift(event.notification);
         uiStore.showToast(`🔔 ${event.notification.title}`, 'info');
       }

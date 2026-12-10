@@ -27,6 +27,7 @@ const googleAuth = require('./server/google-auth');
 const grades = require('./server/conversation-grades');
 const moruLinks = require('./server/moru-links');
 const schools = require('./server/schools');
+const directMessages = require('./server/direct-messages');
 const { hasMoruCredentials } = require('./server/moru-auth');
 
 const PORT = 5173;
@@ -1294,6 +1295,51 @@ async function handleRequest(req, res) {
       // ======================================================================
       // 5.1 Notifications: List
       // ======================================================================
+      if (pathname === '/api/direct-messages/contacts' && method === 'GET') {
+        const contacts = await directMessages.listContacts(authUser.id);
+        sendJson(res, 200, { contacts }, { 'Cache-Control': 'private, no-store' });
+        return;
+      }
+
+      const directThread = pathname.match(/^\/api\/direct-messages\/([\w-]+)\/([\w-]+)$/);
+      if (directThread && ['GET', 'POST', 'PUT'].includes(method)) {
+        const [, projectId, peerId] = directThread;
+        const headers = { 'Cache-Control': 'private, no-store' };
+        const forbidden = () => sendJson(res, 403, { error: '你和對方必須是同一專題的組員，才能使用私訊。' }, headers);
+        if (method === 'GET') {
+          const before = Number(parsedUrl.searchParams.get('before') ?? Number.MAX_SAFE_INTEGER);
+          if (!Number.isSafeInteger(before) || before < 1) {
+            sendJson(res, 400, { error: '無法讀取這一頁私訊。' }, headers);
+            return;
+          }
+          const thread = await directMessages.listMessages(projectId, authUser.id, peerId, before);
+          if (!thread) return forbidden();
+          sendJson(res, 200, thread, headers);
+          return;
+        }
+
+        const body = await parseJsonBody(req);
+        if (method === 'PUT') {
+          if (!Number.isSafeInteger(body?.through) || body.through < 1) {
+            sendJson(res, 400, { error: '無法標示私訊為已讀。' }, headers);
+            return;
+          }
+          await directMessages.markRead(projectId, authUser.id, peerId, body.through);
+          sendJson(res, 200, { success: true }, headers);
+          return;
+        }
+        const text = typeof body?.text === 'string' ? body.text.trim() : '';
+        if (!text || text.length > 2000) {
+          sendJson(res, 400, { error: '私訊須為 1 至 2000 個字。' }, headers);
+          return;
+        }
+        const result = await directMessages.sendMessage(projectId, authUser, peerId, text);
+        if (!result) return forbidden();
+        broadcastSyncEvent({ type: 'NOTIFICATION_CREATED', targetUserId: peerId, notification: result.notification });
+        sendJson(res, 201, { message: result.message }, headers);
+        return;
+      }
+
       if (pathname === '/api/notifications' && method === 'GET') {
         const [notifs, counts] = await readBatch([
           { sql: 'SELECT * FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 50', args: [authUser.id] },
@@ -1312,19 +1358,20 @@ async function handleRequest(req, res) {
             senderName: n.sender_name,
             senderAvatar: n.sender_avatar,
             senderColor: n.sender_color,
+            directMessageId: n.direct_message_id,
             title: n.title,
             content: n.content,
             isRead: Boolean(n.is_read),
             createdAt: n.created_at
           })),
           unreadCount
-        });
+        }, { 'Cache-Control': 'private, no-store' });
         return;
       }
 
       // 5.2 Notifications: Mark Read All
       if (pathname === '/api/notifications/read-all' && method === 'PUT') {
-        await db.prepare('UPDATE notifications SET is_read = 1 WHERE user_id = ? AND is_read = 0').run(authUser.id);
+        await db.prepare('UPDATE notifications SET is_read = 1 WHERE user_id = ? AND is_read = 0 AND direct_message_id IS NULL').run(authUser.id);
         sendJson(res, 200, { success: true, message: '已全部標示為已讀！' });
         return;
       }

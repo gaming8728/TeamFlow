@@ -1,24 +1,28 @@
 <template>
   <div class="notifications-dropdown card" @click.stop>
-    <div class="notif-header">
-      <div style="font-weight: 600; font-size: 0.9rem;"><AppIcon name="notifications" /> 訊息中心</div>
-      <button
-        v-if="projectStore.unreadNotificationCount > 0"
-        type="button"
-        class="btn-mark-all"
-        @click="projectStore.markAllNotificationsRead()"
-      >
-        全部標為已讀
+    <header class="notif-header">
+      <h2><AppIcon name="notifications" /> 訊息中心</h2>
+      <button type="button" class="btn btn-icon btn-sm" aria-label="關閉訊息中心" @click="emit('close')"><AppIcon name="close" /></button>
+    </header>
+    <div class="segmented-control notif-sections" role="group" aria-label="訊息種類">
+      <button type="button" :aria-pressed="section === 'notifications'" @click="section = 'notifications'">
+        通知 <span v-if="unreadNotifications" class="badge badge-sage">{{ unreadNotifications }}</span>
+      </button>
+      <button type="button" :aria-pressed="section === 'messages'" @click="section = 'messages'">
+        私訊 <span v-if="unreadMessages" class="badge badge-sage">{{ unreadMessages }}</span>
       </button>
     </div>
-
-    <div class="notif-list">
-      <div v-if="projectStore.notifications.length === 0" class="notif-empty">
-        目前尚無通知訊息
+    <DirectMessagesPanel v-if="section === 'messages'" />
+    <div v-else class="notif-list">
+      <div v-if="unreadNotifications" class="notif-actions">
+        <button type="button" class="btn-mark-all" :disabled="markingRead" @click="markAllRead">通知全標為已讀</button>
+      </div>
+      <div v-if="!notifications.length" class="notif-empty">
+        目前沒有通知
       </div>
 
       <button
-        v-for="notif in projectStore.notifications"
+        v-for="notif in notifications"
         :key="notif.id"
         type="button"
         :class="['notif-item', { unread: !notif.isRead }]"
@@ -40,7 +44,8 @@
 
 <script setup lang="ts">
 import AppIcon from '../common/AppIcon.vue';
-import { onMounted, onUnmounted, ref } from 'vue';
+import DirectMessagesPanel from './DirectMessagesPanel.vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { useProjectStore } from '../../stores/project';
 import { useUiStore } from '../../stores/ui';
@@ -52,6 +57,22 @@ const uiStore = useUiStore();
 
 const emit = defineEmits(['close']);
 const openingNotification = ref(false);
+const markingRead = ref(false);
+const notifications = computed(() => projectStore.notifications.filter(notification => !notification.directMessageId));
+const unreadNotifications = computed(() => notifications.value.filter(notification => !notification.isRead).length);
+const unreadMessages = computed(() => projectStore.notifications.filter(notification => notification.directMessageId && !notification.isRead).length);
+const section = ref<'notifications' | 'messages'>(unreadMessages.value && !unreadNotifications.value ? 'messages' : 'notifications');
+
+async function markAllRead() {
+  markingRead.value = true;
+  try {
+    await projectStore.markAllNotificationsRead();
+  } catch (error) {
+    uiStore.showToast(error instanceof Error ? error.message : '無法將通知標為已讀。', 'danger');
+  } finally {
+    markingRead.value = false;
+  }
+}
 
 function handleKeyDown(e: KeyboardEvent) {
   if (e.key === 'Escape') {
@@ -99,13 +120,13 @@ async function handleNotificationClick(notif: NotificationItem) {
 </script>
 
 <style scoped>
-.notifications-dropdown {
+.notifications-dropdown.card {
   position: absolute;
   top: 100%;
   right: 0;
   margin-top: 0.5rem;
-  width: 320px;
-  max-width: 90vw;
+  width: min(26rem, calc(100vw - 2 * var(--page-margin)));
+  padding: 0;
   box-shadow: var(--shadow-lg);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
@@ -113,6 +134,10 @@ async function handleNotificationClick(notif: NotificationItem) {
   z-index: 1000;
   overflow: hidden;
 }
+
+.notif-header h2 { font-size: 0.95rem; font-weight: 600; }
+.notif-sections { display: grid; grid-template-columns: 1fr 1fr; margin: 0.625rem 0.75rem; }
+.notif-actions { padding: 0.25rem 1rem 0.5rem; text-align: end; }
 
 .notif-header {
   display: flex;
@@ -136,7 +161,7 @@ async function handleNotificationClick(notif: NotificationItem) {
 }
 
 .notif-list {
-  max-height: 380px;
+  max-height: min(380px, 58dvh);
   overflow-y: auto;
 }
 

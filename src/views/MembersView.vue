@@ -79,7 +79,7 @@
                 :title="expandedMemberId === member.id ? '收合成員資訊' : '查看成員資訊'"
                 @click="toggleMemberDetails(member.id)"
               >
-                <AppIcon :name="expandedMemberId === member.id ? 'expand_less' : 'info'" />
+                <AppIcon :name="expandedMemberId === member.id ? 'keyboard_arrow_up' : 'badge'" />
               </button>
             </div>
 

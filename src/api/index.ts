@@ -6,6 +6,11 @@ import { readStoredValue, writeStoredValue } from '../utils/browser-storage';
 import type { ActivitySummary, User, Project, Task, Phase, NotificationItem, SyncStatus } from '../types';
 import type { ConversationGrade, ConversationGradePage, ConversationSubmission, MoruLinkRequest, MoruLinkStatus } from '../types';
 import type { ClassObservation, SchoolMember, SchoolMembership, TaskComment, TaskActivity } from '../types';
+import type { DirectMessage, DirectMessageContact, DirectMessagePage } from '../types';
+
+function directThreadPath(contact: DirectMessageContact) {
+  return `/api/direct-messages/${encodeURIComponent(contact.projectId)}/${encodeURIComponent(contact.userId)}`;
+}
 
 export type GeneratedTask = Pick<Task, 'phaseId' | 'title' | 'description' | 'estimatedHours' | 'priority' | 'difficulty' | 'requiredSkills'>;
 export type GeneratedPhase = Pick<Phase, 'title' | 'goal' | 'order'>;
@@ -434,6 +439,27 @@ class ApiClient {
   }
 
   // --- Notifications ---
+  listDirectMessageContacts(signal: AbortSignal) {
+    return this.request<{ contacts: DirectMessageContact[] }>('/api/direct-messages/contacts', { cache: 'no-store', signal });
+  }
+
+  listDirectMessages(contact: DirectMessageContact, signal: AbortSignal, before?: number) {
+    const query = before === undefined ? '' : `?before=${before}`;
+    return this.request<DirectMessagePage>(directThreadPath(contact) + query, { cache: 'no-store', signal });
+  }
+
+  sendDirectMessage(contact: DirectMessageContact, text: string, signal: AbortSignal) {
+    return this.request<{ message: DirectMessage }>(directThreadPath(contact), {
+      method: 'POST', body: JSON.stringify({ text }), signal
+    });
+  }
+
+  markDirectMessagesRead(contact: DirectMessageContact, through: number, signal: AbortSignal) {
+    return this.request<{ success: boolean }>(directThreadPath(contact), {
+      method: 'PUT', body: JSON.stringify({ through }), signal
+    });
+  }
+
   async getNotifications(): Promise<{ success: boolean; notifications: NotificationItem[] }> {
     return await this.request('/api/notifications');
   }

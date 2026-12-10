@@ -35,6 +35,7 @@ export default defineConfig({
           {
             urlPattern: ({ url }) => url.pathname === '/api/public/activity-summary' || url.pathname === '/api/sync/status' || url.pathname === '/api/profile/moru-link'
               || /^\/api\/(?:schools|school-classes)(?:\/|$)/.test(url.pathname)
+              || /^\/api\/(?:direct-messages|notifications)(?:\/|$)/.test(url.pathname)
               || /^\/api\/tasks\/[^/]+\/comments$/.test(url.pathname)
               || /^\/api\/projects\/[^/]+\/(?:conversation-grades|moru-grades)$/.test(url.pathname),
             handler: 'NetworkOnly'
