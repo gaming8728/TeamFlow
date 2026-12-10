@@ -25,11 +25,6 @@
           </div>
 
           <div class="form-group">
-            <label for="project-settings-goal" class="form-label">專案目標</label>
-            <textarea id="project-settings-goal" v-model="form.goal" class="form-textarea" rows="3" :disabled="!isLeader"></textarea>
-          </div>
-
-          <div class="form-group">
             <label for="project-settings-description" class="form-label">專案簡介</label>
             <textarea id="project-settings-description" v-model="form.description" class="form-textarea" rows="3" :disabled="!isLeader"></textarea>
           </div>
@@ -140,7 +135,6 @@ const isLeaving = ref(false);
 
 const form = ref({
   title: '',
-  goal: '',
   description: '',
   startDate: '',
   dueDate: '',
@@ -151,7 +145,6 @@ watch(() => projectStore.activeProject, (proj) => {
   if (proj) {
     form.value = {
       title: proj.title || '',
-      goal: proj.goal ?? proj.description ?? '',
       description: proj.description ?? '',
       startDate: proj.startDate || '',
       dueDate: proj.dueDate || '',
@@ -172,7 +165,6 @@ async function handleSaveBasicSettings() {
   try {
     await projectStore.updateProject({
       title: form.value.title.trim(),
-      goal: form.value.goal.trim(),
       description: form.value.description.trim(),
       startDate: form.value.startDate,
       dueDate: form.value.dueDate,

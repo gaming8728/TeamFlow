@@ -24,17 +24,6 @@
       </div>
 
       <div class="form-group">
-        <label for="new-project-goal" class="form-label">要交什麼成果？（選填）</label>
-        <textarea
-          id="new-project-goal"
-          v-model="goal"
-          class="form-textarea"
-          rows="2"
-          placeholder="例如：8 頁簡報和 5 分鐘口頭報告"
-        ></textarea>
-      </div>
-
-      <div class="form-group">
         <label for="new-project-due-date" class="form-label">交件日期（選填）</label>
         <input id="new-project-due-date" type="date" v-model="dueDate" class="form-input" />
       </div>
@@ -85,7 +74,6 @@ const uiStore = useUiStore();
 const workspace = useWorkspaceStore();
 
 const title = ref('');
-const goal = ref('');
 const description = ref('');
 const startDate = ref('');
 const dueDate = ref('');
@@ -98,7 +86,6 @@ const invalidClass = computed(() => classId.value !== null && !projectTeam.value
 watch(() => uiStore.activeModal, modal => {
   if (modal !== 'modal-project-create') return;
   title.value = '';
-  goal.value = '';
   description.value = '';
   const today = new Date();
   startDate.value = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
@@ -120,7 +107,6 @@ async function handleSubmit() {
     const proj = await projectStore.createProject({
       title: title.value.trim(),
       classId: classId.value,
-      goal: goal.value.trim(),
       description: description.value.trim(),
       startDate: startDate.value,
       dueDate: dueDate.value,
