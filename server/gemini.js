@@ -1,4 +1,7 @@
+const { setTimeout: delay } = require('node:timers/promises');
+
 const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
+const retryableStatuses = new Set([500, 502, 503, 504]);
 const textField = { type: 'string' };
 const priorities = ['low', 'medium', 'high', 'urgent'];
 const difficulties = ['easy', 'medium', 'hard'];
@@ -11,14 +14,14 @@ function geminiModel() {
   return process.env.GEMINI_MODEL?.trim() || DEFAULT_MODEL;
 }
 
-async function generateJson(prompt, systemInstruction, { schema, model = geminiModel(), timeoutMs = 20_000 } = {}) {
+async function generateJson(prompt, systemInstruction, { schema, model = geminiModel(), timeoutMs = 20_000, retryTransient = false } = {}) {
   const key = process.env.GEMINI_API_KEY?.trim() || process.env.GOOGLE_API_KEY?.trim();
   if (!key) throw generationError('尚未設定 Gemini API 金鑰，請聯絡管理員。', 503);
 
   const signal = AbortSignal.timeout(timeoutMs);
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
   try {
-    const response = await fetch(url, {
+    const request = {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
       redirect: 'error',
@@ -28,13 +31,30 @@ async function generateJson(prompt, systemInstruction, { schema, model = geminiM
         systemInstruction: { parts: [{ text: systemInstruction }] },
         generationConfig: { responseMimeType: 'application/json', responseJsonSchema: schema }
       })
-    });
+    };
+    let response = await fetch(url, request);
+    if (retryTransient && retryableStatuses.has(response.status)) {
+      console.warn('[Gemini] HTTP status:', response.status, 'model:', model, 'retrying');
+      await response.body?.cancel();
+      await delay(1000 + Math.floor(Math.random() * 250), undefined, { signal });
+      response = await fetch(url, request);
+    }
     if (!response.ok) {
-      console.warn('[Gemini] HTTP status:', response.status);
-      if (response.status === 429) throw generationError('Gemini API 額度或請求量已達上限，請稍後再試。', 429);
-      if (response.status === 401 || response.status === 403) throw generationError('Gemini API 金鑰未獲授權，請聯絡管理員檢查金鑰設定。');
-      if (response.status === 404) throw generationError('Gemini 模型無法使用，請聯絡管理員檢查 GEMINI_MODEL 設定。');
-      throw generationError('Gemini API 暫時無法生成，請聯絡管理員檢查服務設定。');
+      const { status } = response;
+      const result = await response.json().catch(() => null);
+      signal.throwIfAborted();
+      const providerError = result?.error;
+      const details = Array.isArray(providerError?.details) ? providerError.details : [];
+      const reason = details.find(detail => detail?.['@type'] === 'type.googleapis.com/google.rpc.ErrorInfo')?.reason;
+      const safeCode = value => typeof value === 'string' && /^[A-Z][A-Z0-9_]{0,79}$/.test(value) ? value : undefined;
+      console.warn('[Gemini] HTTP status:', status, { model, code: safeCode(providerError?.status), reason: safeCode(reason) });
+      if (status === 429) throw generationError('Gemini API 額度或請求量已達上限，請稍後再試。', 429);
+      if (status === 401 || status === 403 || reason === 'API_KEY_INVALID') {
+        throw generationError('Gemini API 未授權，請聯絡管理員檢查金鑰與專案權限。');
+      }
+      if (status === 404) throw generationError('Gemini 模型無法使用，請聯絡管理員檢查 GEMINI_MODEL 設定。');
+      if (retryableStatuses.has(status)) throw generationError(`Gemini 服務暫時無法回應（HTTP ${status}），請稍後再試。`);
+      throw generationError(`Gemini 拒絕生成請求（HTTP ${status}），請聯絡管理員查看伺服器日誌。`);
     }
 
     const result = await response.json();
@@ -92,7 +112,8 @@ async function generatePhases(project, existingPhases) {
     existingPhases: existingPhases.map(phase => ({ title: contextText(phase.title, 150), goal: contextText(phase.goal, 300) }))
   };
   const result = await generateJson(`綜合 project.title（名稱）、project.goal（目標）和 project.description（簡介），依專案實際規模規劃 2 到 4 個可交付的分區。用這個專案的功能、場景、對象或產出命名，不加階段編號。每個分區的 goal 說明具體交付物和驗收方式。避免重複現有分區，也避免通用生命週期標題。欄位未提供時以其餘專案資料為準。\n${JSON.stringify(context)}`, systemInstruction, {
-    schema: listSchema('phases', { title: textField, goal: textField }, 2, 4)
+    schema: listSchema('phases', { title: textField, goal: textField }, 2, 4),
+    retryTransient: true
   });
   if (!Array.isArray(result?.phases) || result.phases.length > 4) throw generationError('Gemini 回傳的分區格式不正確，請重試。');
 
@@ -131,7 +152,8 @@ async function generateTasks(project, phases, existingTasks) {
       priority: { type: 'string', enum: priorities },
       difficulty: { type: 'string', enum: difficulties },
       requiredSkills: { type: 'array', items: textField, maxItems: 6 }
-    }, phases.length, phases.length * 4)
+    }, phases.length, phases.length * 4),
+    retryTransient: true
   });
   if (!Array.isArray(result?.tasks) || result.tasks.length > phases.length * 4) {
     throw generationError('Gemini 回傳的任務格式不正確，請重試。');
