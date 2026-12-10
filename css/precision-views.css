@@ -656,45 +656,6 @@
 .task-phase-empty { padding: 12px; border: 1px dashed var(--border-subtle); border-radius: var(--radius-lg); }
 .task-delete-button:hover { color: var(--color-danger); background: var(--color-danger-light); }
 
-.teamflow-home {
-  width: min(100%, 1120px);
-  margin-inline: auto;
-  padding: 24px var(--page-margin) clamp(48px, 7vw, 96px);
-}
-.home-header, .home-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-.home-header { justify-content: space-between; }
-.home-hero {
-  display: grid;
-  justify-items: start;
-  gap: 16px;
-  margin-block: clamp(28px, 6vw, 72px);
-  padding: clamp(24px, 6vw, 72px);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
-  background: var(--bg-subtle);
-}
-.home-hero h1 {
-  font-size: clamp(2rem, 5vw, 4rem);
-  line-height: 1.18;
-  text-wrap: balance;
-}
-.home-hero p { max-width: 42rem; }
-.home-hero .home-actions { margin-top: 8px; }
-.home-section { margin-block-start: clamp(32px, 6vw, 72px); scroll-margin-top: 24px; }
-.home-section h2 { font-size: clamp(1.375rem, 3vw, 2rem); margin-block-end: 12px; }
-.home-student-examples {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr));
-  gap: 16px;
-}
-.home-mechanism { display: grid; align-content: start; gap: 8px; padding: 20px; }
-.home-mechanism h3 { display: flex; align-items: center; gap: 8px; font-size: 1.125rem; }
-.home-mechanism h3 .app-icon { color: var(--teal); }
 .dashboard-workload-note { margin-block-end: 1rem; font-size: 0.8125rem; }
 .blocker-item.card {
   display: grid;

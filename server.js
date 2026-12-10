@@ -2343,6 +2343,11 @@ async function handleRequest(req, res) {
             ? null
             : (body.assigneeId === undefined ? currentTask.assignee_id : body.assigneeId || null);
           const collaboratorChanged = body.collaboratorId !== undefined && (body.collaboratorId || null) !== currentTask.collaborator_id;
+          if (authUser.id === currentTask.created_by && currentTask.assignee_id && currentTask.assignee_id !== authUser.id
+              && statusChanged && ['inprogress', 'review', 'done'].includes(currentTask.status)) {
+            sendJson(res, 403, { success: false, error: '組長不能撤回其他成員進行中、待審核或已完成的任務；請由任務負責人調整，或透過正式審核流程退回。' });
+            return;
+          }
           if (authUser.id === currentTask.created_by && statusChanged
               && ['inprogress', 'review'].includes(nextStatus) && assigneeId !== authUser.id) {
             sendJson(res, 403, { success: false, error: '組長只能調整任務負責人；「進行中」與「提審」須由任務負責人操作。' });

@@ -26,7 +26,6 @@
     <div class="auth-panel">
       <div class="auth-toolbar">
         <div class="app-brand"><BrandMark show-version /></div>
-        <RouterLink :to="{ name: 'Home' }" class="btn btn-secondary btn-sm">了解 TeamFlow</RouterLink>
         <ThemeToggle />
       </div>
       <div class="auth-content">

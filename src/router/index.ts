@@ -15,11 +15,7 @@ import ProfileView from '../views/ProfileView.vue';
 import AuthView from '../views/AuthView.vue';
 
 const routes: RouteRecordRaw[] = [
-  {
-    path: '/',
-    name: 'Home',
-    component: () => import('../views/HomeView.vue')
-  },
+  { path: '/', redirect: { name: 'Auth' } },
   {
     path: '/projects',
     name: 'Projects',
@@ -90,7 +86,7 @@ const router = createRouter({
   history: createWebHistory(),
   routes,
   scrollBehavior(to, from, savedPosition) {
-    if (to.name === 'Home' || from.name === 'Home' || to.name === 'SchoolProject' || from.name === 'SchoolProject') {
+    if (to.name === 'SchoolProject' || from.name === 'SchoolProject') {
       return savedPosition ?? { top: 0 };
     }
   }
@@ -116,12 +112,6 @@ router.beforeEach(async (to) => {
   }
 
   // Public routes
-  if (to.name === 'Home') {
-    if (authStore.isLoggedIn) return { name: 'Projects' };
-    if (to.hash === '#teamflow') return { name: 'Home', query: to.query, replace: true };
-    return;
-  }
-
   if (to.name === 'Auth') {
     if (authStore.isLoggedIn) return afterLoginLocation();
     return;

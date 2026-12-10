@@ -15,9 +15,11 @@
         <RouterLink :to="{ name: 'Schools', query: { class: projectStore.observation.classId } }">返回班級</RouterLink>
       </div>
       <router-view v-else v-slot="{ Component }">
-        <keep-alive exclude="AuthView,SchoolsView">
-          <component :is="Component" :key="route.name" />
-        </keep-alive>
+        <Transition name="view-transition" mode="out-in">
+          <keep-alive exclude="AuthView,SchoolsView">
+            <component :is="Component" :key="route.name" />
+          </keep-alive>
+        </Transition>
       </router-view>
     </main>
 

@@ -7,9 +7,6 @@
         <p v-else>和同學一起完成分組報告、探究實作或課程專案。</p>
       </div>
       <div class="overview-actions">
-        <RouterLink v-if="workspace.activeClass" :to="{ name: 'Schools' }" class="btn btn-secondary">
-          <AppIcon name="school" /> 學校與班級
-        </RouterLink>
         <button v-if="canWorkOnProjects" type="button" class="btn btn-secondary" @click="uiStore.openModal('modal-project-join')">
           <AppIcon name="vpn_key" /> 加入專題
         </button>

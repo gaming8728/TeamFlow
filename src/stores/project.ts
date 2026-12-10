@@ -378,6 +378,12 @@ export const useProjectStore = defineStore('project', () => {
     const currentUserId = authStore.currentUser?.id;
 
     if (isLeader.value && task.assigneeId && task.assigneeId !== currentUserId
+        && ['inprogress', 'review', 'done'].includes(task.status)) {
+      uiStore.showToast('組長不能撤回其他成員進行中、待審核或已完成的任務；請由任務負責人調整，或透過正式審核流程退回。', 'warning');
+      return false;
+    }
+
+    if (isLeader.value && task.assigneeId && task.assigneeId !== currentUserId
         && (targetStatus === 'inprogress' || targetStatus === 'review')) {
       uiStore.showToast('組長只能調整任務負責人；「進行中」與「提審」須由任務負責人操作。', 'warning');
       return false;

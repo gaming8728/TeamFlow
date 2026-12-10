@@ -50,6 +50,8 @@
   gap: 1.5rem;
 }
 
+.dashboard-workload-panel { order: -1; }
+
 .col-span-12 { grid-column: span 12; }
 .col-span-8 { grid-column: span 8; }
 .col-span-4 { grid-column: span 4; }

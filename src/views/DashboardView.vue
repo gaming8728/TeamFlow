@@ -39,7 +39,7 @@
 
       <div class="dashboard-grid">
         <!-- Blocker & Support Area -->
-        <div class="card dashboard-panel">
+        <div class="card dashboard-panel dashboard-support-panel">
           <div class="panel-header">
             <h3><AppIcon name="chat_bubble_outline" /> 需要協助的任務</h3>
             <span :class="['badge', blockedTasks.length > 0 ? 'badge-rose' : 'badge-sage']">
@@ -73,7 +73,7 @@
         </div>
 
         <!-- Workload Distribution -->
-        <div class="card dashboard-panel">
+        <div class="card dashboard-panel dashboard-workload-panel">
           <div class="panel-header">
             <h3><AppIcon name="group" /> 團隊工作量</h3>
           </div>
