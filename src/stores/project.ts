@@ -5,7 +5,7 @@ import { api, ClaimConflict, WorklogConflict, type GeneratedTask, type Generated
 import { useAuthStore } from './auth';
 import { useUiStore } from './ui';
 import { useWorkspaceStore } from './workspace';
-import type { Project, Task, TaskWorklog, TaskWorklogInput, Phase, NotificationItem, SyncStatus } from '../types';
+import type { ChecklistItem, Project, Task, TaskWorklog, TaskWorklogInput, Phase, NotificationItem, SyncStatus } from '../types';
 
 const SYNC_INTERVAL_MS = 30_000;
 const QUIET_SYNC_INTERVAL_MS = 60_000;
@@ -298,8 +298,9 @@ export const useProjectStore = defineStore('project', () => {
   }
 
   // --- Task Operations (支援樂觀更新與失敗回滾) ---
-  async function saveTask({ expectedAssigneeId, activityLog, ...taskData }: Partial<Task> & {
+  async function saveTask({ expectedAssigneeId, expectedChecklist, activityLog, ...taskData }: Partial<Task> & {
     expectedAssigneeId?: string | null;
+    expectedChecklist?: ChecklistItem[];
     activityLog?: { type?: string; action?: string; details?: string };
   }) {
     if (observation.value) return;
@@ -321,7 +322,10 @@ export const useProjectStore = defineStore('project', () => {
       try {
         // 留言與活動由各自的操作寫入，普通任務編輯只送任務欄位。
         const { comments, activities, reviews, actualHours, worklogs, checklist, ...fields } = taskData;
-        const res = await api.updateTask(taskData.id, { ...fields, expectedAssigneeId, activityLog });
+        const res = await api.updateTask(taskData.id, {
+          ...fields, expectedAssigneeId, expectedChecklist, activityLog,
+          ...(expectedChecklist && { checklist })
+        });
         if (res && res.success && res.task) {
           const currentProject = activeProject.value;
           if (currentProject?.id === project.id) {
@@ -340,6 +344,10 @@ export const useProjectStore = defineStore('project', () => {
           syncProjectSummary();
         }
         uiStore.showToast('更新任務失敗：' + err.message, 'danger');
+        if (expectedChecklist && activeProject.value?.id === project.id && !observation.value) {
+          api.invalidateGet(`/api/projects/${project.id}`);
+          await fetchActiveProject(project.id, true);
+        }
         throw err;
       }
     } else {

@@ -281,6 +281,12 @@ async function readBatch(statements) {
 
 const worklogUnitsPerHour = 6000; // 以百分之一分鐘計算，保留舊的十進位工時。
 
+function normalizeTaskChecklist(checklist) {
+  if (!Array.isArray(checklist)) return [];
+  return checklist.filter(item => typeof item?.id === 'string' && typeof item.text === 'string')
+    .map(item => ({ id: item.id, text: item.text, done: typeof item.done === 'boolean' ? item.done : Boolean(item.completed) }));
+}
+
 function getTaskWorklogs(task, activities) {
   if (task.worklogs_json !== null) return JSON.parse(task.worklogs_json);
 
@@ -362,7 +368,7 @@ async function getFullProject(projectId, requestingUserId = null) {
       assigneeId: t.assignee_id || '',
       collaboratorId: t.collaborator_id || '',
       requiredSkills: JSON.parse(t.required_skills_json || '[]'),
-      checklist: JSON.parse(t.checklist_json || '[]'),
+      checklist: normalizeTaskChecklist(JSON.parse(t.checklist_json || '[]')),
       blocker: JSON.parse(t.blocker_json || 'null'),
       reviews: JSON.parse(t.reviews_json || '[]'),
       comments: JSON.parse(t.comments_json || '[]'),
@@ -2211,7 +2217,7 @@ async function handleRequest(req, res) {
         const taskId = taskMatch[1];
         const currentTask = await db.prepare(`
           SELECT t.project_id, t.status, t.assignee_id, t.collaborator_id, t.reviews_json, t.updated_at,
-                 t.actual_hours, t.worklogs_json IS NOT NULL AS has_worklogs,
+                 t.actual_hours, t.checklist_json, t.worklogs_json IS NOT NULL AS has_worklogs,
                  p.require_review, p.created_by, pm.user_id AS member_id
           FROM tasks t JOIN projects p ON p.id = t.project_id
           LEFT JOIN project_members pm ON pm.project_id = t.project_id AND pm.user_id = ?
@@ -2227,6 +2233,21 @@ async function handleRequest(req, res) {
         }
         if (method === 'PUT') {
           const body = await parseJsonBody(req);
+          if (body.expectedChecklist !== undefined) {
+            const currentChecklist = normalizeTaskChecklist(JSON.parse(currentTask.checklist_json || '[]'));
+            if (!Array.isArray(body.expectedChecklist) || body.expectedChecklist.length !== currentChecklist.length
+                || JSON.stringify(normalizeTaskChecklist(body.expectedChecklist)) !== JSON.stringify(currentChecklist)) {
+              sendJson(res, 409, { success: false, error: '小步驟已更新，請確認後再試。' });
+              return;
+            }
+            if (!Array.isArray(body.checklist) || body.checklist.length > Math.max(3, currentChecklist.length)
+                || body.checklist.some(item => typeof item?.id !== 'string' || !item.id || typeof item.text !== 'string'
+                  || !item.text.trim() || typeof item.done !== 'boolean')
+                || new Set(body.checklist.map(item => item.id)).size !== body.checklist.length) {
+              sendJson(res, 400, { success: false, error: '請確認小步驟內容，每項任務可新增至 3 個小步驟。' });
+              return;
+            }
+          }
           if (body.actualHours !== undefined && currentTask.has_worklogs && Number(body.actualHours) !== currentTask.actual_hours) {
             sendJson(res, 409, { success: false, error: '請從任務詳情逐筆調整工時紀錄。' });
             return;
@@ -2327,6 +2348,7 @@ async function handleRequest(req, res) {
               activities_json = COALESCE(?, activities_json),
               updated_at = ?
             WHERE id = ? AND status IS ? AND assignee_id IS ? AND collaborator_id IS ? AND reviews_json IS ? AND updated_at IS ?
+              AND (? IS NULL OR checklist_json IS ?)
               AND EXISTS (SELECT 1 FROM project_members WHERE project_id = tasks.project_id AND user_id = ?)
               AND EXISTS (SELECT 1 FROM projects WHERE projects.id = tasks.project_id AND require_review IS ?)
             RETURNING status, progress, reviews_json
@@ -2353,7 +2375,7 @@ async function handleRequest(req, res) {
             updatedActivitiesJson,
             now,
             taskId, currentTask.status, currentTask.assignee_id, currentTask.collaborator_id, currentTask.reviews_json,
-            currentTask.updated_at, authUser.id, currentTask.require_review
+            currentTask.updated_at, body.checklist ? 1 : null, currentTask.checklist_json, authUser.id, currentTask.require_review
           );
           if (!saved) {
             sendJson(res, 409, { success: false, error: '任務或審核設定已更新，請重新載入後再試。' });
@@ -2377,6 +2399,7 @@ async function handleRequest(req, res) {
               progress: saved.progress,
               reviews: JSON.parse(saved.reviews_json || '[]'),
               ...(updatedActivitiesJson ? { activities: JSON.parse(updatedActivitiesJson) } : {}),
+              ...(body.checklist ? { checklist: body.checklist } : {}),
               updatedAt: now
             }
           });

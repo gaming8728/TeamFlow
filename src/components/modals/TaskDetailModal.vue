@@ -1,5 +1,5 @@
 <template>
-  <ModalWrapper name="modal-task-detail" maxWidth="600px" inspector focus-alongside="moru-chat-widget">
+  <ModalWrapper name="modal-task-detail" maxWidth="640px" inspector focus-alongside="moru-chat-widget">
     <template #title>
       <div style="display: flex; align-items: center; gap: 0.5rem; overflow: hidden; min-width: 0;">
         <span
@@ -26,50 +26,42 @@
     </template>
 
     <div v-if="task" class="task-detail-container">
-      <!-- Metadata Grid -->
-      <div class="task-meta-grid">
-        <div class="meta-item">
-          <span class="meta-label">截止日期</span>
-          <span class="meta-val">{{ task.dueDate || '無期限' }}</span>
+      <dl class="task-detail-facts">
+        <div>
+          <dt>截止時間</dt>
+          <dd>{{ task.dueDate || '未設定' }}</dd>
         </div>
-        <div class="meta-item">
-          <span class="meta-label">任務負責人</span>
-          <span class="meta-val">{{ assigneeName }}</span>
+        <div>
+          <dt>誰負責</dt>
+          <dd>{{ assigneeName }}</dd>
         </div>
-        <div class="meta-item">
-          <span class="meta-label">協助組員</span>
-          <span class="meta-val">{{ collaboratorName }}</span>
+        <div>
+          <dt>所屬分區</dt>
+          <dd>{{ phaseTitle }}</dd>
         </div>
-        <div class="meta-item">
-          <span class="meta-label">實際／預估工時</span>
-          <span class="meta-val">{{ formatWorkDuration(task.actualHours || 0) }} / {{ formatWorkDuration(task.estimatedHours || 2) }}</span>
+        <div>
+          <dt>已花時間</dt>
+          <dd>{{ formatWorkDuration(task.actualHours || 0) }}</dd>
         </div>
-        <div class="meta-item meta-item-phase">
-          <span class="meta-label">階段分區</span>
-          <span class="meta-val">{{ phaseTitle }}</span>
-        </div>
-      </div>
-
-      <!-- Description -->
-      <div class="desc-box card" v-if="task.description">
-        {{ task.description }}
-      </div>
+      </dl>
 
       <!-- Lifecycle Action Bar -->
-      <div class="lifecycle-bar card" v-if="task.status === 'backlog'">
-        <div><AppIcon name="push_pin" /> 這項任務還沒有人接手。</div>
-        <FormDropdown v-if="projectStore.isLeader && !projectStore.observation">
-          <select v-model="assignmentSelection" class="form-select" aria-label="指派任務負責人"
-            :disabled="isAssigning || !projectStore.activeProject?.members.length" @change="handleAssignTask">
-            <option value="" disabled>指派給組員…</option>
-            <option v-for="member in projectStore.activeProject?.members || []" :key="member.id" :value="member.id">
-              {{ member.name }}
-            </option>
-          </select>
-        </FormDropdown>
-        <button v-if="!projectStore.observation" type="button" class="btn btn-primary btn-sm" @click="handleClaimTask">
-          <AppIcon name="person_add" /> 由我接手此任務
-        </button>
+      <div class="task-detail-claim" v-if="task.status === 'backlog' && !task.assigneeId">
+        <p><AppIcon name="push_pin" /> 這項工作還沒人認領，要接手嗎？</p>
+        <div v-if="!projectStore.observation" class="task-detail-claim-actions">
+          <FormDropdown v-if="projectStore.isLeader">
+            <select v-model="assignmentSelection" class="form-select" aria-label="請組員幫忙"
+              :disabled="isAssigning || !projectStore.activeProject?.members.length" @change="handleAssignTask">
+              <option value="" disabled>請組員幫忙</option>
+              <option v-for="member in projectStore.activeProject?.members || []" :key="member.id" :value="member.id">
+                {{ member.name }}
+              </option>
+            </select>
+          </FormDropdown>
+          <button type="button" class="btn btn-primary btn-sm" :disabled="isAssigning" @click="handleClaimTask">
+            <AppIcon name="person_add" /> 我來負責
+          </button>
+        </div>
       </div>
 
       <div class="lifecycle-bar card" v-else-if="task.status === 'todo'">
@@ -163,207 +155,200 @@
         </div>
       </div>
 
-      <TaskWorklogs :key="task.id" :task="task" />
+      <section class="task-detail-goal" aria-labelledby="task-detail-goal-heading">
+        <h3 id="task-detail-goal-heading">要完成什麼？</h3>
+        <p>{{ task.description || '尚未填寫任務說明。' }}</p>
+        <TaskChecklist :key="task.id" :task="task" />
+      </section>
 
-      <!-- Comments & Activity Stream -->
-      <div class="section-container">
-        <div class="stream-header-row">
-          <span style="font-weight: 600; font-size: 0.9rem;"><AppIcon name="chat_bubble_outline" /> 聊天室</span>
-          <div class="stream-tabs">
-            <button
-              type="button"
-              :class="['stream-tab', { active: streamFilter === 'all' }]"
-              :aria-pressed="streamFilter === 'all'"
-              @click="streamFilter = 'all'"
-            >
-              全部歷程
-            </button>
-            <button
-              type="button"
-              :class="['stream-tab', { active: streamFilter === 'comments' }]"
-              :aria-pressed="streamFilter === 'comments'"
-              @click="streamFilter = 'comments'"
-            >
-              <AppIcon name="chat_bubble_outline" /> 留言
-            </button>
-            <button
-              type="button"
-              :class="['stream-tab', { active: streamFilter === 'activities' }]"
-              :aria-pressed="streamFilter === 'activities'"
-              @click="streamFilter = 'activities'"
-            >
-              <AppIcon name="history" /> 日誌
-            </button>
-          </div>
+      <section class="task-detail-interactions" aria-label="任務互動">
+        <div class="task-detail-tabs" role="tablist" aria-label="任務互動分頁" @keydown="handleDetailTabKeydown">
+          <button v-for="tab in detailTabs" :key="tab.id" :id="`task-detail-tab-${tab.id}`" type="button" role="tab"
+            :aria-selected="detailTab === tab.id" :aria-controls="`task-detail-panel-${tab.id}`"
+            :tabindex="detailTab === tab.id ? 0 : -1" @click="detailTab = tab.id">
+            {{ tab.label }}
+          </button>
         </div>
+        <div v-show="detailTab === 'discussion'" id="task-detail-panel-discussion" class="section-container"
+          role="tabpanel" aria-labelledby="task-detail-tab-discussion" tabindex="0">
 
-        <!-- Comment Input Box -->
-        <div v-if="!projectStore.observation || projectStore.observation.canComment" class="comment-input-box card" style="position: relative;">
-          <!-- Mention Autocomplete Menu -->
-          <div
-            v-if="showMentionMenu && mentionCandidates.length > 0"
-            class="mention-menu"
-          >
-            <div class="mention-menu-header">提及組員：</div>
+          <!-- Events List -->
+          <div class="events-list">
+            <div v-if="filteredEvents.length === 0" class="events-empty">
+              {{ showActivity ? '目前尚無留言或活動日誌' : '目前尚無留言' }}
+            </div>
+
             <div
-              v-for="(member, mIdx) in mentionCandidates"
-              :key="member.id"
-              :class="['mention-menu-item', { active: mIdx === mentionActiveIndex }]"
-              @mousedown.prevent="selectMention(member)"
+              v-for="evt in filteredEvents"
+              :key="evt.id"
+              class="event-wrapper"
             >
-              <span class="mention-avatar" :style="{ backgroundColor: member.avatarColor || '#6B8F77' }">
-                {{ member.name.charAt(0) }}
-              </span>
-              <span class="mention-name">{{ member.name }}</span>
-              <span class="mention-role" v-if="member.role === 'leader'"> 組長</span>
+              <!-- Review card -->
+              <div
+                v-if="evt.eventCategory === 'review'"
+                :class="['review-card', evt.result === 'approved' ? 'approved' : 'rejected']"
+              >
+                <div style="display: flex; justify-content: space-between;">
+                  <strong>{{ evt.result === 'approved' ? '審核通過' : '請負責人修改' }}</strong>
+                  <span style="font-size: 0.725rem; color: var(--text-muted);">{{ formatDateTime(evt.date) }}</span>
+                </div>
+                <div style="margin-top: 0.25rem;">{{ evt.comment }}</div>
+              </div>
+
+              <!-- Activity item -->
+              <div
+                v-else-if="evt.eventCategory === 'activity'"
+                class="activity-log-item"
+              >
+                <span class="activity-icon"><AppIcon name="history" /></span>
+                <div class="activity-content">
+                  <div>
+                    <span class="activity-actor">{{ evt.actorName || '成員' }}</span>
+                    <span>{{ evt.action || '更新了任務' }}</span>
+                  </div>
+                  <div v-if="evt.details" class="activity-details">{{ evt.details }}</div>
+                </div>
+                <span style="font-size: 0.7rem; color: var(--text-muted); white-space: nowrap;">
+                  {{ formatDateTime(evt.date) }}
+                </span>
+              </div>
+
+              <!-- Comment Card -->
+              <div
+                v-else-if="evt.eventCategory === 'comment'"
+                class="comment-card"
+              >
+                <div
+                  class="comment-avatar"
+                  :style="{ backgroundColor: evt.authorColor || '#6B8F77' }"
+                >
+                  {{ evt.authorName?.charAt(0) || '成' }}
+                </div>
+                <div class="comment-body" style="flex: 1;">
+                  <div class="comment-header">
+                    <div style="display: flex; align-items: center; gap: 0.35rem;">
+                      <span class="comment-author-name">{{ evt.authorName || '成員' }}</span>
+                      <span
+                        v-if="evt.authorRole === 'teacher' || isMemberLeader(evt.memberId)"
+                        class="badge badge-apricot"
+                        style="font-size: 0.65rem; padding: 0.1rem 0.35rem;"
+                      >
+                        {{ evt.authorRole === 'teacher' ? '老師' : '組長' }}
+                      </span>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 0.5rem;">
+                      <span class="comment-time">{{ formatDateTime(evt.date) }}</span>
+                      <button
+                        v-if="canDeleteComment(evt)"
+                        type="button"
+                        class="btn-delete-comment"
+                        title="刪除此留言"
+                        @click="handleDeleteComment(evt.id)"
+                      >
+                        <AppIcon name="delete" />
+                      </button>
+                    </div>
+                  </div>
+                  <div class="comment-text" style="white-space: pre-wrap;">{{ evt.text }}</div>
+
+                  <div v-if="evt.attachment" style="margin-top: 0.35rem;">
+                    <a
+                      :href="evt.attachment.data || '#'"
+                      :download="evt.attachment.name || 'attachment'"
+                      class="comment-attachment-pill"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <span><AppIcon name="attach_file" /></span>
+                      <span>{{ evt.attachment.name }}</span>
+                      <span style="color: var(--text-muted);">({{ formatFileSize(evt.attachment.size) }})</span>
+                    </a>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
 
-          <textarea
-            ref="commentTextareaRef"
-            v-model="commentTextInput"
-            :maxlength="projectStore.observation ? 2000 : undefined"
-            class="form-textarea comment-textarea"
-            placeholder="輸入留言、提問或回報進度，輸入 @ 可提及組員..."
-            @input="handleCommentInput"
-            @keydown="handleCommentKeyDown"
-          ></textarea>
+          <!-- Comment Input Box -->
+          <div v-if="!projectStore.observation || projectStore.observation.canComment" class="comment-input-box card" style="position: relative;">
+            <!-- Mention Autocomplete Menu -->
+            <div
+              v-if="showMentionMenu && mentionCandidates.length > 0"
+              class="mention-menu"
+            >
+              <div class="mention-menu-header">提及組員：</div>
+              <div
+                v-for="(member, mIdx) in mentionCandidates"
+                :key="member.id"
+                :class="['mention-menu-item', { active: mIdx === mentionActiveIndex }]"
+                @mousedown.prevent="selectMention(member)"
+              >
+                <span class="mention-avatar" :style="{ backgroundColor: member.avatarColor || '#6B8F77' }">
+                  {{ member.name.charAt(0) }}
+                </span>
+                <span class="mention-name">{{ member.name }}</span>
+                <span class="mention-role" v-if="member.role === 'leader'"> 組長</span>
+              </div>
+            </div>
 
-          <!-- Attachment Preview Bar -->
-          <div v-if="stagedAttachment" class="attachment-preview">
-            <span><AppIcon name="attach_file" /> {{ stagedAttachment.name }} ({{ formatFileSize(stagedAttachment.size) }})</span>
-            <button type="button" class="btn-remove-attach" @click="stagedAttachment = null"><AppIcon name="close" /></button>
-          </div>
+            <textarea
+              ref="commentTextareaRef"
+              v-model="commentTextInput"
+              :maxlength="projectStore.observation ? 2000 : undefined"
+              class="form-textarea comment-textarea"
+              aria-label="留言內容"
+              placeholder="輸入留言、提問或回報進度，輸入 @ 可提及組員..."
+              @input="handleCommentInput"
+              @keydown="handleCommentKeyDown"
+            ></textarea>
 
-          <div class="comment-input-footer">
-            <div v-if="!projectStore.observation" style="display: flex; gap: 0.4rem; align-items: center;">
-              <input
-                type="file"
-                ref="fileInputRef"
-                style="display: none;"
-                @change="handleFileChange"
-              />
+            <!-- Attachment Preview Bar -->
+            <div v-if="stagedAttachment" class="attachment-preview">
+              <span><AppIcon name="attach_file" /> {{ stagedAttachment.name }} ({{ formatFileSize(stagedAttachment.size) }})</span>
+              <button type="button" class="btn-remove-attach" @click="stagedAttachment = null"><AppIcon name="close" /></button>
+            </div>
+
+            <div class="comment-input-footer">
+              <div v-if="!projectStore.observation" style="display: flex; gap: 0.4rem; align-items: center;">
+                <input
+                  type="file"
+                  ref="fileInputRef"
+                  style="display: none;"
+                  @change="handleFileChange"
+                />
+                <button
+                  type="button"
+                  class="btn btn-xs btn-subtle"
+                  @click="fileInputRef?.click()"
+                >
+                  <AppIcon name="attach_file" /> 上傳檔案／圖片
+                </button>
+              </div>
+
               <button
                 type="button"
-                class="btn btn-xs btn-subtle"
-                @click="fileInputRef?.click()"
+                class="btn btn-primary btn-sm"
+                :disabled="isSubmittingComment"
+                @click="handleSendComment"
               >
-                <AppIcon name="attach_file" /> 附件
+                <span><AppIcon name="chat_bubble_outline" /></span> 發送留言
               </button>
             </div>
-
-            <button
-              type="button"
-              class="btn btn-primary btn-sm"
-              :disabled="isSubmittingComment"
-              @click="handleSendComment"
-            >
-              <span><AppIcon name="chat_bubble_outline" /></span> 發送留言
-            </button>
           </div>
+          <button v-if="hasActivity" type="button" class="btn btn-subtle btn-sm task-discussion-activity"
+            :aria-pressed="showActivity" @click="showActivity = !showActivity">
+            {{ showActivity ? '隱藏活動紀錄' : '顯示活動紀錄' }}
+          </button>
         </div>
-
-        <!-- Events List -->
-        <div class="events-list">
-          <div v-if="filteredEvents.length === 0" class="events-empty">
-            {{ streamFilter === 'comments' ? '目前尚無留言' : streamFilter === 'activities' ? '目前尚無活動日誌' : '目前尚無留言或活動日誌' }}
-          </div>
-
-          <div
-            v-for="evt in filteredEvents"
-            :key="evt.id"
-            class="event-wrapper"
-          >
-            <!-- Review card -->
-            <div
-              v-if="evt.eventCategory === 'review'"
-              :class="['review-card', evt.result === 'approved' ? 'approved' : 'rejected']"
-            >
-              <div style="display: flex; justify-content: space-between;">
-                <strong>{{ evt.result === 'approved' ? '審核通過' : '請負責人修改' }}</strong>
-                <span style="font-size: 0.725rem; color: var(--text-muted);">{{ formatDateTime(evt.date) }}</span>
-              </div>
-              <div style="margin-top: 0.25rem;">{{ evt.comment }}</div>
-            </div>
-
-            <!-- Activity item -->
-            <div
-              v-else-if="evt.eventCategory === 'activity'"
-              class="activity-log-item"
-            >
-              <span class="activity-icon"><AppIcon name="history" /></span>
-              <div class="activity-content">
-                <div>
-                  <span class="activity-actor">{{ evt.actorName || '成員' }}</span>
-                  <span>{{ evt.action || '更新了任務' }}</span>
-                </div>
-                <div v-if="evt.details" class="activity-details">{{ evt.details }}</div>
-              </div>
-              <span style="font-size: 0.7rem; color: var(--text-muted); white-space: nowrap;">
-                {{ formatDateTime(evt.date) }}
-              </span>
-            </div>
-
-            <!-- Comment Card -->
-            <div
-              v-else-if="evt.eventCategory === 'comment'"
-              class="comment-card"
-            >
-              <div
-                class="comment-avatar"
-                :style="{ backgroundColor: evt.authorColor || '#6B8F77' }"
-              >
-                {{ evt.authorName?.charAt(0) || '成' }}
-              </div>
-              <div class="comment-body" style="flex: 1;">
-                <div class="comment-header">
-                  <div style="display: flex; align-items: center; gap: 0.35rem;">
-                    <span class="comment-author-name">{{ evt.authorName || '成員' }}</span>
-                    <span
-                      v-if="evt.authorRole === 'teacher' || isMemberLeader(evt.memberId)"
-                      class="badge badge-apricot"
-                      style="font-size: 0.65rem; padding: 0.1rem 0.35rem;"
-                    >
-                      {{ evt.authorRole === 'teacher' ? '老師' : '組長' }}
-                    </span>
-                  </div>
-                  <div style="display: flex; align-items: center; gap: 0.5rem;">
-                    <span class="comment-time">{{ formatDateTime(evt.date) }}</span>
-                    <button
-                      v-if="canDeleteComment(evt)"
-                      type="button"
-                      class="btn-delete-comment"
-                      title="刪除此留言"
-                      @click="handleDeleteComment(evt.id)"
-                    >
-                      <AppIcon name="delete" />
-                    </button>
-                  </div>
-                </div>
-                <div class="comment-text" style="white-space: pre-wrap;">{{ evt.text }}</div>
-
-                <div v-if="evt.attachment" style="margin-top: 0.35rem;">
-                  <a
-                    :href="evt.attachment.data || '#'"
-                    :download="evt.attachment.name || 'attachment'"
-                    class="comment-attachment-pill"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    <span><AppIcon name="attach_file" /></span>
-                    <span>{{ evt.attachment.name }}</span>
-                    <span style="color: var(--text-muted);">({{ formatFileSize(evt.attachment.size) }})</span>
-                  </a>
-                </div>
-              </div>
-            </div>
-          </div>
+        <div v-show="detailTab === 'time'" id="task-detail-panel-time" role="tabpanel"
+          aria-labelledby="task-detail-tab-time" tabindex="0">
+          <TaskWorklogs :key="task.id" :task="task" />
         </div>
-      </div>
+      </section>
     </div>
 
     <template #footer>
-      <div style="display: flex; justify-content: space-between; width: 100%;">
+      <div class="task-detail-footer">
         <button
           type="button"
           class="btn btn-danger btn-sm"
@@ -372,9 +357,7 @@
         >
           <AppIcon name="delete" /> 刪除任務
         </button>
-        <button type="button" class="btn btn-secondary" @click="uiStore.closeModal()">
-          關閉
-        </button>
+        <span v-if="!projectStore.observation" class="task-detail-autosave">自動儲存</span>
       </div>
     </template>
   </ModalWrapper>
@@ -383,6 +366,7 @@
 <script setup lang="ts">
 import AppIcon from '../common/AppIcon.vue';
 import FormDropdown from '../common/FormDropdown.vue';
+import TaskChecklist from '../tasks/TaskChecklist.vue';
 import TaskWorklogs from '../tasks/TaskWorklogs.vue';
 import { ref, computed, nextTick, watch } from 'vue';
 import { useAuthStore } from '../../stores/auth';
@@ -414,13 +398,7 @@ const phaseTitle = computed(() => {
 });
 
 const assigneeName = computed(() => {
-  if (!projectStore.activeProject || !task.value) return '未指派';
-  return projectStore.activeProject.members.find(m => m.id === task.value?.assigneeId)?.name || '未指派';
-});
-
-const collaboratorName = computed(() => {
-  if (!projectStore.activeProject || !task.value) return '無';
-  return projectStore.activeProject.members.find(m => m.id === task.value?.collaboratorId)?.name || '無';
+  return projectStore.activeProject?.members.find(m => m.id === task.value?.assigneeId)?.name || '還沒人接手';
 });
 
 const isAssignee = computed(() => {
@@ -512,8 +490,28 @@ async function handleReviewAction(result: 'approved' | 'rejected') {
 }
 
 // --- Comments & Activity Stream ---
-const streamFilter = ref<'all' | 'comments' | 'activities'>('comments');
-watch(() => task.value?.id, () => { streamFilter.value = 'comments'; });
+const detailTabs = [
+  { id: 'discussion', label: '組員討論' },
+  { id: 'time', label: '時間紀錄（選填）' }
+] as const;
+const detailTab = ref<(typeof detailTabs)[number]['id']>('discussion');
+const showActivity = ref(false);
+watch(() => task.value?.id, () => {
+  detailTab.value = 'discussion';
+  showActivity.value = false;
+});
+
+function handleDetailTabKeydown(event: KeyboardEvent) {
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+  event.preventDefault();
+  const index = detailTabs.findIndex(tab => tab.id === detailTab.value);
+  const target = event.key === 'Home' ? 0 : event.key === 'End' ? detailTabs.length - 1
+    : (index + (event.key === 'ArrowLeft' ? -1 : 1) + detailTabs.length) % detailTabs.length;
+  detailTab.value = detailTabs[target].id;
+  if (event.currentTarget instanceof HTMLElement) {
+    event.currentTarget.querySelectorAll('button')[target]?.focus();
+  }
+}
 const commentTextInput = ref('');
 const stagedAttachment = ref<any>(null);
 const fileInputRef = ref<HTMLInputElement | null>(null);
@@ -668,6 +666,10 @@ async function handleDeleteComment(commentId: string) {
   await projectStore.deleteTaskComment(task.value.id, commentId);
 }
 
+const taskActivities = computed(() => (task.value?.activities || []).filter(activity => activity.type !== 'worklog'
+  && activity.type !== 'comment' && !activity.action?.includes('留言') && !activity.action?.includes('發表')));
+const hasActivity = computed(() => taskActivities.value.length > 0 || (task.value?.reviews?.length ?? 0) > 0);
+
 const filteredEvents = computed(() => {
   if (!task.value) return [];
   const all: any[] = [];
@@ -677,31 +679,12 @@ const filteredEvents = computed(() => {
     all.push({ ...c, eventCategory: 'comment' });
   });
 
-  (task.value.activities || []).forEach(a => {
-    if (a.type === 'worklog') return;
-    all.push({ ...a, eventCategory: 'activity' });
-  });
-
-  (task.value.reviews || []).forEach(r => {
-    all.push({ ...r, eventCategory: 'review' });
-  });
-
-  let events = all;
-  if (streamFilter.value === 'comments') {
-    events = all.filter(e => e.eventCategory === 'comment');
-  } else if (streamFilter.value === 'activities') {
-    events = all.filter(e => e.eventCategory === 'activity' || e.eventCategory === 'review');
-  } else {
-    // 全部歷程：過濾純為留言記錄的重複活動日誌
-    events = all.filter(e => {
-      if (e.eventCategory === 'activity' && (e.type === 'comment' || (e.action && (e.action.includes('留言') || e.action.includes('發表'))))) {
-        return false;
-      }
-      return true;
-    });
+  if (showActivity.value) {
+    all.push(...taskActivities.value.map(activity => ({ ...activity, eventCategory: 'activity' })));
+    all.push(...(task.value.reviews || []).map(review => ({ ...review, eventCategory: 'review' })));
   }
 
-  return events.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+  return all.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 });
 
 function formatFileSize(bytes: number) {
@@ -732,53 +715,6 @@ async function handleDeleteTask() {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.task-meta-grid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 0.65rem;
-  background: var(--bg-subtle);
-  padding: 0.75rem 1rem;
-  border-radius: var(--radius-md);
-}
-
-@media (max-width: 600px) {
-  .task-meta-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
-}
-
-.meta-item-phase {
-  grid-column: 1 / -1;
-  border-top: 1px dashed var(--border-subtle);
-  padding-top: 0.5rem;
-  margin-top: 0.15rem;
-}
-
-.meta-item {
-  display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
-}
-
-.meta-label {
-  font-size: 0.725rem;
-  color: var(--text-muted);
-}
-
-.meta-val {
-  font-size: 0.825rem;
-  font-weight: 600;
-  color: var(--text-main);
-}
-
-.desc-box {
-  padding: 0.75rem 1rem;
-  font-size: 0.85rem;
-  color: var(--text-secondary);
-  line-height: 1.5;
-  background: var(--bg-surface);
 }
 
 .lifecycle-bar {
@@ -828,37 +764,6 @@ async function handleDeleteTask() {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
-}
-
-.stream-header-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.stream-tabs {
-  display: flex;
-  gap: 0.25rem;
-  background: var(--bg-subtle);
-  padding: 0.15rem;
-  border-radius: var(--radius-md);
-}
-
-.stream-tab {
-  background: none;
-  border: none;
-  padding: 0.25rem 0.6rem;
-  font-size: 0.75rem;
-  border-radius: var(--radius-sm);
-  color: var(--text-secondary);
-  cursor: pointer;
-}
-
-.stream-tab.active {
-  background: var(--bg-surface);
-  color: var(--text-main);
-  font-weight: 600;
-  box-shadow: var(--shadow-xs);
 }
 
 .comment-input-box {

@@ -113,6 +113,29 @@ test('schema upgrades and project hot paths', async t => {
     assert.equal(JSON.parse(after.activities_json).at(-1).action, 'custom activity');
   });
 
+  await t.test('task steps stay separate from progress and reject stale checklist writes', async () => {
+    const path = '/tasks/task_001';
+    const projectPath = `/projects/${project}`;
+    const load = async () => (await (await request(projectPath, member)).json()).project.tasks.find(task => task.id === 'task_001');
+    const original = await load();
+    assert.ok(original.checklist.every(step => typeof step.done === 'boolean'));
+    const checklist = [{ id: 'collect', text: '整理參考資料', done: false }];
+    const save = (user, list, expectedChecklist) => request(path, user, { checklist: list, expectedChecklist }, 'PUT');
+    try {
+      assert.equal((await save('empty', checklist, original.checklist)).status, 403);
+      assert.equal((await save(member, checklist, original.checklist)).status, 200);
+      const completed = [{ ...checklist[0], done: true }];
+      const responses = await Promise.all([save(member, completed, checklist), save(leader, completed, checklist)]);
+      assert.deepEqual(responses.map(response => response.status).sort(), [200, 409]);
+      const task = await load();
+      assert.deepEqual(task.checklist, completed);
+      assert.equal(task.progress, original.progress);
+      assert.equal((await save(member, Array.from({ length: 4 }, (_, id) => ({ ...checklist[0], id: String(id) })), completed)).status, 400);
+    } finally {
+      await apiDb.prepare('UPDATE tasks SET checklist_json = ? WHERE id = ?').run(JSON.stringify(original.checklist), original.id);
+    }
+  });
+
   await t.test('legacy and new work records can be adjusted individually without losing concurrent changes', async worklogTest => {
     const taskId = 'worklog-test';
     const path = `/tasks/${taskId}/worklogs`;

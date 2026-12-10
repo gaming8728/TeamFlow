@@ -289,6 +289,100 @@
 /* --------------------------------------------------------------------------
    Task Details Modal & Two-Track Review
    -------------------------------------------------------------------------- */
+.task-detail-facts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.task-detail-facts > div,
+.task-detail-steps,
+.task-worklog-quick {
+  padding: 0.75rem;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.task-detail-facts dt { color: var(--text-muted); font-size: 0.75rem; }
+.task-detail-facts dd { margin: 0.2rem 0 0; font-size: 0.875rem; font-weight: 600; overflow-wrap: anywhere; }
+
+.task-detail-claim,
+.task-detail-claim-actions,
+.task-detail-steps header,
+.task-detail-steps li,
+.task-detail-steps label,
+.task-detail-footer {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.task-detail-claim {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  padding: 0.75rem;
+  background: var(--color-sage-light);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.task-detail-claim p { margin: 0; font-size: 0.875rem; }
+.task-detail-claim p .app-icon { color: var(--teal); }
+.task-detail-claim-actions { flex-wrap: wrap; }
+.task-detail-claim-actions :is(.form-select, .btn) { min-height: 40px; font-size: 0.8125rem; }
+.task-detail-claim-actions .form-select { max-width: 100%; }
+.task-detail-goal, .task-detail-steps, .task-detail-interactions, .task-worklog-quick { display: grid; gap: 0.625rem; }
+.task-detail-goal h3, .task-detail-steps h4 { font-size: 0.9375rem; }
+.task-detail-goal > p { margin: 0; color: var(--text-secondary); white-space: pre-wrap; overflow-wrap: anywhere; }
+.task-detail-steps header, .task-detail-steps li { justify-content: space-between; }
+.task-detail-steps header span { color: var(--teal); font: 600 0.8125rem var(--font-mono); }
+.task-detail-steps ul { margin: 0; padding: 0; list-style: none; }
+.task-detail-steps li { min-height: 2rem; }
+.task-detail-steps label { min-width: 0; font-size: 0.875rem; overflow-wrap: anywhere; cursor: pointer; }
+.task-detail-steps label input { flex: none; accent-color: var(--teal); }
+.task-detail-steps label.is-complete span { color: var(--text-muted); text-decoration: line-through; }
+.task-detail-steps .btn-icon { flex: none; width: 2rem; height: 2rem; }
+.modal-content .task-detail-step-form { flex-direction: row; gap: 0.5rem; overflow: visible; }
+.task-detail-step-form .form-input { flex: 1; min-width: 0; }
+
+.task-detail-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+}
+.task-detail-tabs button {
+  min-height: 40px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-size: 0.875rem;
+}
+.task-detail-tabs button[aria-selected="true"] { background: var(--bg-card); color: var(--teal); font-weight: 600; box-shadow: var(--shadow-xs); }
+.task-discussion-activity { align-self: flex-start; }
+.task-detail-footer {
+  width: 100%;
+  justify-content: space-between;
+  min-height: calc(3rem + env(safe-area-inset-bottom));
+  padding-inline-end: calc(4.25rem + env(safe-area-inset-right));
+  padding-block-end: env(safe-area-inset-bottom);
+}
+.task-detail-footer > .btn { flex: none; }
+.task-detail-autosave { margin-inline-start: auto; color: var(--text-muted); font-size: 0.8125rem; white-space: nowrap; }
+
+@media (max-width: 600px) {
+  .task-detail-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .task-detail-claim-actions { width: 100%; }
+  .task-detail-claim-actions > * { flex: 1 1 auto; }
+}
+
 .review-panel {
   background: var(--color-lavender-light);
   border: 1px solid rgba(var(--color-lavender-rgb), 0.25);
@@ -306,7 +400,6 @@
 
 .task-worklog-header,
 .task-worklog-entry,
-.task-worklog-pagination,
 .task-worklog-actions {
   display: flex;
   flex-wrap: wrap;
@@ -314,11 +407,10 @@
   gap: 0.5rem;
 }
 
-.task-worklog-header,
-.task-worklog-pagination { justify-content: space-between; }
-.task-worklog-pagination { color: var(--text-muted); font-size: 0.8125rem; }
+.task-worklog-header { justify-content: space-between; }
 .task-worklog-header > span { margin-inline-start: auto; }
 .task-worklogs h3 { font-size: 0.9rem; }
+.task-worklog-history { margin-top: 0.25rem; }
 .task-worklog-header > span,
 .task-worklog-entry,
 .task-worklog-note,
@@ -345,16 +437,15 @@
 }
 .task-worklog-field .form-input { width: 100%; min-width: 0; }
 .task-worklog-form > .task-worklog-actions { grid-column: 1 / -1; justify-content: flex-end; }
-.task-worklog-direction { width: auto; padding-block: 0.35rem; font-size: 0.8125rem; }
-.task-worklog-list { margin: 0; padding: 0; list-style: none; }
+.task-worklog-list { margin: 0; padding: 0; list-style: none; gap: 0; }
+.task-worklog-list.is-expanded { max-height: min(40dvh, 22rem); overflow-y: auto; }
 .task-worklog-record {
-  padding: 0.6rem 0.75rem;
-  background: var(--bg-subtle);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
+  padding: 0.35rem 0;
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .task-worklog-note { overflow-wrap: anywhere; }
+.task-worklog-more { justify-self: start; }
 
 @media (max-width: 480px) {
   .modal-content .task-worklog-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }

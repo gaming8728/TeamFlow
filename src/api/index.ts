@@ -5,7 +5,7 @@
 import { readStoredValue, writeStoredValue } from '../utils/browser-storage';
 import type { ActivitySummary, User, Project, Task, Phase, NotificationItem, SyncStatus } from '../types';
 import type { ConversationGrade, ConversationGradePage, ConversationSubmission, MoruLinkRequest, MoruLinkStatus } from '../types';
-import type { ClassObservation, SchoolMember, SchoolMembership, TaskComment, TaskActivity, TaskWorklog, TaskWorklogInput } from '../types';
+import type { ChecklistItem, ClassObservation, SchoolMember, SchoolMembership, TaskComment, TaskActivity, TaskWorklog, TaskWorklogInput } from '../types';
 
 export type GeneratedTask = Pick<Task, 'phaseId' | 'title' | 'description' | 'estimatedHours' | 'priority' | 'difficulty' | 'requiredSkills'>;
 export type GeneratedPhase = Pick<Phase, 'title' | 'goal' | 'order'>;
@@ -383,8 +383,9 @@ class ApiClient {
 
   async updateTask(id: string, taskData: Partial<Task> & {
     expectedAssigneeId?: string | null;
+    expectedChecklist?: ChecklistItem[];
     activityLog?: { type?: string; action?: string; details?: string };
-  }): Promise<{ success: boolean; task: Pick<Task, 'status' | 'progress' | 'reviews' | 'updatedAt'> & Partial<Pick<Task, 'activities'>> }> {
+  }): Promise<{ success: boolean; task: Pick<Task, 'status' | 'progress' | 'reviews' | 'updatedAt'> & Partial<Pick<Task, 'activities' | 'checklist'>> }> {
     return await this.request(`/api/tasks/${id}`, {
       method: 'PUT',
       body: JSON.stringify(taskData)

@@ -632,14 +632,14 @@
 /* --- Mobile Media Queries (<= 768px) --- */
 @media (max-width: 768px) {
   /* Modals on Mobile Devices (自適應螢幕置中與內部垂直滾動防溢出) */
-  .modal-backdrop {
+  .modal-backdrop:not(.modal-backdrop--inspector) {
     padding: 0.75rem !important;
     align-items: center !important;
     justify-content: center !important;
     box-sizing: border-box !important;
   }
 
-  .modal-content {
+  .modal-backdrop:not(.modal-backdrop--inspector) .modal-content {
     max-width: 100% !important;
     width: 100% !important;
     max-height: 90vh !important;
@@ -654,7 +654,7 @@
     flex-direction: column !important;
   }
 
-  .modal-backdrop.open .modal-content {
+  .modal-backdrop.open:not(.modal-backdrop--inspector) .modal-content {
     transform: scale(1) !important;
   }
 
@@ -695,11 +695,14 @@
     padding: 1rem 1.15rem !important;
     flex: 1 1 auto !important;
     min-height: 0 !important;
-    max-height: calc(90vh - 120px) !important;
-    max-height: calc(90dvh - 120px) !important;
     overflow-y: auto !important;
     -webkit-overflow-scrolling: touch !important;
     box-sizing: border-box !important;
+  }
+
+  .modal-backdrop:not(.modal-backdrop--inspector) .modal-body {
+    max-height: calc(90vh - 120px) !important;
+    max-height: calc(90dvh - 120px) !important;
   }
 
   /* 雙軌審核操作按鈕自適應容器，徹底解決「退回修改」按鈕超出容器左側問題 */
