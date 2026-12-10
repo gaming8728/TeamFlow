@@ -282,6 +282,28 @@ async function readBatch(statements) {
 /**
  * Helper: Build full project object for frontend
  */
+function getTaskWorklogs(task, activities) {
+  if (task.worklogs_json !== null) return JSON.parse(task.worklogs_json);
+
+  // 舊版以活動日誌記錄加減工時，並允許直接覆寫累計值。
+  const entries = [];
+  for (const activity of activities ?? JSON.parse(task.activities_json || '[]')) {
+    if (activity.type !== 'worklog') continue;
+    const change = /^(增加|扣減) (\d+(?:\.\d+)?) 小時(?:：([\s\S]*))?$/.exec(activity.details || '');
+    if (!change) continue;
+    const hours = Number(change[2]) * (change[1] === '扣減' ? -1 : 1);
+    if (!Number.isSafeInteger(Math.round(hours * 100))) continue;
+    entries.push({ id: activity.id, memberId: activity.actorId, memberName: activity.actorName || '成員',
+      hours, note: change[3] || '', date: activity.date });
+  }
+  const recorded = entries.reduce((total, entry) => total + Math.round(entry.hours * 100), 0);
+  const balance = Math.round((task.actual_hours || 0) * 100) - recorded;
+  if (balance) {
+    entries.unshift({ id: 'legacy-balance', memberName: '舊版工時調整', hours: balance / 100, note: '' });
+  }
+  return entries;
+}
+
 async function getFullProject(projectId, requestingUserId = null) {
 
   const [[projectRow], memberRows, phaseRows, taskRows] = await readBatch([
@@ -323,30 +345,34 @@ async function getFullProject(projectId, requestingUserId = null) {
     order: p.phase_order
   }));
 
-  const tasks = taskRows.map(t => ({
-    id: t.id,
-    projectId: t.project_id,
-    phaseId: t.phase_id,
-    title: t.title,
-    description: t.description || '',
-    status: t.status,
-    priority: t.priority,
-    difficulty: t.difficulty,
-    estimatedHours: t.estimated_hours,
-    actualHours: t.actual_hours,
-    progress: t.progress,
-    dueDate: t.due_date || '',
-    assigneeId: t.assignee_id || '',
-    collaboratorId: t.collaborator_id || '',
-    requiredSkills: JSON.parse(t.required_skills_json || '[]'),
-    checklist: JSON.parse(t.checklist_json || '[]'),
-    blocker: JSON.parse(t.blocker_json || 'null'),
-    reviews: JSON.parse(t.reviews_json || '[]'),
-    comments: JSON.parse(t.comments_json || '[]'),
-    activities: JSON.parse(t.activities_json || '[]'),
-    createdAt: t.created_at,
-    updatedAt: t.updated_at
-  }));
+  const tasks = taskRows.map(t => {
+    const activities = JSON.parse(t.activities_json || '[]');
+    return {
+      id: t.id,
+      projectId: t.project_id,
+      phaseId: t.phase_id,
+      title: t.title,
+      description: t.description || '',
+      status: t.status,
+      priority: t.priority,
+      difficulty: t.difficulty,
+      estimatedHours: t.estimated_hours,
+      actualHours: t.actual_hours,
+      progress: t.progress,
+      dueDate: t.due_date || '',
+      assigneeId: t.assignee_id || '',
+      collaboratorId: t.collaborator_id || '',
+      requiredSkills: JSON.parse(t.required_skills_json || '[]'),
+      checklist: JSON.parse(t.checklist_json || '[]'),
+      blocker: JSON.parse(t.blocker_json || 'null'),
+      reviews: JSON.parse(t.reviews_json || '[]'),
+      comments: JSON.parse(t.comments_json || '[]'),
+      activities,
+      worklogs: getTaskWorklogs(t, activities),
+      createdAt: t.created_at,
+      updatedAt: t.updated_at
+    };
+  });
 
   const taskCount = tasks.length;
   const doneTasksCount = tasks.filter(t => t.status === 'done').length;
@@ -2104,11 +2130,76 @@ async function handleRequest(req, res) {
         return;
       }
 
+      const worklogMatch = pathname.match(/^\/api\/tasks\/([^/]+)\/worklogs(?:\/([^/]+))?$/);
+      if (worklogMatch && method === (worklogMatch[2] ? 'PUT' : 'POST')) {
+        const [, taskId, recordId] = worklogMatch;
+        const { hours, note, expectedUpdatedAt } = await parseJsonBody(req);
+        const cents = typeof hours === 'number' ? Math.round(hours * 100) : NaN;
+        if (!Number.isSafeInteger(cents) || cents / 100 !== hours || (!recordId && !cents) || typeof note !== 'string') {
+          sendJson(res, 400, { success: false, error: '請輸入有效工時（最多兩位小數）。' });
+          return;
+        }
+
+        const membership = 'EXISTS (SELECT 1 FROM project_members WHERE project_id = tasks.project_id AND user_id = ?)';
+        const row = await db.prepare(`SELECT tasks.project_id, tasks.actual_hours, tasks.worklogs_json, tasks.activities_json,
+            tasks.updated_at, projects.created_by
+          FROM tasks JOIN projects ON projects.id = tasks.project_id WHERE tasks.id = ? AND ${membership}`)
+          .get(taskId, authUser.id);
+        if (!row) {
+          sendJson(res, 404, { success: false, error: '找不到可存取的任務。' });
+          return;
+        }
+
+        const worklogs = getTaskWorklogs(row);
+        const index = recordId ? worklogs.findIndex(entry => entry.id === recordId) : -1;
+        const entry = worklogs[index];
+        if (recordId && !entry) {
+          sendJson(res, 404, { success: false, error: '找不到此工時紀錄。' });
+          return;
+        }
+        if (entry && entry.memberId !== authUser.id && row.created_by !== authUser.id) {
+          sendJson(res, 403, { success: false, error: '只有紀錄者或組長可以修改這筆工時。' });
+          return;
+        }
+
+        const conflict = '工時紀錄已更新，請確認最新工時後再試。';
+        if (entry && expectedUpdatedAt !== (entry.updatedAt ?? entry.date ?? null)) {
+          sendJson(res, 409, { success: false, error: '這筆工時已更新，請取消編輯後重新開啟紀錄。' });
+          return;
+        }
+        const nextCents = Math.round((row.actual_hours || 0) * 100) + cents - Math.round((entry?.hours || 0) * 100);
+        if (!Number.isSafeInteger(nextCents) || nextCents < 0) {
+          sendJson(res, 400, { success: false, error: '調整後的累計工時超出有效範圍，且須為零或正數。' });
+          return;
+        }
+
+        const now = new Date(Math.max(Date.now(), (Date.parse(row.updated_at) || 0) + 1)).toISOString();
+        const values = { hours, note: note.trim() };
+        if (entry) {
+          worklogs[index] = { ...entry, ...values, updatedAt: now };
+        } else {
+          worklogs.push({ id: crypto.randomUUID(), memberId: authUser.id, memberName: authUser.name, ...values, date: now });
+        }
+        const actualHours = nextCents / 100;
+        const saved = await db.prepare(`UPDATE tasks SET worklogs_json = ?, actual_hours = ?, updated_at = ?
+          WHERE id = ? AND updated_at IS ? AND worklogs_json IS ? AND ${membership} RETURNING id`)
+          .get(JSON.stringify(worklogs), actualHours, now, taskId, row.updated_at, row.worklogs_json, authUser.id);
+        if (!saved) {
+          sendJson(res, 409, { success: false, error: conflict });
+          return;
+        }
+
+        broadcastSyncEvent({ type: 'TASK_MUTATED', projectId: row.project_id, taskId, action: 'update', updatedBy: authUser.id, timestamp: now });
+        sendJson(res, recordId ? 200 : 201, { success: true, task: { actualHours, worklogs, updatedAt: now } });
+        return;
+      }
+
       const taskMatch = pathname.match(/^\/api\/tasks\/([^/]+)$/);
       if (taskMatch) {
         const taskId = taskMatch[1];
         const currentTask = await db.prepare(`
           SELECT t.project_id, t.status, t.assignee_id, t.collaborator_id, t.reviews_json, t.updated_at,
+                 t.actual_hours, t.worklogs_json IS NOT NULL AS has_worklogs,
                  p.require_review, p.created_by, pm.user_id AS member_id
           FROM tasks t JOIN projects p ON p.id = t.project_id
           LEFT JOIN project_members pm ON pm.project_id = t.project_id AND pm.user_id = ?
@@ -2124,6 +2215,10 @@ async function handleRequest(req, res) {
         }
         if (method === 'PUT') {
           const body = await parseJsonBody(req);
+          if (body.actualHours !== undefined && currentTask.has_worklogs && Number(body.actualHours) !== currentTask.actual_hours) {
+            sendJson(res, 409, { success: false, error: '請從任務詳情逐筆調整工時紀錄。' });
+            return;
+          }
           const now = new Date().toISOString();
           const nextStatus = body.status ?? currentTask.status;
           const statusChanged = nextStatus !== currentTask.status;
@@ -2207,7 +2302,7 @@ async function handleRequest(req, res) {
               priority = COALESCE(?, priority),
               difficulty = COALESCE(?, difficulty),
               estimated_hours = COALESCE(?, estimated_hours),
-              actual_hours = COALESCE(?, actual_hours),
+              actual_hours = CASE WHEN worklogs_json IS NULL THEN COALESCE(?, actual_hours) ELSE actual_hours END,
               progress = COALESCE(?, progress),
               due_date = COALESCE(?, due_date),
               assignee_id = ?,

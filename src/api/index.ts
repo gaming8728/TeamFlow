@@ -5,7 +5,7 @@
 import { readStoredValue, writeStoredValue } from '../utils/browser-storage';
 import type { ActivitySummary, User, Project, Task, Phase, NotificationItem, SyncStatus } from '../types';
 import type { ConversationGrade, ConversationGradePage, ConversationSubmission, MoruLinkRequest, MoruLinkStatus } from '../types';
-import type { ClassObservation, SchoolMember, SchoolMembership, TaskComment, TaskActivity } from '../types';
+import type { ClassObservation, SchoolMember, SchoolMembership, TaskComment, TaskActivity, TaskWorklog } from '../types';
 
 export type GeneratedTask = Pick<Task, 'phaseId' | 'title' | 'description' | 'estimatedHours' | 'priority' | 'difficulty' | 'requiredSkills'>;
 export type GeneratedPhase = Pick<Phase, 'title' | 'goal' | 'order'>;
@@ -14,6 +14,7 @@ type ClaimState = Pick<Task, 'id' | 'assigneeId' | 'status' | 'updatedAt'>;
 export class ClaimConflict extends Error {
   constructor(message: string, readonly task: ClaimState) { super(message); }
 }
+export class WorklogConflict extends Error {}
 
 class ApiClient {
   private token: string | null = null;
@@ -110,6 +111,7 @@ class ApiClient {
 
       if (!res.ok) {
         if (res.status === 409 && endpoint.endsWith('/claim') && data.task) throw new ClaimConflict(data.error, data.task);
+        if (res.status === 409 && endpoint.includes('/worklogs')) throw new WorklogConflict(data.error);
         throw new Error(data.error || `HTTP ${res.status}: ${res.statusText}`);
       }
 
@@ -400,6 +402,16 @@ class ApiClient {
     return await this.request(`/api/tasks/${id}`, {
       method: 'DELETE'
     });
+  }
+
+  saveTaskWorklog(taskId: string, data: Pick<TaskWorklog, 'hours' | 'note'>, record?: TaskWorklog) {
+    const endpoint = `/api/tasks/${encodeURIComponent(taskId)}/worklogs`;
+    return this.request<{ task: Pick<Task, 'actualHours' | 'worklogs' | 'updatedAt'> }>(
+      record ? `${endpoint}/${encodeURIComponent(record.id)}` : endpoint, {
+        method: record ? 'PUT' : 'POST',
+        body: JSON.stringify({ ...data, expectedUpdatedAt: record?.updatedAt ?? record?.date ?? null })
+      }
+    );
   }
 
   // --- Task Comments ---

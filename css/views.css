@@ -297,20 +297,48 @@
   margin: 1.25rem 0;
 }
 
-.checklist-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0.45rem 0.65rem;
-  background: var(--bg-subtle);
-  border-radius: var(--radius-sm);
-  font-size: 0.85rem;
+.task-worklogs,
+.task-worklog-list,
+.task-worklog-record {
+  display: grid;
+  gap: 0.5rem;
 }
 
-.checklist-item.done span {
-  text-decoration: line-through;
-  color: var(--text-muted);
+.task-worklog-header,
+.task-worklog-form,
+.task-worklog-entry,
+.task-worklog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
 }
+
+.task-worklog-header { justify-content: space-between; }
+.task-worklogs h3 { font-size: 0.9rem; }
+.task-worklog-header > span,
+.task-worklog-entry,
+.task-worklog-note,
+.task-worklog-empty,
+.task-worklog-error { font-size: 0.8125rem; }
+
+.task-worklog-header > span,
+.task-worklog-entry time,
+.task-worklog-empty { color: var(--text-muted); }
+.task-worklog-header strong { color: var(--text-main); }
+.task-worklog-error { color: var(--color-danger); }
+
+.task-worklog-form input[type="number"] { width: 7.25rem; }
+.task-worklog-form input[type="text"] { flex: 1 1 10rem; min-width: 0; }
+.task-worklog-list { margin: 0; padding: 0; list-style: none; }
+.task-worklog-record {
+  padding: 0.6rem 0.75rem;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.task-worklog-note { overflow-wrap: anywhere; }
 
 /* --------------------------------------------------------------------------
    Personal Center View

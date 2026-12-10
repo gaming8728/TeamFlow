@@ -163,129 +163,12 @@
         </div>
       </div>
 
-      <!-- Checklist Section (動態清單規範) -->
-      <div class="section-container dynamic-list-group">
-        <div class="section-header">
-          <span style="font-weight: 600; font-size: 0.9rem;"><AppIcon name="checklist" /> 驗收檢查清單 (Checklist)</span>
-          <span class="badge badge-slate" v-if="checklistTotal > 0">
-            {{ checklistDone }}/{{ checklistTotal }} ({{ checklistPercent }}%)
-          </span>
-        </div>
-
-        <!-- Add checklist item on top -->
-        <div v-if="!projectStore.observation" class="dynamic-list-input-row">
-          <input
-            type="text"
-            v-model="newChecklistText"
-            class="form-input"
-            style="flex: 1;"
-            placeholder="新增驗收檢查項目並按 Enter..."
-            @keydown.enter.prevent="addChecklistItem"
-          />
-          <button
-            type="button"
-            class="dynamic-list-btn-add"
-            title="新增檢查項目"
-            @click="addChecklistItem"
-          >
-            ＋
-          </button>
-        </div>
-
-        <!-- Dynamic Items (一橫欄一項目，減號位於最右邊對齊) -->
-        <div class="dynamic-list-items" v-if="(task.checklist || []).length > 0">
-          <div
-            v-for="(item, idx) in (task.checklist || [])"
-            :key="item.id || idx"
-            class="dynamic-list-item"
-          >
-            <div class="dynamic-list-item-content">
-              <label class="checklist-label" style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer; width: 100%; margin: 0;">
-                <input
-                  type="checkbox"
-                  :checked="item.done"
-                  :disabled="!!projectStore.observation"
-                  @change="toggleChecklistItem(item)"
-                />
-                <span :class="{ 'done-text': item.done }" style="font-size: 0.875rem;">{{ item.text }}</span>
-              </label>
-            </div>
-            <button
-              type="button"
-              class="dynamic-list-btn-remove"
-              title="刪除此項目"
-              @click="removeChecklistItem(idx)"
-              v-if="!projectStore.observation"
-            >
-              －
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <!-- Actual Hours Logging -->
-      <div class="section-container">
-        <div class="section-header">
-          <span style="font-weight: 600; font-size: 0.9rem;"><AppIcon name="schedule" /> 記錄實際工時</span>
-          <div style="display: flex; align-items: center; gap: 0.5rem;">
-            <span style="font-size: 0.8rem; color: var(--text-muted);">
-              已累計：
-              <span v-if="!isEditingDirectHours" style="font-weight: 700; color: var(--text-primary);">{{ task.actualHours || 0 }} hr</span>
-              <input
-                v-else
-                type="number"
-                v-model.number="directHoursInput"
-                class="form-input"
-                min="0"
-                step="0.5"
-                style="width: 80px; padding: 0.15rem 0.35rem; font-size: 0.8rem; display: inline-block;"
-                @blur="handleSaveDirectHours"
-                @keydown.enter.prevent="handleSaveDirectHours"
-              />
-            </span>
-            <button
-              type="button"
-              class="btn-icon-subtle"
-              :title="isEditingDirectHours ? '確認儲存' : '直接修改累計工時'"
-              style="cursor: pointer; background: none; border: none; font-size: 0.85rem;"
-              @click="toggleEditDirectHours"
-              v-if="!projectStore.observation"
-            >
-              <AppIcon :name="isEditingDirectHours ? 'check' : 'edit'" />
-            </button>
-          </div>
-        </div>
-        <div v-if="!projectStore.observation" class="hours-row" style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
-          <input
-            type="number"
-            v-model.number="logHoursInput"
-            class="form-input"
-            min="0.5"
-            step="0.5"
-            placeholder="工時 (hr)"
-            style="width: 110px;"
-          />
-          <input
-            v-model="logHoursNote"
-            type="text"
-            class="form-input"
-            placeholder="這次投入內容（選填）"
-            aria-label="這次投入內容"
-            style="flex: 1; min-width: 180px;"
-          />
-          <button type="button" class="btn btn-secondary btn-sm" @click="handleAdjustActualHours('add')">
-            ＋ 增加工時
-          </button>
-          <button type="button" class="btn btn-outline-danger btn-sm" @click="handleAdjustActualHours('sub')">
-            － 扣減工時
-          </button>
-        </div>
-      </div>
+      <TaskWorklogs :key="task.id" :task="task" />
 
       <!-- Comments & Activity Stream -->
       <div class="section-container">
         <div class="stream-header-row">
-          <span style="font-weight: 600; font-size: 0.9rem;"><AppIcon name="chat_bubble_outline" /> 任務討論與活動紀錄</span>
+          <span style="font-weight: 600; font-size: 0.9rem;"><AppIcon name="chat_bubble_outline" /> 聊天室</span>
           <div class="stream-tabs">
             <button
               type="button"
@@ -497,6 +380,7 @@
 <script setup lang="ts">
 import AppIcon from '../common/AppIcon.vue';
 import FormDropdown from '../common/FormDropdown.vue';
+import TaskWorklogs from '../tasks/TaskWorklogs.vue';
 import { ref, computed, nextTick } from 'vue';
 import { useAuthStore } from '../../stores/auth';
 import { useProjectStore } from '../../stores/project';
@@ -549,94 +433,6 @@ function handleEditTask() {
 
 function isMemberLeader(memberId: string): boolean {
   return projectStore.activeProject?.createdBy === memberId;
-}
-
-// --- Checklist ---
-const newChecklistText = ref('');
-
-const checklistTotal = computed(() => task.value?.checklist?.length || 0);
-const checklistDone = computed(() => task.value?.checklist?.filter(c => c.done).length || 0);
-const checklistPercent = computed(() => {
-  if (checklistTotal.value === 0) return 0;
-  return Math.round((checklistDone.value / checklistTotal.value) * 100);
-});
-
-async function toggleChecklistItem(item: any) {
-  if (!task.value) return;
-  item.done = !item.done;
-  task.value.progress = checklistPercent.value;
-  await projectStore.saveTask(task.value);
-}
-
-async function addChecklistItem() {
-  const text = newChecklistText.value.trim();
-  if (!text || !task.value) return;
-  if (!task.value.checklist) task.value.checklist = [];
-  task.value.checklist.push({
-    id: 'chk_' + Math.random().toString(36).substring(2, 9),
-    text,
-    done: false
-  });
-  newChecklistText.value = '';
-  task.value.progress = checklistPercent.value;
-  await projectStore.saveTask(task.value);
-}
-
-async function removeChecklistItem(idx: number) {
-  if (!task.value || !task.value.checklist) return;
-  task.value.checklist.splice(idx, 1);
-  task.value.progress = checklistPercent.value;
-  await projectStore.saveTask(task.value);
-}
-
-// --- Hours ---
-const logHoursInput = ref<number | ''>('');
-const logHoursNote = ref('');
-const isEditingDirectHours = ref(false);
-const directHoursInput = ref<number>(0);
-
-function toggleEditDirectHours() {
-  if (isEditingDirectHours.value) {
-    handleSaveDirectHours();
-  } else {
-    directHoursInput.value = Number(task.value?.actualHours || 0);
-    isEditingDirectHours.value = true;
-  }
-}
-
-async function handleSaveDirectHours() {
-  if (!task.value) return;
-  const val = Math.max(0, Number(directHoursInput.value) || 0);
-  task.value.actualHours = Number(val.toFixed(1));
-  isEditingDirectHours.value = false;
-  await projectStore.saveTask(task.value);
-  uiStore.showToast(`實際工時已直接更新為 ${task.value.actualHours} hr！`, 'success');
-}
-
-async function handleAdjustActualHours(mode: 'add' | 'sub') {
-  const hours = Number(logHoursInput.value);
-  if (!hours || hours <= 0 || !task.value) return;
-  const current = Number(task.value.actualHours || 0);
-  const amount = Number(hours.toFixed(1));
-  const nextHours = mode === 'add'
-    ? Number((current + amount).toFixed(1))
-    : Number(Math.max(0, current - amount).toFixed(1));
-  const note = logHoursNote.value.trim();
-  const details = `${mode === 'add' ? '增加' : '扣減'} ${amount} 小時${note ? `：${note}` : ''}`;
-  const savedTask = await projectStore.saveTask({
-    id: task.value.id,
-    actualHours: nextHours,
-    activityLog: { type: 'worklog', action: mode === 'add' ? '記錄任務工時' : '調整任務工時', details }
-  });
-  if (!savedTask) return;
-  Object.assign(task.value, savedTask);
-  if (mode === 'add') {
-    uiStore.showToast(`已登記投入工時 +${amount} hr！`, 'success');
-  } else {
-    uiStore.showToast(`已扣減工時 -${amount} hr（現累計 ${nextHours} hr）！`, 'info');
-  }
-  logHoursInput.value = '';
-  logHoursNote.value = '';
 }
 
 // --- Lifecycle Actions ---
@@ -878,6 +674,7 @@ const filteredEvents = computed(() => {
   });
 
   (task.value.activities || []).forEach(a => {
+    if (a.type === 'worklog') return;
     all.push({ ...a, eventCategory: 'activity' });
   });
 
@@ -1027,61 +824,6 @@ async function handleDeleteTask() {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
-}
-
-.section-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.checklist-items {
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
-}
-
-.checklist-item {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 0.4rem 0.65rem;
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-}
-
-.checklist-label {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  cursor: pointer;
-  font-size: 0.85rem;
-}
-
-.done-text {
-  text-decoration: line-through;
-  color: var(--text-muted);
-}
-
-.btn-remove-item {
-  background: none;
-  border: none;
-  color: var(--text-muted);
-  cursor: pointer;
-  font-size: 0.8rem;
-}
-
-.add-checklist-row {
-  display: flex;
-  gap: 0.5rem;
-  margin-top: 0.25rem;
-}
-
-.hours-row {
-  display: flex;
-  gap: 0.5rem;
-  align-items: center;
 }
 
 .stream-header-row {

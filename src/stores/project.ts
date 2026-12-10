@@ -1,11 +1,11 @@
 import { readStoredValue, writeStoredValue } from '../utils/browser-storage';
 import { defineStore } from 'pinia';
 import { ref, computed, toRaw, watch } from 'vue';
-import { api, ClaimConflict, type GeneratedTask, type GeneratedPhase } from '../api';
+import { api, ClaimConflict, WorklogConflict, type GeneratedTask, type GeneratedPhase } from '../api';
 import { useAuthStore } from './auth';
 import { useUiStore } from './ui';
 import { useWorkspaceStore } from './workspace';
-import type { Project, Task, Phase, NotificationItem, SyncStatus } from '../types';
+import type { Project, Task, TaskWorklog, Phase, NotificationItem, SyncStatus } from '../types';
 
 const SYNC_INTERVAL_MS = 30_000;
 const QUIET_SYNC_INTERVAL_MS = 60_000;
@@ -320,7 +320,7 @@ export const useProjectStore = defineStore('project', () => {
 
       try {
         // 留言與活動由各自的操作寫入，普通任務編輯只送任務欄位。
-        const { comments, activities, reviews, ...fields } = taskData;
+        const { comments, activities, reviews, actualHours, worklogs, checklist, ...fields } = taskData;
         const res = await api.updateTask(taskData.id, { ...fields, expectedAssigneeId, activityLog });
         if (res && res.success && res.task) {
           const currentProject = activeProject.value;
@@ -506,13 +506,6 @@ export const useProjectStore = defineStore('project', () => {
           uiStore.showToast('目前沒有其他組員可審核，請先邀請組員加入。', 'warning');
           return false;
         }
-        // 驗收條件檢查防呆：若有驗收要件未完成，提示確認
-        const unfinishedChecklist = (task.checklist || []).filter(c => !c.done);
-        if (unfinishedChecklist.length > 0) {
-          const proceed = confirm(`任務「${task.title}」尚有 ${unfinishedChecklist.length} 項驗收條件未勾選完成，請問是否確定仍要提審？`);
-          if (!proceed) return false;
-        }
-
         // 規則 11: 進行中拖曳到待審核表示提交結果，由協作者、組長或其他成員進行成果審核
         task.status = 'review';
         await saveTask(task);
@@ -525,11 +518,6 @@ export const useProjectStore = defineStore('project', () => {
           uiStore.showToast('這個專題需要成果審核。請先提交成果，讓其他組員一起確認。', 'warning');
           return false;
         } else {
-          const unfinishedChecklist = (task.checklist || []).filter(c => !c.done);
-          if (unfinishedChecklist.length > 0) {
-            const proceed = confirm(`任務「${task.title}」尚有 ${unfinishedChecklist.length} 項驗收條件未勾選完成，請問是否確定直接結案？`);
-            if (!proceed) return false;
-          }
           task.status = 'done';
           task.progress = 100;
           await saveTask(task);
@@ -641,6 +629,30 @@ export const useProjectStore = defineStore('project', () => {
     await saveTask(task);
     uiStore.showToast(`任務「${task.title}」已移至 ${targetStatus}`, 'success');
     return true;
+  }
+
+  async function saveTaskWorklog(taskId: string, data: Pick<TaskWorklog, 'hours' | 'note'>, record?: TaskWorklog) {
+    const project = activeProject.value;
+    if (observation.value || !project?.tasks.some(task => task.id === taskId)) return false;
+
+    try {
+      const { task: changes } = await api.saveTaskWorklog(taskId, data, record);
+      const currentProject = activeProject.value;
+      const task = currentProject?.id === project.id ? currentProject.tasks.find(task => task.id === taskId) : undefined;
+      if (task && (!task.updatedAt || !changes.updatedAt || task.updatedAt <= changes.updatedAt)) {
+        Object.assign(task, changes);
+        syncProjectSummary(project.id);
+      } else if (task) {
+        await fetchActiveProject(project.id, true);
+      }
+      return true;
+    } catch (error) {
+      if (error instanceof WorklogConflict && activeProject.value?.id === project.id && !observation.value) {
+        api.invalidateGet(`/api/projects/${project.id}`);
+        await fetchActiveProject(project.id, true);
+      }
+      throw error;
+    }
   }
 
   // --- Task Comments ---
@@ -1080,6 +1092,7 @@ export const useProjectStore = defineStore('project', () => {
     saveTask,
     deleteTask,
     moveTask,
+    saveTaskWorklog,
     saveTaskComment,
     deleteTaskComment,
     approveTaskReview,

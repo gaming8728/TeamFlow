@@ -113,6 +113,44 @@ test('schema upgrades and project hot paths', async t => {
     assert.equal(JSON.parse(after.activities_json).at(-1).action, 'custom activity');
   });
 
+  await t.test('legacy and new work records can be adjusted individually without losing concurrent changes', async worklogTest => {
+    const taskId = 'worklog-test';
+    const path = `/tasks/${taskId}/worklogs`;
+    const date = '2026-12-01T00:00:00.000Z';
+    const legacy = [
+      { id: 'old-add', type: 'worklog', actorId: leader, actorName: '組長', details: '增加 2 小時：找資料', date },
+      { id: 'old-deduct', type: 'worklog', actorId: leader, actorName: '組長', details: '扣減 1 小時', date }
+    ];
+    await apiDb.prepare(`INSERT INTO tasks (id, project_id, title, actual_hours, activities_json, created_at, updated_at)
+      VALUES (?, ?, '工時測試', 3.75, ?, ?, ?)`).run(taskId, project, JSON.stringify(legacy), date, date);
+    worklogTest.after(() => apiDb.prepare('DELETE FROM tasks WHERE id = ?').run(taskId));
+    const load = async () => (await (await request(`/projects/${project}`, leader)).json()).project.tasks.find(task => task.id === taskId);
+    const edit = (id, user, hours, expectedUpdatedAt) => request(`${path}/${id}`, user, { hours, note: '修正', expectedUpdatedAt }, 'PUT');
+
+    assert.deepEqual((await load()).worklogs.map(record => record.hours), [2.75, 2, -1]);
+    assert.equal((await request(path, 'empty', { hours: 1, note: '' })).status, 404);
+    assert.equal((await edit('old-add', member, 1, date)).status, 403);
+    const added = await request(path, member, { hours: 1.25, note: '整理' });
+    assert.equal(added.status, 201);
+    const { task } = await added.json();
+    const entry = task.worklogs.at(-1);
+    assert.equal(task.actualHours, 5);
+    assert.equal(entry.note, '整理');
+
+    const colliding = await Promise.all([
+      edit(entry.id, member, 2.5, entry.date),
+      edit(entry.id, leader, 2.5, entry.date)
+    ]);
+    assert.deepEqual(colliding.map(response => response.status).sort(), [200, 409]);
+    assert.equal((await edit('old-add', leader, 1.5, date)).status, 200);
+    assert.equal((await request(path, leader, { hours: -10, note: '' })).status, 400);
+    assert.equal((await request(`/tasks/${taskId}`, leader, { actualHours: 99 }, 'PUT')).status, 409);
+    const saved = await load();
+    assert.equal(saved.actualHours, 5.75);
+    assert.deepEqual(saved.worklogs.map(record => record.hours), [2.75, 1.5, -1, 2.5]);
+    assert.deepEqual(saved.activities, legacy);
+  });
+
   await t.test('activity deduplication retains insertion order and checks both sides of the time window', async () => {
     const activities = [
       { id: 'first', actorId: leader, action: 'edit', date: 6000 },

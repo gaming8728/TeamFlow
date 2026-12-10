@@ -549,21 +549,6 @@
   .status-inspector-meta { display: grid; gap: 10px; padding: 16px; font-size: 0.75rem; }
   .status-inspector-meta dt { color: var(--text-muted); }
   .status-inspector-meta dd { text-align: end; overflow-wrap: anywhere; }
-  .status-inspector-checklist { display: grid; gap: 8px; }
-  .status-inspector-checklist h3 { font: 500 0.75rem var(--font-body); }
-  .status-inspector-check {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 8px;
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md);
-    font-size: 0.75rem;
-    background: var(--bg-card);
-    overflow-wrap: anywhere;
-  }
-  .status-inspector-check input { accent-color: var(--teal); flex: none; }
-  .status-inspector-check .is-done { text-decoration: line-through; color: var(--text-muted); }
   .status-inspector-actions, .task-list-actions {
     display: flex;
     flex-wrap: wrap;

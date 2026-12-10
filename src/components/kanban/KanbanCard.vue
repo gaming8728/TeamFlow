@@ -53,15 +53,8 @@
         </template>
       </div>
 
-      <!-- Checklist & due badge -->
+      <!-- Task status badges -->
       <div style="display: flex; align-items: center; gap: 0.35rem;" @click.stop>
-        <span
-          v-if="checklistTotal > 0"
-          style="font-size: 0.725rem; color: var(--text-muted); margin-right: 0.2rem;"
-        >
-          <AppIcon name="checklist" /> {{ checklistDone }}/{{ checklistTotal }}
-        </span>
-
         <!-- Review progress badge -->
         <span
           v-if="task.status === 'review' && reviewProgress && reviewProgress.total > 0"
@@ -171,9 +164,6 @@ const collaborator = computed(() => {
     avatar: null
   };
 });
-
-const checklistTotal = computed(() => props.task.checklist?.length || 0);
-const checklistDone = computed(() => props.task.checklist?.filter(c => c.done).length || 0);
 
 const reviewProgress = computed(() => {
   if (props.task.status !== 'review') return null;

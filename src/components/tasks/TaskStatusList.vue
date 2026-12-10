@@ -54,14 +54,6 @@
         <div><dt>預估工時</dt><dd class="mono-metadata">{{ selected.estimatedHours }} hr</dd></div>
         <div><dt>預計截止</dt><dd class="mono-metadata">{{ selected.dueDate ? shortDate(selected.dueDate) : '無期限' }}</dd></div>
       </dl>
-      <div v-if="selected.checklist?.length" class="status-inspector-checklist">
-        <h3>子任務檢查清單 ({{ selected.checklist.filter(item => item.done).length }}/{{ selected.checklist.length }})</h3>
-        <label v-for="item in selected.checklist" :key="item.id" class="status-inspector-check">
-          <input type="checkbox" :checked="item.done" :disabled="!canUpdateChecklist || isSavingChecklist"
-            @change="updateChecklist(item.id, $event)" />
-          <span :class="{ 'is-done': item.done }">{{ item.text }}</span>
-        </label>
-      </div>
       <div class="status-inspector-actions">
         <button type="button" class="btn btn-secondary btn-sm" @click="openDetails(selected)">檢視完整任務</button>
         <slot name="task-actions" :task="selected" />
@@ -72,8 +64,6 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { useAuthStore } from '../../stores/auth';
-import { useProjectStore } from '../../stores/project';
 import { useUiStore } from '../../stores/ui';
 import { TASK_PRIORITY_CONFIG, TASK_STATUS_CONFIG, type Phase, type Project, type Task, type TaskStatusKey } from '../../types';
 import { taskLabel } from '../../utils/task-label';
@@ -91,11 +81,8 @@ interface TaskGroup {
 }
 
 const props = defineProps<{ tasks: Task[]; project: Project; phaseGroups?: TaskGroup[] }>();
-const projectStore = useProjectStore();
-const authStore = useAuthStore();
 const uiStore = useUiStore();
 const selectedId = ref('');
-const isSavingChecklist = ref(false);
 const order: TaskStatusKey[] = ['inprogress', 'review', 'todo', 'backlog', 'blocked', 'done'];
 const groups = computed<TaskGroup[]>(() => props.phaseGroups ?? order.map(key => ({
   ...TASK_STATUS_CONFIG[key], key, tasks: props.tasks.filter(task => task.status === key)
@@ -103,8 +90,6 @@ const groups = computed<TaskGroup[]>(() => props.phaseGroups ?? order.map(key =>
 const visibleTasks = computed(() => groups.value.flatMap(group => group.collapsed ? [] : group.tasks));
 const selected = computed(() => visibleTasks.value.find(task => task.id === selectedId.value) ?? visibleTasks.value[0]);
 const progress = computed(() => Math.round(props.project.tasks.filter(task => task.status === 'done').length / Math.max(props.project.tasks.length, 1) * 100));
-const canUpdateChecklist = computed(() => !projectStore.observation && (projectStore.isLeader
-  || selected.value?.assigneeId === authStore.currentUser?.id || selected.value?.collaboratorId === authStore.currentUser?.id));
 
 function member(task: Task) {
   return props.project.members.find(person => person.id === task.assigneeId);
@@ -128,19 +113,4 @@ function selectTask(task: Task) {
   if (!window.matchMedia('(min-width: 1200px)').matches) openDetails(task);
 }
 
-async function updateChecklist(id: string, event: Event) {
-  const task = selected.value;
-  if (!task || !canUpdateChecklist.value) return;
-  const input = event.target as HTMLInputElement;
-  const checklist = task.checklist.map(item => item.id === id ? { ...item, done: input.checked } : item);
-  const progress = Math.round(checklist.filter(item => item.done).length / checklist.length * 100);
-  isSavingChecklist.value = true;
-  try {
-    await projectStore.saveTask({ id: task.id, checklist, progress });
-  } catch {
-    input.checked = !input.checked;
-  } finally {
-    isSavingChecklist.value = false;
-  }
-}
 </script>

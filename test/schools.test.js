@@ -15,6 +15,8 @@ test('school migration preserves existing project rows', async () => {
       CREATE TABLE users (id TEXT PRIMARY KEY);
       CREATE TABLE projects (id TEXT PRIMARY KEY, title TEXT);
       INSERT INTO projects VALUES ('old-project', 'Existing group');
+      CREATE TABLE tasks (id TEXT PRIMARY KEY, actual_hours REAL);
+      INSERT INTO tasks VALUES ('old-task', 5);
       CREATE TABLE notifications (id TEXT PRIMARY KEY);
       CREATE TABLE teamflow_schema_v2 (version INTEGER PRIMARY KEY);
     `);
@@ -23,6 +25,9 @@ test('school migration preserves existing project rows', async () => {
     assert.equal(project.title, 'Existing group');
     assert.equal(project.class_id, null);
     assert.ok(await db.prepare("SELECT name FROM sqlite_master WHERE name = 'teamflow_schema_v3'").get());
+    const task = await db.prepare("SELECT actual_hours, worklogs_json FROM tasks WHERE id = 'old-task'").get();
+    assert.equal(task.actual_hours, 5);
+    assert.equal(task.worklogs_json, null);
   } finally {
     db.client.close();
     delete require.cache[modulePath];

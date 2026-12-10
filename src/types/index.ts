@@ -156,6 +156,16 @@ export interface TaskActivity {
   date: string;
 }
 
+export interface TaskWorklog {
+  id: string;
+  memberId?: string;
+  memberName: string;
+  hours: number;
+  note: string;
+  date?: string;
+  updatedAt?: string;
+}
+
 export interface TaskReview {
   id: string;
   reviewerId: string;
@@ -181,6 +191,7 @@ export interface Task {
   difficulty?: number;
   estimatedHours: number;
   actualHours: number;
+  worklogs?: TaskWorklog[];
   progress: number;
   dueDate?: string | null;
   requiredSkills?: string[];
