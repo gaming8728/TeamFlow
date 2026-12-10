@@ -25,7 +25,7 @@
     <p v-if="hasExcessDeductions" class="task-worklog-empty">扣減超過已記錄工時，累計以 0 計。</p>
     <p v-if="!worklogs.length" class="task-worklog-empty">尚無工時紀錄。</p>
     <ul v-else class="task-worklog-list" aria-label="實際工時紀錄">
-      <li v-for="record in worklogs" :key="record.id" class="task-worklog-record">
+      <li v-for="record in visibleWorklogs" :key="record.id" class="task-worklog-record">
         <div class="task-worklog-header">
           <div class="task-worklog-entry">
             <strong>{{ record.hours > 0 ? '+' : '' }}{{ formatWorkDuration(record.hours) }}</strong>
@@ -61,11 +61,18 @@
         <p v-else-if="record.note" class="task-worklog-note">{{ record.note }}</p>
       </li>
     </ul>
+    <nav v-if="pageCount > 1" class="task-worklog-pagination" aria-label="工時紀錄分頁">
+      <span role="status">第 {{ page }} / {{ pageCount }} 頁 · 共 {{ worklogs.length }} 筆</span>
+      <div class="task-worklog-actions">
+        <button type="button" class="btn btn-secondary btn-sm" :disabled="saving || page === 1" @click="page--">較新</button>
+        <button type="button" class="btn btn-secondary btn-sm" :disabled="saving || page === pageCount" @click="page++">較舊</button>
+      </div>
+    </nav>
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useAuthStore } from '../../stores/auth';
 import { useProjectStore } from '../../stores/project';
 import { formatDateTime, formatWorkDuration, type Task, type TaskWorklog, type TaskWorklogInput } from '../../types';
@@ -85,7 +92,15 @@ const editedNote = ref('');
 const editing = ref<TaskWorklog | null>(null);
 const saving = ref(false);
 const error = ref('');
-const worklogs = computed(() => [...(props.task.worklogs ?? [])].reverse());
+const worklogs = computed(() => props.task.worklogs ?? []);
+const pageSize = 3;
+const page = ref(1);
+const pageCount = computed(() => Math.max(1, Math.ceil(worklogs.value.length / pageSize)));
+const visibleWorklogs = computed(() => {
+  const end = worklogs.value.length - (page.value - 1) * pageSize;
+  return worklogs.value.slice(Math.max(0, end - pageSize), end).reverse();
+});
+watch(pageCount, count => { page.value = Math.min(page.value, count); });
 const hasExcessDeductions = computed(() => worklogs.value.reduce((sum, record) => sum + Math.round(record.hours * 6000), 0) < 0);
 
 function canEdit(record: TaskWorklog) {
@@ -130,6 +145,7 @@ async function addWorklog(event: SubmitEvent) {
   }
   const direction = event.submitter instanceof HTMLButtonElement && event.submitter.value === 'deduct' ? -1 : 1;
   if (await save({ minutes: direction * minutes, note: newNote.value })) {
+    page.value = 1;
     newHours.value = '';
     newMinutes.value = '';
     newNote.value = '';

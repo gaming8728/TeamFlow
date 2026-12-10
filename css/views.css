@@ -306,6 +306,7 @@
 
 .task-worklog-header,
 .task-worklog-entry,
+.task-worklog-pagination,
 .task-worklog-actions {
   display: flex;
   flex-wrap: wrap;
@@ -313,7 +314,9 @@
   gap: 0.5rem;
 }
 
-.task-worklog-header { justify-content: space-between; }
+.task-worklog-header,
+.task-worklog-pagination { justify-content: space-between; }
+.task-worklog-pagination { color: var(--text-muted); font-size: 0.8125rem; }
 .task-worklog-header > span { margin-inline-start: auto; }
 .task-worklogs h3 { font-size: 0.9rem; }
 .task-worklog-header > span,
