@@ -7,18 +7,22 @@
     :alt="name ?? '成員'"
     :title="title || name || undefined"
   />
-  <div
+  <span
     v-else
     :class="['avatar', sizeClass, extraClass]"
     :style="{ backgroundColor: avatarColor || '#6B8F77', color: 'white' }"
+    role="img"
+    :aria-label="name || '成員'"
     :title="title || name || undefined"
   >
-    {{ displayText }}
-  </div>
+    <template v-if="displayText">{{ displayText }}</template>
+    <AppIcon v-else name="person" />
+  </span>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue';
+import AppIcon from './AppIcon.vue';
 
 const props = withDefaults(
   defineProps<{
@@ -51,14 +55,13 @@ const sizeClass = computed(() => {
 
 const displayText = computed(() => {
   const raw = (props.name || '').trim();
-  if (!raw) return '成';
+  if (!raw || /^\p{Script=Latin}/u.test(raw)) return '';
 
   // 純數字判定（例如學號 11012345），擷取末 2~3 碼提升辨識度
   if (/^\d+$/.test(raw)) {
     return raw.length >= 3 ? raw.slice(-3) : raw;
   }
 
-  // 中文取第一個字，英文取首字母大寫
-  return raw.charAt(0).toUpperCase();
+  return Array.from(raw)[0];
 });
 </script>

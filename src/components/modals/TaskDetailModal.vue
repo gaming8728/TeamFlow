@@ -218,12 +218,8 @@
                 v-else-if="evt.eventCategory === 'comment'"
                 class="comment-card"
               >
-                <div
-                  class="comment-avatar"
-                  :style="{ backgroundColor: evt.authorColor || '#6B8F77' }"
-                >
-                  {{ evt.authorName?.charAt(0) || '成' }}
-                </div>
+                <UserAvatar :name="evt.authorName" :avatar-url="evt.authorAvatar"
+                  :avatar-color="evt.authorColor" extra-class="comment-avatar" aria-hidden="true" />
                 <div class="comment-body" style="flex: 1;">
                   <div class="comment-header">
                     <div style="display: flex; align-items: center; gap: 0.35rem;">
@@ -283,9 +279,8 @@
                 :class="['mention-menu-item', { active: mIdx === mentionActiveIndex }]"
                 @mousedown.prevent="selectMention(member)"
               >
-                <span class="mention-avatar" :style="{ backgroundColor: member.avatarColor || '#6B8F77' }">
-                  {{ member.name.charAt(0) }}
-                </span>
+                <UserAvatar :name="member.name" :avatar-url="member.avatar"
+                  :avatar-color="member.avatarColor" extra-class="mention-avatar" aria-hidden="true" />
                 <span class="mention-name">{{ member.name }}</span>
                 <span class="mention-role" v-if="member.role === 'leader'"> 組長</span>
               </div>
@@ -366,6 +361,7 @@
 <script setup lang="ts">
 import AppIcon from '../common/AppIcon.vue';
 import FormDropdown from '../common/FormDropdown.vue';
+import UserAvatar from '../common/UserAvatar.vue';
 import TaskChecklist from '../tasks/TaskChecklist.vue';
 import TaskWorklogs from '../tasks/TaskWorklogs.vue';
 import { ref, computed, nextTick, watch } from 'vue';

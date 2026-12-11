@@ -46,6 +46,9 @@
   font-size: 1rem;
 }
 
+.avatar .app-icon { font-size: 1rem; }
+.avatar-lg .app-icon { font-size: 1.5em; }
+
 /* Badges */
 .badge {
   display: inline-flex;

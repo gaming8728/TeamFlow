@@ -20,8 +20,11 @@
         :aria-disabled="openingNotification || undefined"
         @click="handleNotificationClick(notif)"
       >
-        <span class="notif-avatar" aria-hidden="true" :style="{ backgroundColor: notif.senderColor || '#6B8F77' }">
-          {{ notif.senderName?.charAt(0) || '通' }}
+        <UserAvatar v-if="notif.senderName || notif.senderAvatar" :name="notif.senderName"
+          :avatar-url="notif.senderAvatar" :avatar-color="notif.senderColor"
+          extra-class="notif-avatar" aria-hidden="true" />
+        <span v-else class="notif-avatar" aria-hidden="true" :style="{ backgroundColor: notif.senderColor || '#6B8F77' }">
+          <AppIcon name="notifications" />
         </span>
         <span class="notif-content">
           <span class="notif-title">{{ notif.title }}</span>
@@ -35,6 +38,7 @@
 
 <script setup lang="ts">
 import AppIcon from '../common/AppIcon.vue';
+import UserAvatar from '../common/UserAvatar.vue';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { useProjectStore } from '../../stores/project';

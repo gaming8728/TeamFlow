@@ -87,12 +87,8 @@
             >
               <div class="member-load-top">
                 <div style="display: flex; align-items: center; gap: 0.5rem;">
-                  <div
-                    class="avatar avatar-sm"
-                    :style="{ backgroundColor: member.avatarColor || '#6B8F77', color: 'white' }"
-                  >
-                    {{ member.name.charAt(0) }}
-                  </div>
+                  <UserAvatar :name="member.name" :avatar-url="member.avatar"
+                    :avatar-color="member.avatarColor" aria-hidden="true" />
                   <strong>{{ member.name }}</strong>
                   <span v-if="member.id === projectStore.activeProject.createdBy" class="badge badge-apricot" style="font-size: 0.65rem;">
                      組長
@@ -125,6 +121,7 @@
 
 <script setup lang="ts">
 import AppIcon from '../components/common/AppIcon.vue';
+import UserAvatar from '../components/common/UserAvatar.vue';
 import { computed } from 'vue';
 import { useProjectStore } from '../stores/project';
 import { useUiStore } from '../stores/ui';

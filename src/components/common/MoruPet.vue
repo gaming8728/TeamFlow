@@ -7,24 +7,36 @@
     <button ref="launcher" type="button" class="chat-widget-launcher"
       :class="{
         'moru-away': isAway, 'moru-dragging': dragging, 'moru-walking': walking,
-        'moru-landing': landing, 'moru-reminding': !!reminder
+        'moru-landing': landing, 'moru-reminding': !!reminder, 'moru-petted': petted
       }"
       :data-reaction="reminder?.reaction"
       :style="{ transform: 'translate(' + position.x + 'px, ' + position.y + 'px)' }"
       :aria-label="open ? '收合 MORU 對話' : '開啟 MORU 對話'"
+      :title="open ? '收合 MORU 對話' : '點擊開啟對話，拖曳移動 MORU'"
       :aria-expanded="open" :aria-controls="hasOpened ? 'moru-chat-panel' : undefined"
       @click="activate" @pointerdown="grab" @pointermove="move" @pointerup="drop"
       @pointercancel="drop" @lostpointercapture="drop">
       <img class="chat-widget-logo" :src="petIcon" alt="" width="50" height="50" draggable="false"
         @animationend="finishLanding" />
-      <span v-if="reminder" class="moru-reaction" aria-hidden="true"><AppIcon :name="reminder.icon" /></span>
+      <span v-if="petted || reminder" class="moru-reaction" aria-hidden="true">
+        <AppIcon :name="petted ? 'favorite' : reminder?.icon ?? ''" />
+      </span>
     </button>
+    <div v-show="!open" class="moru-actions" role="group" aria-label="與 MORU 互動">
+      <button type="button" aria-label="摸摸 MORU" title="摸摸 MORU" @click="petMoru">
+        <AppIcon name="favorite" />
+      </button>
+      <button type="button" aria-label="讓 MORU 散步" title="讓 MORU 散步" @click="takeStroll">
+        <AppIcon name="directions_walk" />
+      </button>
+    </div>
     <div class="moru-reminder" role="status">{{ reminder?.text }}</div>
+    <span class="moru-feedback" role="status">{{ petted ? 'MORU 很開心！' : '' }}</span>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import petIcon from '../../assets/moru-pet.png';
 import AppIcon from './AppIcon.vue';
 
@@ -37,6 +49,7 @@ const isAway = computed(() => position.value.x !== 0 || position.value.y !== 0);
 const dragging = ref(false);
 const walking = ref(false);
 const landing = ref(false);
+const petted = ref(false);
 const reminders = [
   { text: '喝口水，休息一下吧！', reaction: 'water', icon: 'water_drop' },
   { text: '看向遠方，讓眼睛休息一下。', reaction: 'eyes', icon: 'visibility' },
@@ -48,6 +61,7 @@ const minute = 60_000;
 let reminderIndex = 0;
 let reminderTimer: number | undefined;
 let outingTimer: number | undefined;
+let pettingTimer: number | undefined;
 let automaticOuting = false;
 let suppressClick = false;
 let grabState: { pointerId: number; x: number; y: number; originX: number; originY: number } | null = null;
@@ -68,8 +82,20 @@ function cancelOuting() {
   reminder.value = undefined;
 }
 
+function clearPetting() {
+  window.clearTimeout(pettingTimer);
+  pettingTimer = undefined;
+  petted.value = false;
+}
+
+function allowsMotion() {
+  return !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
 function goHome() {
   cancelOuting();
+  clearPetting();
+  landing.value = false;
   position.value = { x: 0, y: 0 };
 }
 
@@ -83,11 +109,13 @@ function returnAndFocus() {
 }
 
 function walkHome() {
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  if (!allowsMotion()) {
     goHome();
     return;
   }
   cancelOuting();
+  clearPetting();
+  landing.value = false;
   automaticOuting = true;
   walking.value = true;
   position.value = { x: 0, y: 0 };
@@ -97,20 +125,58 @@ function walkHome() {
   }, walkDuration);
 }
 
+function stopAtCurrentPosition() {
+  if (walking.value) {
+    const bounds = dock.value?.getBoundingClientRect();
+    const current = launcher.value?.getBoundingClientRect();
+    if (bounds && current) position.value = bounded(current.left - bounds.left, current.top - bounds.top);
+  }
+  cancelOuting();
+}
+
+async function petMoru() {
+  if (grabState) return;
+  stopAtCurrentPosition();
+  landing.value = false;
+  if (petted.value) {
+    clearPetting();
+    await nextTick();
+  }
+  petted.value = true;
+  pettingTimer = window.setTimeout(clearPetting, 1_600);
+}
+
+function takeStroll() {
+  if (grabState || walking.value) return;
+  cancelOuting();
+  clearPetting();
+  landing.value = false;
+  const { x, y } = position.value;
+  const left = bounded(x - 144, y);
+  const right = bounded(x + 144, y);
+  const target = x - left.x >= 72 ? left : right;
+  if (target.x === x) return;
+  walking.value = allowsMotion();
+  position.value = target;
+  if (walking.value) {
+    outingTimer = window.setTimeout(() => {
+      cancelOuting();
+      landing.value = true;
+    }, walkDuration);
+  }
+}
+
 function finishLanding(event: AnimationEvent) {
   if (event.animationName === 'moru-land') landing.value = false;
 }
 
 function grab(event: PointerEvent) {
   if (event.button !== 0 || grabState) return;
-  const bounds = dock.value?.getBoundingClientRect();
   const pet = launcher.value;
-  if (!bounds || !pet) return;
-  const current = pet.getBoundingClientRect();
-  const wasWalking = walking.value;
-  cancelOuting();
+  if (!pet) return;
+  stopAtCurrentPosition();
+  clearPetting();
   landing.value = false;
-  if (wasWalking) position.value = { x: current.left - bounds.left, y: current.top - bounds.top };
   suppressClick = false;
   grabState = {
     pointerId: event.pointerId, x: event.clientX, y: event.clientY,
@@ -134,7 +200,7 @@ function drop(event: PointerEvent) {
   if (dragging.value) {
     suppressClick = true;
     if (Math.hypot(position.value.x, position.value.y) < 34) goHome();
-    landing.value = true;
+    landing.value = allowsMotion();
   }
   dragging.value = false;
 }
@@ -150,13 +216,13 @@ function scheduleReminder(delay: number) {
 }
 
 function showReminder() {
-  if (document.hidden || props.open || props.remindersPaused || grabState) {
+  if (document.hidden || props.open || props.remindersPaused || grabState || walking.value || petted.value) {
     scheduleReminder(minute);
     return;
   }
   scheduleReminder(25 * minute);
   automaticOuting = !isAway.value && !launcher.value?.matches(':focus-visible')
-    && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    && allowsMotion();
   if (automaticOuting) {
     landing.value = false;
     walking.value = true;
@@ -179,13 +245,15 @@ function keepInView() {
 function handleVisibility() {
   if (!document.hidden) return;
   if (automaticOuting) goHome();
-  else cancelOuting();
+  else stopAtCurrentPosition();
+  clearPetting();
 }
 
 watch(() => props.remindersPaused, paused => {
   if (!paused) return;
   if (automaticOuting) goHome();
-  else cancelOuting();
+  else stopAtCurrentPosition();
+  clearPetting();
 });
 
 onMounted(() => {
@@ -196,6 +264,7 @@ onMounted(() => {
 onUnmounted(() => {
   window.clearTimeout(reminderTimer);
   window.clearTimeout(outingTimer);
+  window.clearTimeout(pettingTimer);
   window.removeEventListener('resize', keepInView);
   document.removeEventListener('visibilitychange', handleVisibility);
 });

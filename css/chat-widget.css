@@ -1,12 +1,16 @@
 .chat-widget {
   --chat-right: calc(1rem + env(safe-area-inset-right, 0px));
   --chat-bottom: calc(1rem + var(--chat-bottom-offset, env(safe-area-inset-bottom, 0px)));
-  --chat-launcher-size: 3.5rem;
+  --chat-launcher-size: 4.25rem;
   --chat-gap: 0.75rem;
   position: fixed;
   right: var(--chat-right);
   bottom: var(--chat-bottom);
   z-index: 210;
+}
+
+@media (max-width: 900px) {
+  .chat-widget { --chat-launcher-size: 4rem; }
 }
 
 .chat-widget-above-task {
@@ -39,7 +43,7 @@
   color: var(--text-secondary);
 }
 
-.moru-return { cursor: pointer; }
+.moru-return { cursor: pointer; touch-action: manipulation; }
 .chat-widget-launcher { cursor: grab; touch-action: none; user-select: none; }
 .chat-widget-launcher.moru-dragging { cursor: grabbing; }
 
@@ -54,7 +58,7 @@
 }
 
 .moru-return:hover,
-.chat-widget-launcher:hover,
+.chat-widget-launcher:not(.moru-away, .moru-dragging, .moru-walking):hover,
 .chat-widget-launcher[aria-expanded='true'] {
   border-color: var(--color-lavender-dark);
   box-shadow: 0 0 0 3px var(--color-lavender-light), var(--shadow-lg);
@@ -62,8 +66,52 @@
 
 .chat-widget-logo {
   display: block;
+  width: 92%;
+  height: auto;
   pointer-events: none;
   transform-origin: center 80%;
+}
+
+.moru-actions {
+  position: absolute;
+  inset: auto calc(100% + 0.5rem) 0 auto;
+  z-index: 1;
+  display: flex;
+  gap: 0.25rem;
+}
+
+.moru-actions button {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0;
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-full);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  box-shadow: var(--shadow-lg);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.moru-actions button:is(:hover, :active) {
+  border-color: var(--color-lavender-dark);
+  background: var(--color-lavender-light);
+  color: var(--color-lavender-dark);
+}
+
+:is(.moru-return, .moru-actions button) .app-icon {
+  pointer-events: none;
+}
+
+.moru-feedback {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .moru-reaction {
@@ -97,12 +145,12 @@
 .moru-reminder:empty { opacity: 0; padding: 0; border: 0; }
 
 @media (prefers-reduced-motion: no-preference) {
-  .chat-widget-launcher[aria-expanded='false']:not(.moru-walking, .moru-dragging, .moru-reminding, .moru-landing) .chat-widget-logo {
+  .chat-widget-launcher[aria-expanded='false']:not(.moru-walking, .moru-dragging, .moru-reminding, .moru-landing, .moru-petted) .chat-widget-logo {
     animation: moru-idle 18s ease-in-out infinite;
   }
 
   @media (hover: hover) {
-    .chat-widget-launcher[aria-expanded='false']:hover:not(.moru-walking, .moru-dragging, .moru-reminding, .moru-landing) .chat-widget-logo {
+    .chat-widget-launcher[aria-expanded='false']:hover:not(.moru-walking, .moru-dragging, .moru-reminding, .moru-landing, .moru-petted) .chat-widget-logo {
       animation: moru-greet 660ms ease-in-out;
     }
   }
@@ -111,6 +159,7 @@
   .moru-walking .chat-widget-logo { animation: moru-step 300ms ease-in-out infinite; }
   .moru-dragging .chat-widget-logo { animation: moru-dangle 680ms ease-in-out infinite alternate; }
   .moru-landing .chat-widget-logo { animation: moru-land 440ms ease-out; }
+  .moru-petted .chat-widget-logo { animation: moru-greet 660ms ease-in-out; }
   .moru-reminding[data-reaction='water'] .chat-widget-logo { animation: moru-hop 480ms ease-in-out 2; }
   .moru-reminding[data-reaction='eyes'] .chat-widget-logo { animation: moru-peek 900ms ease-in-out 2; }
   .moru-reminding[data-reaction='stretch'] .chat-widget-logo { animation: moru-stretch 900ms ease-in-out 2; }

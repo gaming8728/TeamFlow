@@ -133,11 +133,18 @@
   overflow: hidden;
   white-space: nowrap;
   font: normal 1.125rem/1 "Material Symbols Outlined";
-  font-feature-settings: "liga";
   vertical-align: -0.16em;
   letter-spacing: normal;
   text-transform: none;
   direction: ltr;
+}
+
+.app-icon--outline {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .shell-primary-nav,
