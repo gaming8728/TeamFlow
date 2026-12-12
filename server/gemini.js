@@ -14,7 +14,9 @@ function geminiModel() {
   return process.env.GEMINI_MODEL?.trim() || DEFAULT_MODEL;
 }
 
-async function generateJson(prompt, systemInstruction, { schema, model = geminiModel(), timeoutMs = 20_000, retryTransient = false } = {}) {
+async function generateJson(prompt, systemInstruction, {
+  schema, model = geminiModel(), timeoutMs = 20_000, retryTransient = false, attachments = [], retrievedUrl
+} = {}) {
   const key = process.env.GEMINI_API_KEY?.trim() || process.env.GOOGLE_API_KEY?.trim();
   if (!key) throw generationError('尚未設定 Gemini API 金鑰，請聯絡管理員。', 503);
 
@@ -27,9 +29,10 @@ async function generateJson(prompt, systemInstruction, { schema, model = geminiM
       redirect: 'error',
       signal,
       body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        contents: [{ role: 'user', parts: [{ text: prompt }, ...attachments] }],
         systemInstruction: { parts: [{ text: systemInstruction }] },
-        generationConfig: { responseMimeType: 'application/json', responseJsonSchema: schema }
+        generationConfig: { responseMimeType: 'application/json', responseJsonSchema: schema },
+        ...(retrievedUrl ? { tools: [{ urlContext: {} }] } : {})
       })
     };
     let response = await fetch(url, request);
@@ -59,6 +62,11 @@ async function generateJson(prompt, systemInstruction, { schema, model = geminiM
 
     const result = await response.json();
     const candidate = result.candidates?.[0];
+    if (retrievedUrl && !candidate?.urlContextMetadata?.urlMetadata?.some(item =>
+      item.retrievedUrl === retrievedUrl && item.urlRetrievalStatus === 'URL_RETRIEVAL_STATUS_SUCCESS'
+    )) {
+      throw generationError('無法讀取 Canva 的投影片。請確認連結已公開，或改用簡報 PDF。', 422);
+    }
     if (candidate?.finishReason !== 'STOP') throw generationError('Gemini 未回傳完整的生成結果，請重試。');
     const text = candidate.content?.parts?.filter(part => !part.thought).map(part => part.text || '').join('');
     return JSON.parse(text);

@@ -57,11 +57,13 @@ WHERE email = 'teacher@example.test';
 
 初次用 Google 註冊且沒有同信箱帳號時，TeamFlow 會建立一個尚未設定密碼的帳號，登入後可在「登入方式」設定首次密碼。既有的 Google OAuth 回呼網址可以繼續使用。
 
-### 對話證據評分
+### AI 評分
 
-在 TeamFlow 的 Vercel **Production** 後端設定 `GEMINI_API_KEY`，並部署包含此功能的版本。評分沿用 AI 任務規劃的 `GEMINI_MODEL`，預設為 `gemini-3.5-flash-lite`。TeamFlow 後端直接向 Google Gemini 請求結構化評分，最長等待 45 秒。
+在 TeamFlow 的 Vercel **Production** 後端設定 `GEMINI_API_KEY`，並部署包含此功能的版本。評分沿用 AI 任務規劃的 `GEMINI_MODEL`，預設為 `gemini-3.5-flash-lite`。自訂模型需支援結構化輸出、PDF 與圖片，以及 Canva 公開連結使用的 URL Context。TeamFlow 後端最多等待模型 45 秒。
 
-登入後在專題工作區的「我的任務」開啟「對話證據評分」，選取專題或任務範圍，貼上可在登出時開啟的 Gemini 或 ChatGPT 公開分享連結。TeamFlow 只讀取分享中的文字對話，支援至多 40,000 個 JavaScript 字元。也可以切換為上傳單段 UTF-8 TXT、Markdown 或支援格式的 JSON。TeamFlow 僅保存評分和核對過的引文。提交者及專題組長可查閱既有和新評分。逾時時先查看紀錄，待同一提交的處理期限過後再手動重試。
+登入後可在「我的任務」選擇整個專題或單一任務，也可在「檢視完整任務」直接對該任務評分。AI 對話支援 Gemini、ChatGPT 公開分享連結和帶有發言者標記的對話文字。簡報支援 Google 公開檢視或發布連結，以及 Canva 公開檢視連結。若平台限制讀取，可以改用 2 MB 以內的簡報 PDF。Google 公開網頁版較長的簡報會抽樣評閱，結果卡會顯示抽樣頁數。
+
+TeamFlow 保存評分、建議及評分所引用的內容片段。提交者及專題組長可查閱。逾時時先查看紀錄，待同一提交的處理期限過後再重試。
 
 執行 `node --test test/conversation-grades.test.js`，以記憶體 libSQL 和模擬 Gemini 驗證端點。
 

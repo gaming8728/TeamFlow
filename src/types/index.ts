@@ -244,6 +244,8 @@ export interface Project {
 }
 
 export type ConversationCriterionId = 'relevance' | 'initiative' | 'verification' | 'deliverable';
+export type SlideCriterionId = 'clarity' | 'verification' | 'relevance';
+export type GradeContentType = 'conversation' | 'google-slides' | 'canva';
 
 export interface ConversationTranscript {
   fileName: string;
@@ -253,7 +255,12 @@ export interface ConversationTranscript {
 export type ConversationSubmission = {
   submissionId: string;
   taskId: string | null;
-} & ({ shareUrl: string; transcript?: never } | { transcript: ConversationTranscript; shareUrl?: never });
+} & (
+  | { contentType?: 'conversation'; shareUrl: string; transcript?: never }
+  | { contentType?: 'conversation'; transcript: ConversationTranscript; shareUrl?: never }
+  | { contentType: 'google-slides' | 'canva'; shareUrl: string; transcript?: never; slidePdf?: never }
+  | { contentType: 'google-slides' | 'canva'; slidePdf: string; transcript?: never; shareUrl?: never }
+);
 
 export interface ConversationGrade {
   submissionId: string;
@@ -262,11 +269,13 @@ export interface ConversationGrade {
   taskId: string | null;
   rubricVersion: string;
   model: string;
+  contentType?: GradeContentType;
+  coverage?: { reviewed: number; total: number };
   maxScore: 100;
   status: 'scored' | 'insufficient_evidence';
   score: number | null;
   summary: string;
-  criteria: { id: ConversationCriterionId; score: number; reason: string; evidence: string | null }[];
+  criteria: { id: ConversationCriterionId | SlideCriterionId; score: number; maxScore?: number; reason: string; evidence: string | null }[];
   gradedAt: string;
 }
 

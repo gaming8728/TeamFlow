@@ -535,7 +535,7 @@ async function handleRequest(req, res) {
       }
       if (!await userHasProjectAccess(user.id, projectId)) throw grades.noAccess();
       const result = method === 'POST'
-        ? await grades.submitGrade(await grades.readBody(req), projectId, user.id, deadline)
+        ? await grades.submitGrade(await grades.readBody(req, req.headers['x-teamflow-slides-pdf'] === '1'), projectId, user.id, deadline)
         : await grades.listGrades(projectId, user.id, parsedUrl.searchParams.get('before'), parsedUrl.searchParams.get('taskId'));
       sendJson(res, 200, result, headers);
     } catch (err) {

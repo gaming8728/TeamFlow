@@ -2,27 +2,29 @@
   <section class="conversation-panel" :class="{ card: !task }" :aria-labelledby="`${id}-heading`">
     <header class="conversation-panel-title">
       <span v-if="!task" class="conversation-panel-icon"><AppIcon name="chat_bubble_outline" /></span>
-      <div v-if="!task">
-        <h2 :id="`${id}-heading`">AI 對話學習證據</h2>
-        <p>看看你的提問、查證和專題有什麼連結。</p>
+      <div>
+        <component :is="task ? 'h3' : 'h2'" :id="`${id}-heading`">AI 評分</component>
+        <p>支援 AI 對話紀錄、Google 簡報與 Canva 簡報</p>
       </div>
-      <h3 v-else :id="`${id}-heading`">提交這項任務的 AI 對話</h3>
     </header>
 
-    <form class="conversation-form" @submit.prevent="submit">
+    <div class="task-detail-tabs" role="group" aria-label="AI 評分選項">
+      <button type="button" :aria-pressed="!showHistory" @click="showHistory = false">提交評分</button>
+      <button type="button" :aria-pressed="showHistory" @click="showHistory = true">評分紀錄</button>
+    </div>
+
+    <form v-show="!showHistory" class="conversation-form" @submit.prevent="submit">
       <fieldset :disabled="submitting">
-        <legend>選擇提交方式</legend>
+        <legend>選擇內容類型</legend>
         <div class="conversation-source-options">
-          <button type="button" class="btn btn-secondary" :aria-pressed="source === 'link'" @click="source = 'link'">
-            <AppIcon name="link" /> 貼上分享連結
-          </button>
-          <button type="button" class="btn btn-secondary" :aria-pressed="source === 'text'" @click="source = 'text'">
-            <AppIcon name="format_list_bulleted" /> 貼上對話文字
+          <button v-for="kind in contentKinds" :key="kind.id" type="button" class="btn btn-secondary"
+            :aria-pressed="contentType === kind.id" @click="contentType = kind.id">
+            {{ kind.label }}
           </button>
         </div>
 
         <div v-if="!task" class="conversation-field">
-          <label :for="`${id}-scope`">這段對話對應哪裡？</label>
+          <label :for="`${id}-scope`">這份內容對應哪裡？</label>
           <FormDropdown>
             <select :id="`${id}-scope`" v-model="taskId" class="form-select">
               <option value="">整個專題</option>
@@ -31,11 +33,14 @@
           </FormDropdown>
         </div>
 
-        <label v-if="source === 'link'" class="conversation-field">
-          <span>Gemini 或 ChatGPT 公開分享連結</span>
+        <label v-if="pastePdf" class="conversation-field">
+          <span>簡報 PDF（最多 2 MB）</span>
+          <input ref="pdfInput" type="file" class="form-input" accept=".pdf,application/pdf" @change="choosePdf" />
+        </label>
+        <label v-else-if="!pasteText" class="conversation-field">
+          <span>{{ selectedKind.linkLabel }}</span>
           <input v-model.trim="shareUrl" type="url" maxlength="2048" required class="form-input"
-            placeholder="https://chatgpt.com/share/…" autocomplete="off" :aria-describedby="`${id}-help`" />
-          <small :id="`${id}-help`">請使用登出後也能開啟的分享連結。</small>
+            :placeholder="selectedKind.placeholder" autocomplete="off" />
         </label>
         <label v-else class="conversation-field">
           <span>與 AI 討論的重點片段</span>
@@ -43,32 +48,40 @@
             placeholder="使用者：你的提問&#10;AI：對方的回覆" :aria-describedby="`${id}-help`" />
           <small :id="`${id}-help`">請分行標明「使用者：」和「AI：」，保留提問與回覆。</small>
         </label>
+        <button v-if="contentType === 'conversation'" type="button" class="btn btn-subtle btn-sm conversation-text-toggle"
+          @click="source = pasteText ? 'link' : 'text'">
+          {{ pasteText ? '改為貼上分享連結' : '改為貼上對話文字' }}
+        </button>
+        <button v-else type="button" class="btn btn-subtle btn-sm conversation-text-toggle" @click="togglePdf">
+          {{ pastePdf ? '改為貼上公開連結' : '改用簡報 PDF' }}
+        </button>
 
         <button type="submit" class="btn btn-primary conversation-submit" :disabled="!canSubmit"
           :aria-describedby="`${id}-disclosure`">
-          <AppIcon name="auto_awesome" /> {{ submitting ? '評估中…' : '開始 AI 評估' }}
+          <AppIcon name="auto_awesome" /> {{ submitting ? '評分中…' : '開始 AI 評分' }}
         </button>
-        <p :id="`${id}-disclosure`" class="conversation-note">對話與專題脈絡會傳給 Gemini。結果與引用片段僅提交者和組長可查閱。</p>
+        <p class="conversation-note">支援 Gemini、ChatGPT、Google 簡報與 Canva 公開檢視連結。</p>
+        <p :id="`${id}-disclosure`" class="conversation-note">提交的內容與專題脈絡會傳給 Gemini。評分結果僅提交者和組長可查閱。</p>
       </fieldset>
       <p v-if="statusMessage" class="conversation-note" role="status">{{ statusMessage }}</p>
       <p v-if="submissionError" class="conversation-error" role="alert">{{ submissionError }}</p>
     </form>
 
-    <section class="conversation-result" :aria-labelledby="`${id}-latest`" :aria-busy="loading">
+    <section v-show="!showHistory" class="conversation-result" :aria-labelledby="`${id}-latest`" :aria-busy="loading">
       <header>
         <h3 :id="`${id}-latest`">最近一次評估結果</h3>
         <span v-if="latest" class="badge badge-sage">{{ gradeLabel(latest.score) }}</span>
-        <strong v-if="latest?.score != null" class="conversation-score">{{ latest.score }} <small>/ {{ latest.maxScore }}</small></strong>
+        <strong v-if="latest?.score != null" class="conversation-score">{{ latest.score }} <small>分</small></strong>
       </header>
-      <p v-if="!latest && !historyError" class="conversation-note" role="status">{{ loading ? '載入評估結果中…' : '送出一段對話後，就能在這裡看到分數和建議。' }}</p>
+      <p v-if="!latest && !historyError" class="conversation-note" role="status">{{ loading ? '載入評分結果中…' : '提交對話或簡報後，就能在這裡看到分數和建議。' }}</p>
       <template v-if="latest">
-        <p v-if="!task" class="conversation-note">{{ taskName(latest.taskId) }} · {{ memberName(latest.memberId) }}</p>
-        <p v-else class="conversation-note">{{ memberName(latest.memberId) }}</p>
-        <ul v-if="!task && latest.score !== null" class="conversation-metrics">
+        <p class="conversation-note">{{ kindName(latest.contentType) }} · <template v-if="!task">{{ taskName(latest.taskId) }} · </template>{{ memberName(latest.memberId) }}</p>
+        <p v-if="latest.coverage" class="conversation-note">已抽樣評閱 {{ latest.coverage.total }} 張中的 {{ latest.coverage.reviewed }} 張投影片。</p>
+        <ul v-if="latest.score !== null" class="conversation-metrics">
           <li v-for="metric in metrics" :key="metric.id">
             <label :for="`${id}-metric-${metric.id}`">{{ metric.label }}</label>
-            <progress :id="`${id}-metric-${metric.id}`" :value="metric.score" max="25"></progress>
-            <span>{{ metric.score * 4 }}</span>
+            <progress :id="`${id}-metric-${metric.id}`" :value="metric.score" :max="metric.maxScore || 25"></progress>
+            <span>{{ Math.round(metric.score * 100 / (metric.maxScore || 25)) }}</span>
           </li>
         </ul>
         <p class="conversation-advice"><strong>{{ latest.score === null ? '評估回饋' : 'AI 建議' }}</strong>{{ latest.summary }}</p>
@@ -79,17 +92,22 @@
       </div>
     </section>
 
-    <details v-if="!task && grades.length" class="conversation-history">
-      <summary>評估紀錄與評分明細</summary>
+    <section v-show="showHistory" class="conversation-history" aria-label="評分紀錄" :aria-busy="loading">
+      <p v-if="!grades.length && !historyError" class="conversation-note" role="status">{{ loading ? '載入中…' : '還沒有評分紀錄。' }}</p>
+      <div v-if="historyError" class="conversation-history-error">
+        <p class="conversation-error" role="alert">{{ historyError }}</p>
+        <button type="button" class="btn btn-secondary btn-sm" @click="loadHistory()">重試</button>
+      </div>
       <details v-for="grade in grades" :key="grade.submissionId" class="conversation-grade">
         <summary>
           <strong>{{ grade.score === null ? '證據不足' : `${grade.score} / ${grade.maxScore}` }}</strong>
-          <span>{{ taskName(grade.taskId) }} · {{ memberName(grade.memberId) }} · {{ formatDate(grade.gradedAt) }}</span>
+          <span>{{ kindName(grade.contentType) }} · {{ taskName(grade.taskId) }} · {{ memberName(grade.memberId) }} · {{ formatDate(grade.gradedAt) }}</span>
         </summary>
         <p class="conversation-grade-text">{{ grade.summary }}</p>
+        <p v-if="grade.coverage" class="conversation-note">已抽樣評閱 {{ grade.coverage.total }} 張中的 {{ grade.coverage.reviewed }} 張投影片。</p>
         <ul class="conversation-criteria">
           <li v-for="criterion in grade.criteria" :key="criterion.id">
-            <strong>{{ criterionNames[criterion.id] }} · {{ criterion.score }} / 25</strong>
+            <strong>{{ criterionNames[criterion.id] }} · {{ criterion.score }} / {{ criterion.maxScore || 25 }}</strong>
             <p class="conversation-grade-text">{{ criterion.reason }}</p>
             <blockquote v-if="criterion.evidence" class="conversation-grade-text">{{ criterion.evidence }}</blockquote>
           </li>
@@ -98,7 +116,7 @@
       <button v-if="nextCursor" type="button" class="btn btn-secondary btn-sm" :disabled="loading" @click="loadHistory(true)">
         {{ loading ? '載入中…' : '載入更多紀錄' }}
       </button>
-    </details>
+    </section>
   </section>
 </template>
 
@@ -108,35 +126,53 @@ import AppIcon from '../common/AppIcon.vue';
 import FormDropdown from '../common/FormDropdown.vue';
 import { api } from '../../api';
 import { useUiStore } from '../../stores/ui';
-import type { ConversationCriterionId, ConversationGrade, ConversationSubmission, Project, Task } from '../../types';
+import type { ConversationGrade, ConversationSubmission, GradeContentType, Project, Task } from '../../types';
 
 const props = defineProps<{ project: Project; task?: Task }>();
 const uiStore = useUiStore();
 const id = useId();
-const criterionNames: Record<ConversationCriterionId, string> = {
+const criterionNames: Record<ConversationGrade['criteria'][number]['id'], string> = {
   initiative: '主動提問與追問',
+  clarity: '內容與表達清楚',
   verification: '資料來源查證',
   relevance: '與專題任務關聯',
   deliverable: '可追溯成果'
 };
-const primaryCriteria = ['initiative', 'verification', 'relevance'] as const;
+const contentKinds = [
+  { id: 'conversation', label: 'AI 對話', linkLabel: 'Gemini 或 ChatGPT 公開分享連結', placeholder: 'https://chatgpt.com/share/…' },
+  { id: 'google-slides', label: 'Google 簡報', linkLabel: 'Google 簡報公開檢視連結', placeholder: 'https://docs.google.com/presentation/…' },
+  { id: 'canva', label: 'Canva 簡報', linkLabel: 'Canva 簡報公開分享連結', placeholder: 'https://www.canva.com/design/…' }
+] as const;
 
 const taskId = ref('');
+const showHistory = ref(false);
+const contentType = ref<GradeContentType>('conversation');
+const selectedKind = computed(() => contentKinds.find(kind => kind.id === contentType.value) ?? contentKinds[0]);
 const source = ref<'link' | 'text'>('link');
-const shareUrl = ref('');
+const pasteText = computed(() => contentType.value === 'conversation' && source.value === 'text');
+const usePdf = ref(false);
+const pastePdf = computed(() => contentType.value !== 'conversation' && usePdf.value);
+const pdfInput = ref<HTMLInputElement | null>(null);
+const selectedPdf = ref<File | null>(null);
+const links = ref<Record<GradeContentType, string>>({ conversation: '', 'google-slides': '', canva: '' });
+const shareUrl = computed({ get: () => links.value[contentType.value], set: value => { links.value[contentType.value] = value; } });
 const transcriptText = ref('');
 const submissionId = ref<string | null>(null);
 const submitting = ref(false);
-const canSubmit = computed(() => !submitting.value && Boolean(source.value === 'link' ? shareUrl.value : transcriptText.value));
+const canSubmit = computed(() => !submitting.value && Boolean(
+  pastePdf.value ? selectedPdf.value : pasteText.value ? transcriptText.value : shareUrl.value
+));
 const statusMessage = ref('');
 const submissionError = ref('');
 const grades = ref<ConversationGrade[]>([]);
 const latest = computed(() => grades.value[0]);
-const metrics = computed(() => primaryCriteria.map(criterion => ({
-  id: criterion,
-  label: criterionNames[criterion],
-  score: latest.value?.criteria.find(item => item.id === criterion)?.score ?? 0
-})));
+const metrics = computed(() => {
+  const first = latest.value?.contentType && latest.value.contentType !== 'conversation' ? 'clarity' : 'initiative';
+  return ([first, 'verification', 'relevance'] as const).flatMap(id => {
+    const criterion = latest.value?.criteria.find(item => item.id === id);
+    return criterion ? [{ ...criterion, label: criterionNames[id] }] : [];
+  });
+});
 const nextCursor = ref<string | null>(null);
 const loading = ref(false);
 const historyError = ref('');
@@ -145,6 +181,7 @@ let historyRequest = 0;
 const formatDate = (date: string) => new Date(date).toLocaleString('zh-TW');
 const taskName = (id: string | null) => id === null ? '整個專題' : props.project.tasks.find(task => task.id === id)?.title || '已移除的任務';
 const memberName = (id: string) => props.project.members.find(member => member.id === id)?.name || '已離開的成員';
+const kindName = (type?: GradeContentType) => contentKinds.find(kind => kind.id === type)?.label ?? contentKinds[0].label;
 
 function gradeLabel(score: number | null) {
   if (score === null) return '證據不足';
@@ -153,11 +190,44 @@ function gradeLabel(score: number | null) {
   return '可以再加強';
 }
 
-watch([taskId, source, shareUrl, transcriptText], () => {
+watch(contentType, () => {
+  usePdf.value = false;
+  selectedPdf.value = null;
+}, { flush: 'sync' });
+
+watch([taskId, contentType, source, shareUrl, transcriptText, usePdf, selectedPdf], () => {
   submissionId.value = null;
   statusMessage.value = '';
   submissionError.value = '';
 }, { flush: 'sync' });
+
+function togglePdf() {
+  usePdf.value = !usePdf.value;
+  selectedPdf.value = null;
+}
+
+function choosePdf(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  selectedPdf.value = null;
+  submissionError.value = '';
+  if (!file) return;
+  if (!/\.pdf$/i.test(file.name) || file.size > 2 * 1024 * 1024) {
+    input.value = '';
+    submissionError.value = '請選擇 2 MB 以內的簡報 PDF。';
+    return;
+  }
+  selectedPdf.value = file;
+}
+
+function encodePdf(file: File) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(',')[1]);
+    reader.onerror = () => reject(new Error('無法讀取簡報 PDF，請再選一次。'));
+    reader.readAsDataURL(file);
+  });
+}
 
 onMounted(() => loadHistory());
 watch(() => uiStore.savedConversationGrade, saved => {
@@ -178,7 +248,7 @@ async function loadHistory(more = false) {
     grades.value = [...existing, ...page.grades.filter(grade => !known.has(grade.submissionId))];
     nextCursor.value = page.nextCursor;
   } catch (error) {
-    if (request === historyRequest) historyError.value = (error as Error).message || '無法載入評估紀錄。';
+    if (request === historyRequest) historyError.value = (error as Error).message || '無法載入評分紀錄。';
   } finally {
     if (request === historyRequest) loading.value = false;
   }
@@ -188,29 +258,39 @@ async function submit() {
   if (!canSubmit.value) return;
   submitting.value = true;
   submissionError.value = '';
-  statusMessage.value = '正在等待 AI 評估…';
+  statusMessage.value = '正在等待 AI 評分…';
   try {
     submissionId.value ||= crypto.randomUUID();
-    const input = source.value === 'link'
-      ? { shareUrl: shareUrl.value }
-      : { transcript: { fileName: 'conversation.txt', text: transcriptText.value } };
-    const submission: ConversationSubmission = {
-      submissionId: submissionId.value, taskId: props.task?.id ?? (taskId.value || null), ...input
-    };
-    if (new TextEncoder().encode(JSON.stringify(submission)).length > 256 * 1024) {
+    const scope = { submissionId: submissionId.value, taskId: props.task?.id ?? (taskId.value || null) };
+    const type = contentType.value;
+    let submission: ConversationSubmission;
+    if (type !== 'conversation' && pastePdf.value && selectedPdf.value) {
+      submission = { ...scope, contentType: type, slidePdf: await encodePdf(selectedPdf.value) };
+    } else if (pasteText.value) {
+      submission = { ...scope, contentType: 'conversation', transcript: { fileName: 'conversation.txt', text: transcriptText.value } };
+    } else {
+      submission = { ...scope, contentType: type, shareUrl: shareUrl.value };
+    }
+    if (pasteText.value && new TextEncoder().encode(JSON.stringify(submission)).length > 256 * 1024) {
       throw new Error('對話太長，請保留與專題相關的片段再試一次。');
     }
     const grade = await api.submitConversationGrade(props.project.id, submission);
-    shareUrl.value = '';
-    transcriptText.value = '';
+    if ('slidePdf' in submission) {
+      selectedPdf.value = null;
+      if (pdfInput.value) pdfInput.value.value = '';
+    } else if ('transcript' in submission) {
+      transcriptText.value = '';
+    } else {
+      links.value[type] = '';
+    }
     submissionId.value = null;
-    statusMessage.value = '評估結果已儲存。';
+    statusMessage.value = '評分結果已儲存。';
     grades.value = [grade, ...grades.value.filter(item => item.submissionId !== grade.submissionId)];
     uiStore.savedConversationGrade = { projectId: grade.projectId, submissionId: grade.submissionId };
     void loadHistory();
   } catch (error) {
     statusMessage.value = '';
-    submissionError.value = (error as Error).message || '評估失敗，請再試一次。';
+    submissionError.value = (error as Error).message || '評分失敗，請再試一次。';
   } finally {
     submitting.value = false;
   }

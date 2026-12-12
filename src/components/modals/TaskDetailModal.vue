@@ -503,7 +503,7 @@ async function handleReviewAction(result: 'approved' | 'rejected') {
 const interactionTabs = [
   { id: 'discussion', label: '組員討論' },
   { id: 'time', label: '時間紀錄（選填）' },
-  { id: 'evidence', label: 'AI 對話證據' }
+  { id: 'evidence', label: 'AI 評分' }
 ] as const;
 const detailTabs = computed(() => interactionTabs.filter(tab => !projectStore.observation || tab.id !== 'evidence'));
 const detailTab = ref<(typeof interactionTabs)[number]['id']>('discussion');

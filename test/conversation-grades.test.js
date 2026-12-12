@@ -365,4 +365,97 @@ test('Direct Gemini grading through TeamFlow HTTP routes and libSQL', async t =>
     assert.equal((await sendShare(chat)).status, 413);
     assert.equal(modelCalls, calls);
   });
+
+  await t.test('grades public slide content and PDF fallback without scoring blocked viewers', async t => {
+    const otherFetch = global.fetch;
+    const canvaUrl = 'https://www.canva.com/design/DAExample/abc123xyz/view';
+    const googleUrl = 'https://docs.google.com/presentation/d/google_example_id';
+    const publishedUrl = 'https://docs.google.com/presentation/d/e/2PACX-demo_example_id';
+    let retrieved = true;
+    let readable = true;
+    let slideCalls = 0;
+    let slideRequest;
+    t.mock.method(global, 'fetch', async (input, options) => {
+      const url = new URL(input);
+      if (url.href === googleUrl + '/export/pdf') return new Response('%PDF-1.7 mock', { headers: { 'Content-Type': 'application/pdf' } });
+      if (url.href === publishedUrl + '/htmlpresent') {
+        const html = Array.from({ length: 13 }, (_, page) =>
+          `<section class="slide-content" style="background-image:url(${publishedUrl}/viewpage?pageid=${page}&amp;showText=0)"></section>`
+        ).join('');
+        return new Response(html, { headers: { 'Content-Type': 'text/html' } });
+      }
+      if (url.href.startsWith(publishedUrl + '/viewpage?')) {
+        assert.equal(url.searchParams.get('showText'), '1');
+        return new Response('fixture-image', { headers: { 'Content-Type': 'image/png' } });
+      }
+      if (url.href === 'https://www.canva.com/d/testshort') return Response.redirect(canvaUrl, 302);
+      if (url.href === 'https://www.canva.com/d/unknownredirect') return Response.redirect('https://untrusted.example/file', 302);
+      if (url.hostname !== 'generativelanguage.googleapis.com') return otherFetch(input, options);
+      slideCalls++;
+      slideRequest = JSON.parse(options.body);
+      const urlContextMetadata = slideRequest.tools ? {
+        urlMetadata: [{
+          retrievedUrl: canvaUrl,
+          urlRetrievalStatus: retrieved ? 'URL_RETRIEVAL_STATUS_SUCCESS' : 'URL_RETRIEVAL_STATUS_ERROR'
+        }]
+      } : undefined;
+      const result = {
+        readable, summary: '第二頁的資料應補上出處。',
+        criteria: ['clarity', 'verification', 'relevance'].map(id => ({ id, score: 27, reason: '資訊具體', evidence: '第 2 張：海岸調查數據' }))
+      };
+      return Response.json({ candidates: [{
+        finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(result) }] }, urlContextMetadata
+      }] });
+    });
+    const send = (contentType, values) => call(resultPath, leaderId, { submissionId: randomUUID(), taskId, contentType, ...values });
+    const google = await send('google-slides', { shareUrl: googleUrl + '/edit?usp=sharing' });
+    assert.equal(google.status, 200);
+    const grade = await google.json();
+    assert.equal(grade.contentType, 'google-slides');
+    assert.equal(grade.taskId, taskId);
+    assert.equal(grade.score, 81);
+    assert.deepEqual(grade.criteria.map(({ maxScore }) => maxScore), [35, 35, 30]);
+    assert.equal(slideRequest.contents[0].parts[1].inlineData.mimeType, 'application/pdf');
+    assert.equal((await send('canva', { shareUrl: canvaUrl, submissionId: grade.submissionId })).status, 409);
+
+    const published = await send('google-slides', { shareUrl: publishedUrl + '/pub' });
+    assert.equal(published.status, 200);
+    assert.deepEqual((await published.json()).coverage, { reviewed: 12, total: 13 });
+    assert.equal(slideRequest.contents[0].parts.filter(part => part.inlineData?.mimeType === 'image/png').length, 12);
+
+    const canva = await send('canva', { shareUrl: 'https://www.canva.com/d/testshort' });
+    assert.equal(canva.status, 200);
+    assert.equal((await canva.json()).contentType, 'canva');
+    assert.deepEqual(slideRequest.tools, [{ urlContext: {} }]);
+    assert.equal(JSON.parse(slideRequest.contents[0].parts[0].text).slideUrl, canvaUrl);
+    assert.equal((await send('canva', { shareUrl: canvaUrl.replace('/view', '/watch') })).status, 200);
+    const calls = slideCalls;
+    for (const url of [googleUrl + '/edit', 'https://www.canva.com.evil.test/design/DAExample/view', canvaUrl.replace('/view', '/edit')]) {
+      assert.equal((await send('canva', { shareUrl: url })).status, 400);
+    }
+    assert.equal((await send('canva', { shareUrl: 'https://www.canva.com/d/unknownredirect' })).status, 422);
+    assert.equal(slideCalls, calls);
+    retrieved = false;
+    const blocked = await send('canva', { shareUrl: canvaUrl });
+    assert.equal(blocked.status, 422);
+    assert.equal((await blocked.json()).code, 'slides_unavailable');
+    retrieved = true;
+    readable = false;
+    assert.equal((await send('canva', { shareUrl: canvaUrl })).status, 422);
+    readable = true;
+
+    const file = { submissionId: randomUUID(), contentType: 'canva', taskId,
+      slidePdf: Buffer.concat([Buffer.from('%PDF-1.7'), Buffer.alloc(256 * 1024)]).toString('base64') };
+    assert.equal((await call(resultPath, leaderId, file)).status, 413);
+    const fallback = await fetch(teamflowUrl + resultPath, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + leaderId, 'Content-Type': 'application/json', 'X-TeamFlow-Slides-Pdf': '1' },
+      body: JSON.stringify(file)
+    });
+    assert.equal(fallback.status, 200);
+    assert.equal(slideRequest.tools, undefined);
+    const history = await (await call(resultPath + '?taskId=' + taskId, leaderId)).json();
+    assert.ok(history.grades.some(item => item.submissionId === file.submissionId));
+    assert.ok(history.grades.every(item => item.taskId === taskId));
+  });
 });

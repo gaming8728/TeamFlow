@@ -147,6 +147,7 @@ class ApiClient {
   submitConversationGrade(projectId: string, submission: ConversationSubmission) {
     return this.request<ConversationGrade>(`/api/projects/${encodeURIComponent(projectId)}/conversation-grades`, {
       method: 'POST',
+      headers: 'slidePdf' in submission ? { 'X-TeamFlow-Slides-Pdf': '1' } : undefined,
       body: JSON.stringify(submission)
     });
   }
