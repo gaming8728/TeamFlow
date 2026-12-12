@@ -174,9 +174,18 @@ function syncCanvaHistory(importPage) {
       const linked = pageInLabel.test(linkedLabel(node));
       if (!linked && !node.matches(selectedVersion)) continue;
       const page = pageNumber(node);
-      if (page) labelled.push({ page, node, linked });
+      if (!page) continue;
+      const style = getComputedStyle(node);
+      const border = color(style.borderTopColor);
+      const outlined = linked && style.borderTopStyle === 'solid' && parseFloat(style.borderTopWidth) > 0 &&
+        violet(border) && (border[3] ?? 1) >= 0.65;
+      labelled.push({ page, node, linked, outlined, selected: node.matches(selectedVersion) });
     }
-    const matches = labelled.some(item => item.linked) ? labelled.filter(item => item.linked) : labelled;
+    // Canva gives every thumbnail tabindex="0". Its active thumbnail alone has the violet outline.
+    const outlined = labelled.filter(item => item.outlined);
+    const explicit = labelled.filter(item => item.selected);
+    const linked = labelled.filter(item => item.linked);
+    const matches = outlined.length ? outlined : explicit.length ? explicit : linked;
     if (matches.length && matches.every(item => item.page === matches[0].page)) return matches[0];
     if (matches.length) return null;
     const page = slide && pageNumber(slide);
@@ -278,11 +287,11 @@ function syncCanvaHistory(importPage) {
   }
 
   function findScope() {
-    const headings = document.querySelectorAll('h1,h2,h3,h4,[role="heading"],[role="dialog"][aria-label],aside[aria-label],[aria-label="版本紀錄"],[aria-label="Version history" i]');
+    const headings = document.querySelectorAll('h1,h2,h3,h4,p,span,div:not(:has(*)),[role="heading"],[role="dialog"][aria-label],aside[aria-label],[aria-label="版本紀錄"],[aria-label="Version history" i]');
     for (const heading of headings) {
-      if (!visible(heading) || !/^(版本紀錄|版本記錄|版本歷史|版本历史|版本记录|version history)$/i.test(
-        normalize(heading.getAttribute('aria-label') || textOf(heading)))) continue;
-      for (let node = heading.parentElement, depth = 0; node && node !== document.body && depth < 5; node = node.parentElement, depth++) {
+      if (!/^(版本紀錄|版本記錄|版本歷史|版本历史|版本记录|version history)$/i.test(
+        normalize(heading.getAttribute('aria-label') || heading.textContent)) || !visible(heading)) continue;
+      for (let node = heading.parentElement, depth = 0; node && node !== document.body && depth < 7; node = node.parentElement, depth++) {
         if (collect(node).length) return node;
       }
     }
