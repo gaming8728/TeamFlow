@@ -15,6 +15,9 @@ export class ClaimConflict extends Error {
   constructor(message: string, readonly task: ClaimState) { super(message); }
 }
 export class WorklogConflict extends Error {}
+export class ApiError extends Error {
+  constructor(message: string, readonly code?: string) { super(message); }
+}
 
 class ApiClient {
   private token: string | null = null;
@@ -112,7 +115,7 @@ class ApiClient {
       if (!res.ok) {
         if (res.status === 409 && endpoint.endsWith('/claim') && data.task) throw new ClaimConflict(data.error, data.task);
         if (res.status === 409 && endpoint.includes('/worklogs')) throw new WorklogConflict(data.error);
-        throw new Error(data.error || `HTTP ${res.status}: ${res.statusText}`);
+        throw new ApiError(data.error || `HTTP ${res.status}: ${res.statusText}`, typeof data.code === 'string' ? data.code : undefined);
       }
 
       if (cacheKey) {
@@ -150,6 +153,13 @@ class ApiClient {
       headers: 'slidePdf' in submission ? { 'X-TeamFlow-Slides-Pdf': '1' } : undefined,
       body: JSON.stringify(submission)
     });
+  }
+
+  getCanvaPreview(projectId: string, shareUrl: string) {
+    return this.request<{ viewUrl: string; embedUrl: string }>(
+      `/api/projects/${encodeURIComponent(projectId)}/canva-preview`,
+      { method: 'POST', body: JSON.stringify({ shareUrl }) }
+    );
   }
 
   getConversationGrades(projectId: string, cursor: string | null = null, taskId?: string) {

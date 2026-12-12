@@ -66,7 +66,7 @@ async function generateJson(prompt, systemInstruction, {
     if (retrievedUrl && !candidate?.urlContextMetadata?.urlMetadata?.some(item =>
       item?.urlRetrievalStatus === 'URL_RETRIEVAL_STATUS_SUCCESS' && sameCanvaDesign(retrievedUrl, item.retrievedUrl)
     )) {
-      throw generationError('無法讀取 Canva 的投影片。請確認連結已公開，或改用簡報 PDF。', 422);
+      throw generationError('已辨識 Canva 分享連結，但 AI 無法從網頁取得投影片。即使在瀏覽器能開啟，也可以改用簡報 PDF 完成評分。', 422);
     }
     if (candidate?.finishReason !== 'STOP') throw generationError('Gemini 未回傳完整的生成結果，請重試。');
     const text = candidate.content?.parts?.filter(part => !part.thought).map(part => part.text || '').join('');

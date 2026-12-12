@@ -59,19 +59,17 @@ WHERE email = 'teacher@example.test';
 
 ### AI 評分
 
-在 TeamFlow 的 Vercel **Production** 後端設定 `GEMINI_API_KEY`，並部署包含此功能的版本。評分沿用 AI 任務規劃的 `GEMINI_MODEL`，預設為 `gemini-3.5-flash-lite`。自訂模型需支援結構化輸出、PDF 與圖片，以及 Canva 公開連結使用的 URL Context。TeamFlow 後端最多等待模型 45 秒。
+在 TeamFlow 的 Vercel **Production** 後端設定 `GEMINI_API_KEY`，並部署包含此功能的版本。評分沿用 AI 任務規劃的 `GEMINI_MODEL`，預設為 `gemini-3.5-flash-lite`。自訂模型需支援結構化輸出、PDF 與圖片。後端使用 PDF.js 和 Canvas 拆頁後，最多等待模型 45 秒。
 
-登入後可在「我的任務」選擇整個專題或單一任務，也可在「檢視完整任務」直接對該任務評分。AI 對話支援 Gemini、ChatGPT 公開分享連結和帶有發言者標記的對話文字。簡報支援 Google 公開檢視或發布連結，以及 Canva 公開檢視連結。若平台限制讀取，可以改用 2 MB 以內的簡報 PDF。Google 公開網頁版較長的簡報會抽樣評閱，結果卡會顯示抽樣頁數。
+登入後可在「我的任務」選擇整個專題或單一任務，也可在「檢視完整任務」直接對該任務評分。AI 對話支援 Gemini、ChatGPT 公開分享連結和帶有發言者標記的對話文字。Google 簡報支援公開檢視或發布連結，也可上傳 3 MB 以內的簡報 PDF。
 
 TeamFlow 保存評分、建議及評分所引用的內容片段。提交者及專題組長可查閱。逾時時先查看紀錄，待同一提交的處理期限過後再重試。
 
 #### 如何評分 Canva 簡報
 
-1. 在 Canva 簡報中選「分享 → 公開檢視連結」，建立並複製連結。TeamFlow 接受 `canva.link` 短網址。也可將分享權限設為「知道連結的任何人 → 可檢視」再複製。
-2. 在 TeamFlow 開啟「我的任務 → AI 評分」，選「Canva 簡報」和評分範圍，貼上連結後按「開始 AI 評分」。從「檢視完整任務 → AI 評分」送出時會直接套用目前任務。
-3. 結果會顯示內容與表達清楚（35 分）、資料來源查證（35 分）、與專題任務關聯（30 分），以及 AI 改進建議。
-
-若連結在無痕視窗會要求登入，請先檢查 Canva 分享權限。若無痕視窗能開啟但 TeamFlow 仍無法讀取，可以在 Canva 選「分享 → 下載 → PDF 標準」，再到 TeamFlow 點「改用簡報 PDF」，上傳 2 MB 以內的檔案。
+1. 如需預覽，在 Canva 選「分享 → 查看全部 → 嵌入」，啟用後複製嵌入連結。貼到 TeamFlow 的「AI 評分 → Canva 簡報」，按「預覽 Canva 簡報」。也接受可解析到 Canva 設計的短網址。預覽是否開放由 Canva 的嵌入設定決定。
+2. 在 Canva 選「分享 → 下載 → PDF 標準」。上傳 3 MB 以內的簡報 PDF 後按「開始 AI 評分」。從完整任務彈窗送出時會直接套用目前任務。
+3. PDF 評分會使用每頁畫面和擷取到的文字。報告包含內容與表達（35 分）、資料來源查證（35 分）、與專題任務關聯（30 分）的雷達圖，以及逐頁改進建議。頁面統計包括擷取字數和點陣圖片占比估算。PDF 超過 20 頁時會從頭到尾抽樣 20 頁，報告會顯示評閱頁數。
 
 執行 `node --test test/conversation-grades.test.js`，以記憶體 libSQL 和模擬 Gemini 驗證端點。
 
@@ -125,7 +123,7 @@ Moru 的一般設定可解除 TeamFlow 綁定。Moru 會使用既有服務憑證
 
 ### 環境需求
 
-- Node.js 22.12 以上
+- Node.js 22.13 以上
 - npm 10 以上
 
 ### 安裝與啟動（Windows PowerShell）

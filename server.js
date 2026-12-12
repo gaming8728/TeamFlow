@@ -502,7 +502,7 @@ async function handleRequest(req, res) {
 
   const moruContextRoute = pathname === '/api/moru/project-context' && method === 'POST';
   const moruGradeRoute = pathname === '/api/moru/conversation-grades';
-  const gradeRoute = ['GET', 'POST'].includes(method) && pathname.match(/^\/api\/projects\/([^/]+)\/(?:conversation-grades|moru-grades)$/);
+  const gradeRoute = ['GET', 'POST'].includes(method) && pathname.match(/^\/api\/projects\/([^/]+)\/(conversation-grades|moru-grades|canva-preview)$/);
   if (moruContextRoute || moruGradeRoute || gradeRoute) {
     const headers = { 'Cache-Control': 'no-store' };
     const deadline = Date.now() + 55_000;
@@ -534,6 +534,14 @@ async function handleRequest(req, res) {
         throw new grades.GradeError(400, 'invalid_id', '專題或成員識別碼無效。');
       }
       if (!await userHasProjectAccess(user.id, projectId)) throw grades.noAccess();
+      if (gradeRoute[2] === 'canva-preview') {
+        if (method !== 'POST') {
+          sendJson(res, 405, { error: '請使用 POST。', code: 'method_not_allowed' }, { ...headers, Allow: 'POST' });
+          return;
+        }
+        sendJson(res, 200, await grades.canvaPreview(await grades.readBody(req), deadline), headers);
+        return;
+      }
       const result = method === 'POST'
         ? await grades.submitGrade(await grades.readBody(req, req.headers['x-teamflow-slides-pdf'] === '1'), projectId, user.id, deadline)
         : await grades.listGrades(projectId, user.id, parsedUrl.searchParams.get('before'), parsedUrl.searchParams.get('taskId'));

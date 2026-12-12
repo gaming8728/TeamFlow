@@ -33,18 +33,36 @@
           </FormDropdown>
         </div>
 
+        <section v-if="isCanva" class="canva-preview" aria-label="Canva 簡報預覽">
+          <label class="conversation-field">
+            <span>Canva 嵌入連結（預覽選填）</span>
+            <input v-model.trim="canvaLink" type="text" inputmode="url" maxlength="2048" class="form-input"
+              placeholder="https://www.canva.com/design/…/view?embed" autocomplete="off" :aria-describedby="`${id}-canva-help`" />
+            <small :id="`${id}-canva-help`">在 Canva 選「分享 → 查看全部 → 嵌入」，複製嵌入連結。評分請上傳下方的 PDF。</small>
+          </label>
+          <button type="button" class="btn btn-secondary btn-sm" :disabled="!canvaLink || previewLoading" @click="loadCanvaPreview">
+            {{ previewLoading ? '載入中…' : '預覽 Canva 簡報' }}
+          </button>
+          <p v-if="previewError" class="conversation-error" role="alert">{{ previewError }}</p>
+          <template v-if="canvaPreview">
+            <iframe :src="canvaPreview.embedUrl" title="Canva 簡報預覽" referrerpolicy="no-referrer"
+              sandbox="allow-scripts allow-same-origin allow-presentation" allowfullscreen></iframe>
+            <p class="conversation-note">
+              如果預覽空白，確認 Canva 已啟用嵌入，或
+              <a :href="canvaPreview.viewUrl" target="_blank" rel="noopener noreferrer">在 Canva 開啟簡報</a>。
+            </p>
+          </template>
+        </section>
+
         <label v-if="pastePdf" class="conversation-field">
-          <span>簡報 PDF（最多 2 MB）</span>
+          <span>簡報 PDF（最多 {{ pdfMaxMb }} MB）</span>
           <input ref="pdfInput" type="file" class="form-input" accept=".pdf,application/pdf" @change="choosePdf" />
+          <small v-if="contentType === 'canva'">在 Canva 選「分享 → 下載 → PDF 標準」，再上傳檔案。</small>
         </label>
         <label v-else-if="!pasteText" class="conversation-field">
           <span>{{ selectedKind.linkLabel }}</span>
           <input v-model.trim="shareUrl" type="url" maxlength="2048" required class="form-input"
-            :placeholder="selectedKind.placeholder" autocomplete="off"
-            :aria-describedby="contentType === 'canva' ? `${id}-canva-help` : undefined" />
-          <small v-if="contentType === 'canva'" :id="`${id}-canva-help`">
-            在 Canva 選「分享 → 公開檢視連結」並複製。支援 canva.link 短網址。
-          </small>
+            :placeholder="selectedKind.placeholder" autocomplete="off" />
         </label>
         <label v-else class="conversation-field">
           <span>與 AI 討論的重點片段</span>
@@ -56,7 +74,7 @@
           @click="source = pasteText ? 'link' : 'text'">
           {{ pasteText ? '改為貼上分享連結' : '改為貼上對話文字' }}
         </button>
-        <button v-else type="button" class="btn btn-subtle btn-sm conversation-text-toggle" @click="togglePdf">
+        <button v-else-if="!isCanva" type="button" class="btn btn-subtle btn-sm conversation-text-toggle" @click="togglePdf">
           {{ pastePdf ? '改為貼上公開連結' : '改用簡報 PDF' }}
         </button>
 
@@ -64,7 +82,7 @@
           :aria-describedby="`${id}-disclosure`">
           <AppIcon name="auto_awesome" /> {{ submitting ? '評分中…' : '開始 AI 評分' }}
         </button>
-        <p class="conversation-note">支援 Gemini、ChatGPT、Google 簡報與 Canva 公開檢視連結。</p>
+        <p v-if="!isCanva" class="conversation-note">支援 Gemini、ChatGPT 與 Google 簡報公開檢視連結。</p>
         <p :id="`${id}-disclosure`" class="conversation-note">提交的內容與專題脈絡會傳給 Gemini。評分結果僅提交者和組長可查閱。</p>
       </fieldset>
       <p v-if="statusMessage" class="conversation-note" role="status">{{ statusMessage }}</p>
@@ -80,7 +98,7 @@
       <p v-if="!latest && !historyError" class="conversation-note" role="status">{{ loading ? '載入評分結果中…' : '提交對話或簡報後，就能在這裡看到分數和建議。' }}</p>
       <template v-if="latest">
         <p class="conversation-note">{{ kindName(latest.contentType) }} · <template v-if="!task">{{ taskName(latest.taskId) }} · </template>{{ memberName(latest.memberId) }}</p>
-        <p v-if="latest.coverage" class="conversation-note">已抽樣評閱 {{ latest.coverage.total }} 張中的 {{ latest.coverage.reviewed }} 張投影片。</p>
+        <p v-if="latest.coverage" class="conversation-note">{{ coverageText(latest.coverage) }}</p>
         <ul v-if="latest.score !== null" class="conversation-metrics">
           <li v-for="metric in metrics" :key="metric.id">
             <label :for="`${id}-metric-${metric.id}`">{{ metric.label }}</label>
@@ -89,6 +107,7 @@
           </li>
         </ul>
         <p class="conversation-advice"><strong>{{ latest.score === null ? '評估回饋' : 'AI 建議' }}</strong>{{ latest.summary }}</p>
+        <SlideGradeReport :grade="latest" initially-open />
       </template>
       <div v-if="historyError" class="conversation-history-error">
         <p class="conversation-error" role="alert">{{ historyError }}</p>
@@ -108,7 +127,7 @@
           <span>{{ kindName(grade.contentType) }} · {{ taskName(grade.taskId) }} · {{ memberName(grade.memberId) }} · {{ formatDate(grade.gradedAt) }}</span>
         </summary>
         <p class="conversation-grade-text">{{ grade.summary }}</p>
-        <p v-if="grade.coverage" class="conversation-note">已抽樣評閱 {{ grade.coverage.total }} 張中的 {{ grade.coverage.reviewed }} 張投影片。</p>
+        <p v-if="grade.coverage" class="conversation-note">{{ coverageText(grade.coverage) }}</p>
         <ul class="conversation-criteria">
           <li v-for="criterion in grade.criteria" :key="criterion.id">
             <strong>{{ criterionNames[criterion.id] }} · {{ criterion.score }} / {{ criterion.maxScore || 25 }}</strong>
@@ -116,6 +135,7 @@
             <blockquote v-if="criterion.evidence" class="conversation-grade-text">{{ criterion.evidence }}</blockquote>
           </li>
         </ul>
+        <SlideGradeReport :grade="grade" />
       </details>
       <button v-if="nextCursor" type="button" class="btn btn-secondary btn-sm" :disabled="loading" @click="loadHistory(true)">
         {{ loading ? '載入中…' : '載入更多紀錄' }}
@@ -125,9 +145,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, useId, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, useId, watch } from 'vue';
 import AppIcon from '../common/AppIcon.vue';
 import FormDropdown from '../common/FormDropdown.vue';
+import SlideGradeReport from './SlideGradeReport.vue';
 import { api } from '../../api';
 import { useUiStore } from '../../stores/ui';
 import type { ConversationGrade, ConversationSubmission, GradeContentType, Project, Task } from '../../types';
@@ -145,18 +166,25 @@ const criterionNames: Record<ConversationGrade['criteria'][number]['id'], string
 const contentKinds = [
   { id: 'conversation', label: 'AI 對話', linkLabel: 'Gemini 或 ChatGPT 公開分享連結', placeholder: 'https://chatgpt.com/share/…' },
   { id: 'google-slides', label: 'Google 簡報', linkLabel: 'Google 簡報公開檢視連結', placeholder: 'https://docs.google.com/presentation/…' },
-  { id: 'canva', label: 'Canva 簡報', linkLabel: 'Canva 簡報公開分享連結', placeholder: 'https://canva.link/…' }
+  { id: 'canva', label: 'Canva 簡報' }
 ] as const;
 
 const taskId = ref('');
 const showHistory = ref(false);
 const contentType = ref<GradeContentType>('conversation');
-const selectedKind = computed(() => contentKinds.find(kind => kind.id === contentType.value) ?? contentKinds[0]);
+const selectedKind = computed(() => contentType.value === 'google-slides' ? contentKinds[1] : contentKinds[0]);
+const isCanva = computed(() => contentType.value === 'canva');
+const canvaLink = ref('');
+const canvaPreview = ref<{ viewUrl: string; embedUrl: string } | null>(null);
+const previewLoading = ref(false);
+const previewError = ref('');
+let previewRequest = 0;
 const source = ref<'link' | 'text'>('link');
 const pasteText = computed(() => contentType.value === 'conversation' && source.value === 'text');
 const usePdf = ref(false);
-const pastePdf = computed(() => contentType.value !== 'conversation' && usePdf.value);
+const pastePdf = computed(() => isCanva.value || (contentType.value === 'google-slides' && usePdf.value));
 const pdfInput = ref<HTMLInputElement | null>(null);
+const pdfMaxMb = 3;
 const selectedPdf = ref<File | null>(null);
 const links = ref<Record<GradeContentType, string>>({ conversation: '', 'google-slides': '', canva: '' });
 const shareUrl = computed({ get: () => links.value[contentType.value], set: value => { links.value[contentType.value] = value; } });
@@ -186,6 +214,8 @@ const formatDate = (date: string) => new Date(date).toLocaleString('zh-TW');
 const taskName = (id: string | null) => id === null ? '整個專題' : props.project.tasks.find(task => task.id === id)?.title || '已移除的任務';
 const memberName = (id: string) => props.project.members.find(member => member.id === id)?.name || '已離開的成員';
 const kindName = (type?: GradeContentType) => contentKinds.find(kind => kind.id === type)?.label ?? contentKinds[0].label;
+const coverageText = ({ reviewed, total }: NonNullable<ConversationGrade['coverage']>) =>
+  reviewed === total ? `已評閱全部 ${total} 張投影片。` : `已抽樣評閱 ${total} 張中的 ${reviewed} 張投影片。`;
 
 function gradeLabel(score: number | null) {
   if (score === null) return '證據不足';
@@ -199,15 +229,40 @@ watch(contentType, () => {
   selectedPdf.value = null;
 }, { flush: 'sync' });
 
+watch(canvaLink, () => {
+  previewRequest++;
+  canvaPreview.value = null;
+  previewLoading.value = false;
+  previewError.value = '';
+}, { flush: 'sync' });
+
+async function loadCanvaPreview() {
+  const request = ++previewRequest;
+  previewLoading.value = true;
+  previewError.value = '';
+  try {
+    const preview = await api.getCanvaPreview(props.project.id, canvaLink.value);
+    if (request === previewRequest) canvaPreview.value = preview;
+  } catch (error) {
+    if (request === previewRequest) previewError.value = (error as Error).message;
+  } finally {
+    if (request === previewRequest) previewLoading.value = false;
+  }
+}
+
 watch([taskId, contentType, source, shareUrl, transcriptText, usePdf, selectedPdf], () => {
   submissionId.value = null;
   statusMessage.value = '';
   submissionError.value = '';
 }, { flush: 'sync' });
 
-function togglePdf() {
+async function togglePdf() {
   usePdf.value = !usePdf.value;
   selectedPdf.value = null;
+  if (usePdf.value) {
+    await nextTick();
+    pdfInput.value?.focus();
+  }
 }
 
 function choosePdf(event: Event) {
@@ -216,9 +271,14 @@ function choosePdf(event: Event) {
   selectedPdf.value = null;
   submissionError.value = '';
   if (!file) return;
-  if (!/\.pdf$/i.test(file.name) || file.size > 2 * 1024 * 1024) {
+  if (!/\.pdf$/i.test(file.name)) {
     input.value = '';
-    submissionError.value = '請選擇 2 MB 以內的簡報 PDF。';
+    submissionError.value = '請選擇簡報 PDF。';
+    return;
+  }
+  if (file.size > pdfMaxMb * 1024 * 1024) {
+    input.value = '';
+    submissionError.value = `簡報 PDF 超過 ${pdfMaxMb} MB，請下載較小的版本再上傳。`;
     return;
   }
   selectedPdf.value = file;

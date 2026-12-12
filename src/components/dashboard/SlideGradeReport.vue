@@ -1,0 +1,43 @@
+<template>
+  <div v-if="grade.pageFeedback?.length" class="slide-grade-report">
+    <svg class="slide-grade-radar" viewBox="0 0 240 158" role="img" :aria-label="chartLabel">
+      <polygon points="120,26 176,123 64,123" class="slide-grade-radar-grid" />
+      <polygon points="120,58 148,106 92,106" class="slide-grade-radar-grid" />
+      <path d="M120 91V26 M120 91L176 123 M120 91L64 123" class="slide-grade-radar-grid" />
+      <polygon :points="scorePoints" class="slide-grade-radar-score" />
+      <text x="120" y="16" text-anchor="middle">內容表達</text>
+      <text x="182" y="143" text-anchor="middle">資料查證</text>
+      <text x="58" y="143" text-anchor="middle">專題關聯</text>
+    </svg>
+    <details :open="initiallyOpen || undefined" class="slide-grade-pages">
+      <summary>逐頁修改建議（{{ grade.pageFeedback.length }} 張）</summary>
+      <ol>
+        <li v-for="page in grade.pageFeedback" :key="page.page">
+          <strong>第 {{ page.page }} 張</strong>
+          <p class="conversation-note">擷取文字 {{ page.textLength }} 字 · 點陣圖片估計占 {{ page.imagePercent }}%</p>
+          <p>{{ page.suggestion }}</p>
+        </li>
+      </ol>
+    </details>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed } from 'vue';
+import type { ConversationGrade } from '../../types';
+
+const props = defineProps<{ grade: ConversationGrade; initiallyOpen?: boolean }>();
+const axes = [
+  { id: 'clarity', label: '內容表達', x: 120, y: 26 },
+  { id: 'verification', label: '資料查證', x: 176, y: 123 },
+  { id: 'relevance', label: '專題關聯', x: 64, y: 123 }
+];
+const scores = computed(() => axes.map(axis => {
+  const score = props.grade.criteria.find(criterion => criterion.id === axis.id);
+  return { ...axis, fraction: score ? score.score / (score.maxScore || 25) : 0 };
+}));
+const scorePoints = computed(() => scores.value.map(({ x, y, fraction }) =>
+  `${120 + fraction * (x - 120)},${91 + fraction * (y - 91)}`).join(' '));
+const chartLabel = computed(() =>
+  scores.value.map(({ label, fraction }) => `${label} ${Math.round(fraction * 100)}%`).join('，'));
+</script>

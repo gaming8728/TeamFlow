@@ -1,11 +1,13 @@
 const { db, initSchema } = require('./db');
 const { generateJson, geminiModel } = require('./gemini');
 const { parsePublicShare, readPublicConversation } = require('./public-conversation');
-const { parseSlidesLink, resolveCanvaLink, readGoogleSlides, pdfAttachment } = require('./public-slides');
+const { parseSlidesLink, resolveCanvaLink, readGoogleSlides } = require('./public-slides');
 const { hasMoruCredentials } = require('./moru-auth');
 
 const BODY_LIMIT = 256 * 1024;
-const SLIDE_UPLOAD_LIMIT = 2 * 1024 * 1024;
+const SLIDE_UPLOAD_MB = 3;
+const SLIDE_UPLOAD_LIMIT = SLIDE_UPLOAD_MB * 1024 * 1024;
+// Keep base64 and JSON framing under Vercel's 4.5 MB request limit.
 const SLIDE_BODY_LIMIT = 4 * Math.ceil(SLIDE_UPLOAD_LIMIT / 3) + 4096;
 const SLIDE_TYPES = ['google-slides', 'canva'];
 const TEXT_LIMIT = 40_000;
@@ -26,7 +28,7 @@ class GradeError extends Error {
 
 const invalidBody = () => new GradeError(400, 'invalid_request', '請提供有效的 JSON 請求及欄位。');
 const tooLarge = () => new GradeError(413, 'too_large', '對話太長，請保留與專題相關的片段再試一次。');
-const pdfTooLarge = () => new GradeError(413, 'slides_too_large', '簡報 PDF 上限為 2 MB，請縮小後再試。');
+const pdfTooLarge = () => new GradeError(413, 'slides_too_large', `簡報 PDF 上限為 ${SLIDE_UPLOAD_MB} MB，請縮小後再試。`);
 const noAccess = () => new GradeError(403, 'project_access_denied', '你已無權存取此專題，或專題不存在。');
 const noTask = () => new GradeError(404, 'task_not_found', '找不到此任務，或任務不屬於目前專題。');
 const timeout = () => new GradeError(504, 'grading_timeout', 'Gemini 評分逾時。請先查看紀錄，稍後再手動重試。');
@@ -270,11 +272,32 @@ async function gradeConversation(ids, context, messages, deadline) {
 }
 
 async function gradeSlides(ids, context, contentType, input, deadline) {
-  const { attachments, coverage, retrievedUrl } = input;
+  const { attachments, coverage, retrievedUrl, pages } = input;
+  const schema = pages ? {
+    ...slideSchema,
+    required: [...slideSchema.required, 'pageFeedback'],
+    properties: {
+      ...slideSchema.properties,
+      pageFeedback: {
+        type: 'array', minItems: pages.length, maxItems: pages.length,
+        items: {
+          type: 'object',
+          required: ['page', 'suggestion'],
+          properties: { page: { type: 'integer', enum: pages.map(item => item.page) }, suggestion: { type: 'string' } }
+        }
+      }
+    }
+  } : slideSchema;
+  const instruction = pages
+    ? slideInstruction + '\n附件按頁提供 PDF 擷取文字、字數、圖片佔比估算與實際 PNG；圖像與版面以 PNG 為準。imagePercent 只包含點陣圖片，沒有擷取文字不代表投影片沒有文字。pageFeedback 按原始頁碼逐頁提供一個具體的視覺或內容改進建議，每項最多 160 字。若無可讀內容，每頁提供可辨識度建議。'
+    : slideInstruction;
   const { result, model } = await generateGrade(context,
-    { slideUrl: retrievedUrl, coverage }, slideInstruction, deadline, { schema: slideSchema, attachments, retrievedUrl });
+    { slideUrl: retrievedUrl, coverage }, instruction, deadline, { schema, attachments, retrievedUrl });
   if (result?.readable === false) {
-    throw new GradeError(422, 'slides_unavailable', '無法讀取到投影片正文。請確認分享設定，或改用簡報 PDF。');
+    const message = retrievedUrl
+      ? 'AI 已開啟 Canva 網頁，但沒有讀到投影片正文。請改用簡報 PDF 完成評分。'
+      : 'AI 沒有讀到投影片內容。請確認簡報有可閱讀的頁面，再重新提交。';
+    throw new GradeError(422, 'slides_unavailable', message);
   }
   const summary = typeof result?.summary === 'string' ? result.summary.trim() : '';
   if (result?.readable !== true || !summary || summary.length > 500 ||
@@ -287,10 +310,20 @@ async function gradeSlides(ids, context, contentType, input, deadline) {
         (typeof evidence === 'string' && evidence.length > 240) || (score > 0 && !evidence?.trim())) throw invalidResult();
     return { id, score, maxScore, reason, evidence: evidence?.trim() || null };
   });
+  let pageFeedback;
+  if (pages) {
+    if (!Array.isArray(result.pageFeedback) || result.pageFeedback.length !== pages.length) throw invalidResult();
+    pageFeedback = pages.map(stats => {
+      const suggestion = result.pageFeedback.find(item => item?.page === stats.page)?.suggestion;
+      if (typeof suggestion !== 'string' || !suggestion.trim() || suggestion.length > 160) throw invalidResult();
+      return { ...stats, suggestion: suggestion.trim() };
+    });
+  }
   return {
-    ...ids, contentType, rubricVersion: 'teamflow-slides-v1', model, maxScore: 100, status: 'scored',
+    ...ids, contentType, rubricVersion: pages ? 'teamflow-slides-pdf-v1' : 'teamflow-slides-v1', model, maxScore: 100, status: 'scored',
     score: criteria.reduce((sum, criterion) => sum + criterion.score, 0), criteria, summary,
-    ...(coverage && coverage.reviewed < coverage.total ? { coverage } : {})
+    ...(pages || coverage?.reviewed < coverage?.total ? { coverage } : {}),
+    ...(pageFeedback ? { pageFeedback } : {})
   };
 }
 
@@ -299,10 +332,26 @@ function readSlidePdf(value) {
   if (value.length > 4 * Math.ceil(SLIDE_UPLOAD_LIMIT / 3)) throw pdfTooLarge();
   const bytes = Buffer.from(value, 'base64');
   if (bytes.length > SLIDE_UPLOAD_LIMIT) throw pdfTooLarge();
-  try {
-    return { attachments: [pdfAttachment(bytes)] };
-  } catch {
+  if (bytes.subarray(0, 5).toString('ascii') !== '%PDF-') {
     throw new GradeError(400, 'invalid_slide_pdf', '請選擇有效的簡報 PDF。');
+  }
+  return bytes;
+}
+
+async function prepareSlidePdf(bytes, deadline) {
+  try {
+    return await require('./pdf-slide-report').preparePdfSlideshow(bytes, deadline);
+  } catch (error) {
+    if (error.message === 'slide_pdf_timeout') {
+      throw new GradeError(504, 'slide_pdf_timeout', 'PDF 拆頁逾時，請匯出較短的簡報後再試。');
+    }
+    if (error.name === 'PasswordException') {
+      throw new GradeError(422, 'slide_pdf_password', '這份 PDF 需要密碼。請從 Canva 重新匯出未加密的簡報 PDF。');
+    }
+    if (error.code === 'MODULE_NOT_FOUND' || error.code === 'ERR_DLOPEN_FAILED') {
+      throw new GradeError(503, 'slide_pdf_unavailable', 'PDF 解析服務暫時無法使用，請稍後再試。');
+    }
+    throw new GradeError(422, 'invalid_slide_pdf', '無法拆開簡報 PDF，請從 Canva 重新匯出後再試。');
   }
 }
 
@@ -317,6 +366,19 @@ async function projectContext(req) {
   const { projectId, memberId, taskId = null } = await readBody(req);
   if (!isId(projectId) || !isId(memberId) || (taskId !== null && !isId(taskId))) throw invalidBody();
   return readProjectContext(projectId, memberId, taskId, true);
+}
+
+async function canvaPreview({ shareUrl }, deadline) {
+  const link = parseSlidesLink(shareUrl, 'canva');
+  if (!link) throw new GradeError(400, 'invalid_share_url', '請貼上 Canva 的嵌入連結或公開檢視連結。');
+  try {
+    const viewUrl = await resolveCanvaLink(link, deadline);
+    const embedUrl = new URL(viewUrl);
+    embedUrl.search = '?embed';
+    return { viewUrl, embedUrl: embedUrl.href };
+  } catch (error) {
+    throw new GradeError(error.status, error.code, error.message);
+  }
 }
 
 async function readProjectContext(projectId, memberId, taskId, requireMoruLink = false) {
@@ -462,7 +524,7 @@ async function submitGrade(body, projectId, memberId, deadline, requireMoruLink 
         throw new GradeError(413, 'share_too_large', '公開對話超過 40,000 字元。請縮短分享內容，或上傳要評分的片段。');
       }
     }
-    let slideInput = uploadedPdf;
+    let slideInput = uploadedPdf ? await prepareSlidePdf(uploadedPdf, deadline) : undefined;
     if (slidesLink) {
       try {
         slideInput = contentType === 'google-slides'
@@ -500,4 +562,4 @@ async function submitGrade(body, projectId, memberId, deadline, requireMoruLink 
   }
 }
 
-module.exports = { GradeError, isId, readBody, projectContext, listGrades, submitGrade, submitMoruGrade, noAccess };
+module.exports = { GradeError, isId, readBody, projectContext, canvaPreview, listGrades, submitGrade, submitMoruGrade, noAccess };

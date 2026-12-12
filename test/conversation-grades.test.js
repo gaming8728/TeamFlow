@@ -4,6 +4,41 @@ const { createServer } = require('node:http');
 const { once } = require('node:events');
 const { randomUUID } = require('node:crypto');
 
+function makeSlidePdf(size) {
+  const stream = 'BT /F1 16 Tf 12 60 Td (Field survey) Tj ET\nq 40 0 0 40 0 0 cm /Im1 Do Q\n';
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources 6 0 R /Contents 5 0 R >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources 6 0 R /Contents 5 0 R >>',
+    `<< /Length ${stream.length} >>\nstream\n${stream}endstream`,
+    '<< /Font << /F1 7 0 R >> /XObject << /Im1 8 0 R >> >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    '<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /ASCIIHexDecode /Length 8 >>\nstream\nff0000>\nendstream'
+  ];
+  const write = padding => {
+    let content = '%PDF-1.7\n%' + 'x'.repeat(padding) + '\n';
+    const offsets = objects.map((object, index) => {
+      const offset = content.length;
+      content += `${index + 1} 0 obj\n${object}\nendobj\n`;
+      return offset;
+    });
+    const xref = content.length;
+    content += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+    content += offsets.map(offset => String(offset).padStart(10, '0') + ' 00000 n \n').join('');
+    return content + `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  };
+  const base = write(0);
+  if (!size) return Buffer.from(base);
+  let padding = size - base.length;
+  let content = write(padding);
+  while (content.length !== size) {
+    padding += size - content.length;
+    content = write(padding);
+  }
+  return Buffer.from(content);
+}
+
 test('Direct Gemini grading through TeamFlow HTTP routes and libSQL', async t => {
   process.env.TURSO_DATABASE_URL = 'file::memory:';
   process.env.TURSO_AUTH_TOKEN = 'local-test';
@@ -410,6 +445,9 @@ test('Direct Gemini grading through TeamFlow HTTP routes and libSQL', async t =>
         readable, summary: '第二頁的資料應補上出處。',
         criteria: ['clarity', 'verification', 'relevance'].map(id => ({ id, score: 27, reason: '資訊具體', evidence: '第 2 張：海岸調查數據' }))
       };
+      if (slideRequest.generationConfig.responseJsonSchema.properties.pageFeedback) {
+        result.pageFeedback = [2, 1].map(page => ({ page, suggestion: `第 ${page} 張請補充資料出處。` }));
+      }
       return Response.json({ candidates: [{
         finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(result) }] }, urlContextMetadata
       }] });
@@ -438,6 +476,13 @@ test('Direct Gemini grading through TeamFlow HTTP routes and libSQL', async t =>
     assert.equal((await send('canva', { shareUrl: canvaUrl.replace('/view', '/watch') })).status, 200);
     assert.equal((await send('canva', { shareUrl: canvaUrl.replace('/view', '/edit') + '?utm_source=share' })).status, 200);
     assert.equal(JSON.parse(slideRequest.contents[0].parts[0].text).slideUrl, canvaUrl);
+    const previewPath = '/api/projects/' + projectId + '/canva-preview';
+    const preview = await call(previewPath, leaderId, { shareUrl: 'https://canva.link/public-deck' });
+    assert.equal(preview.status, 200);
+    assert.deepEqual(await preview.json(), { viewUrl: canvaUrl + '?mode=preview', embedUrl: canvaUrl + '?embed' });
+    assert.equal((await call(previewPath, undefined, { shareUrl: canvaUrl })).status, 401);
+    assert.equal((await call(previewPath, leaderId, { shareUrl: 'https://www.canva.com.evil.test/design/DAExample/view' })).status, 400);
+    assert.equal((await call(previewPath, leaderId, { shareUrl: 'https://www.canva.com/d/unknownredirect' })).status, 422);
     providerUrl = 'https://canva.com/design/DAExample/view/';
     assert.equal((await send('canva', { shareUrl: 'https://canva.link/public-deck' })).status, 200);
     assert.equal(JSON.parse(slideRequest.contents[0].parts[0].text).slideUrl, canvaUrl + '?mode=preview');
@@ -455,22 +500,42 @@ test('Direct Gemini grading through TeamFlow HTTP routes and libSQL', async t =>
     retrieved = false;
     const blocked = await send('canva', { shareUrl: canvaUrl });
     assert.equal(blocked.status, 422);
-    assert.equal((await blocked.json()).code, 'slides_unavailable');
+    const blockedResult = await blocked.json();
+    assert.equal(blockedResult.code, 'slides_unavailable');
+    assert.match(blockedResult.error, /已辨識 Canva 分享連結.*網頁取得投影片/);
     retrieved = true;
     readable = false;
     assert.equal((await send('canva', { shareUrl: canvaUrl })).status, 422);
     readable = true;
 
+    const pdfBytes = 3 * 1024 * 1024;
     const file = { submissionId: randomUUID(), contentType: 'canva', taskId,
-      slidePdf: Buffer.concat([Buffer.from('%PDF-1.7'), Buffer.alloc(256 * 1024)]).toString('base64') };
+      slidePdf: makeSlidePdf(pdfBytes).toString('base64') };
     assert.equal((await call(resultPath, leaderId, file)).status, 413);
-    const fallback = await fetch(teamflowUrl + resultPath, {
+    const upload = body => fetch(teamflowUrl + resultPath, {
       method: 'POST',
       headers: { Authorization: 'Bearer ' + leaderId, 'Content-Type': 'application/json', 'X-TeamFlow-Slides-Pdf': '1' },
-      body: JSON.stringify(file)
+      body: JSON.stringify(body)
     });
+    const fallback = await upload(file);
     assert.equal(fallback.status, 200);
     assert.equal(slideRequest.tools, undefined);
+    const pictures = slideRequest.contents[0].parts.filter(part => part.inlineData);
+    assert.equal(pictures.length, 2);
+    assert.ok(pictures.every(part => part.inlineData.mimeType === 'image/png' &&
+      Buffer.from(part.inlineData.data, 'base64').subarray(1, 4).toString() === 'PNG'));
+    const report = await fallback.json();
+    assert.deepEqual(report.coverage, { reviewed: 2, total: 2 });
+    assert.deepEqual(report.pageFeedback, [1, 2].map(page => ({
+      page, textLength: 11, imagePercent: 16, suggestion: `第 ${page} 張請補充資料出處。`
+    })));
+    const damaged = await upload({ ...file, submissionId: randomUUID(), slidePdf: Buffer.from('%PDF-1.7 damaged').toString('base64') });
+    assert.equal(damaged.status, 422);
+    assert.equal((await damaged.json()).code, 'invalid_slide_pdf');
+    const overLimit = await upload({ ...file, submissionId: randomUUID(),
+      slidePdf: makeSlidePdf(pdfBytes + 1).toString('base64') });
+    assert.equal(overLimit.status, 413);
+    assert.match((await overLimit.json()).error, /3 MB/);
     const history = await (await call(resultPath + '?taskId=' + taskId, leaderId)).json();
     assert.ok(history.grades.some(item => item.submissionId === file.submissionId));
     assert.ok(history.grades.every(item => item.taskId === taskId));

@@ -14,7 +14,9 @@
   },
   "dependencies": {
     "@libsql/client": "^0.18.0",
+    "@napi-rs/canvas": "^1.2.1",
     "bcryptjs": "^3.0.3",
+    "pdfjs-dist": "^6.5.438",
     "pinia": "^4.1.0",
     "vue": "^3.5.45",
     "vue-router": "^5.5.1"
