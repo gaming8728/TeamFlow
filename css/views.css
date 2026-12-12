@@ -33,6 +33,38 @@
 
 .dashboard-workload-panel { order: -1; }
 
+.member-load-list, .member-load-item { display: grid; }
+.member-load-list { gap: 0.85rem; }
+.member-load-item { gap: 0.35rem; }
+.member-load-top, .member-load-person {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.member-load-top { font-size: 0.85rem; }
+.member-load-person { min-width: 0; max-width: 50%; }
+.member-load-person .avatar { flex: none; }
+.member-load-person strong { min-width: 0; overflow-wrap: anywhere; }
+.member-load-person .badge { font-size: 0.65rem; }
+.load-hours-text { flex: none; white-space: nowrap; }
+.load-hours-text span { color: var(--text-muted); font-size: 0.75rem; }
+.member-load-total { margin: 0; font-size: 0.8125rem; }
+.load-bar {
+  flex: 1 0 2rem;
+  height: 8px;
+  background: var(--bg-subtle);
+  border-radius: var(--radius-full);
+  overflow: hidden;
+}
+.load-fill {
+  height: 100%;
+  border-radius: var(--radius-full);
+  transition: width 0.3s ease;
+}
+.load-normal { background: var(--color-sage-dark); }
+.load-warning { background: var(--color-apricot-dark); }
+.load-overload { background: var(--color-rose-dark); }
+
 .stat-cards-row {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
@@ -312,7 +344,7 @@
 
 .task-detail-facts > div,
 .task-detail-steps,
-.task-worklog-quick {
+.task-worklog-new {
   padding: 0.75rem;
   background: var(--bg-subtle);
   border: 1px solid var(--border-subtle);
@@ -347,7 +379,7 @@
 .task-detail-claim-actions { flex-wrap: wrap; }
 .task-detail-claim-actions :is(.form-select, .btn) { min-height: 40px; font-size: 0.8125rem; }
 .task-detail-claim-actions .form-select { max-width: 100%; }
-.task-detail-goal, .task-detail-steps, .task-detail-interactions, .task-worklog-quick { display: grid; gap: 0.625rem; }
+.task-detail-goal, .task-detail-steps, .task-detail-interactions, .task-worklog-new { display: grid; gap: 0.625rem; }
 .task-detail-goal h3, .task-detail-steps h4 { font-size: 0.9375rem; }
 .task-detail-goal > p { margin: 0; color: var(--text-secondary); white-space: pre-wrap; overflow-wrap: anywhere; }
 .task-detail-steps header, .task-detail-steps li { justify-content: space-between; }
@@ -462,6 +494,11 @@
   font-size: 0.8125rem;
 }
 .task-worklog-field .form-input { width: 100%; min-width: 0; }
+.modal-content .task-worklog-add {
+  grid-template-columns: repeat(2, minmax(0, 5rem)) minmax(0, 1fr) auto;
+  align-items: end;
+}
+.task-worklog-add :is(.form-input, .btn) { min-height: 44px; }
 .task-worklog-form > .task-worklog-actions { grid-column: 1 / -1; justify-content: flex-end; }
 .task-worklog-list { margin: 0; padding: 0; list-style: none; gap: 0; }
 .task-worklog-list.is-expanded { max-height: min(40dvh, 22rem); overflow-y: auto; }
@@ -472,6 +509,11 @@
 
 .task-worklog-note { overflow-wrap: anywhere; }
 .task-worklog-more { justify-self: start; }
+
+@media (max-width: 600px) {
+  .modal-content .task-worklog-add { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .task-worklog-add > :is(.task-worklog-note-field, .btn) { grid-column: 1 / -1; }
+}
 
 @media (max-width: 480px) {
   .modal-content .task-worklog-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }

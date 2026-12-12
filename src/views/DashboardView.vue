@@ -86,31 +86,31 @@
               class="member-load-item"
             >
               <div class="member-load-top">
-                <div style="display: flex; align-items: center; gap: 0.5rem;">
+                <div class="member-load-person">
                   <UserAvatar :name="member.name" :avatar-url="member.avatar"
                     :avatar-color="member.avatarColor" aria-hidden="true" />
                   <strong>{{ member.name }}</strong>
-                  <span v-if="member.id === projectStore.activeProject.createdBy" class="badge badge-apricot" style="font-size: 0.65rem;">
+                  <span v-if="member.id === projectStore.activeProject.createdBy" class="badge badge-apricot">
                      組長
                   </span>
                 </div>
 
+                <div class="load-bar" aria-hidden="true">
+                  <div
+                    :class="['load-fill', getLoadBarClass(member.id, member.weeklyCapacityHours || 15)]"
+                    :style="{ width: `${Math.min(100, getMemberLoadPercent(member.id, member.weeklyCapacityHours || 15))}%` }"
+                  ></div>
+                </div>
+
                 <div class="load-hours-text">
                   <strong>{{ getWeeklyHours(member.id) }}</strong> / {{ Math.max(1, member.weeklyCapacityHours || 15) }} hr
-                  <span style="color: var(--text-muted); font-size: 0.75rem;">
+                  <span>
                     ({{ getMemberLoadPercent(member.id, member.weeklyCapacityHours || 15) }}%)
                   </span>
                 </div>
               </div>
 
-              <!-- Progress bar -->
-              <p class="dashboard-workload-note">專題累計 {{ getMemberHours(member.id) }} 小時</p>
-              <div class="load-bar">
-                <div
-                  :class="['load-fill', getLoadBarClass(member.id, member.weeklyCapacityHours || 15)]"
-                  :style="{ width: `${Math.min(100, getMemberLoadPercent(member.id, member.weeklyCapacityHours || 15))}%` }"
-                ></div>
-              </div>
+              <p class="member-load-total">專題累計 {{ getMemberHours(member.id) }} 小時</p>
             </div>
           </div>
         </div>
@@ -258,44 +258,6 @@ function getLoadBarClass(memberId: string, capacity: number): string {
   font-weight: 600;
   margin: 0;
 }
-
-.member-load-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.85rem;
-}
-
-.member-load-item {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-}
-
-.member-load-top {
-  flex-wrap: wrap;
-  gap: 8px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-size: 0.85rem;
-}
-
-.load-bar {
-  height: 8px;
-  background: var(--bg-subtle);
-  border-radius: var(--radius-full);
-  overflow: hidden;
-}
-
-.load-fill {
-  height: 100%;
-  border-radius: var(--radius-full);
-  transition: width 0.3s ease;
-}
-
-.load-normal { background: var(--color-sage-dark); }
-.load-warning { background: var(--color-apricot-dark); }
-.load-overload { background: var(--color-rose-dark); }
 
 .empty-blockers {
   padding: 2.5rem 1rem;
