@@ -105,6 +105,7 @@ export interface CanvaSlideRegion {
 export interface CanvaHistoryRecord {
   timestamp: string;
   author: string;
+  mappedMemberId?: string;
   minute: number | null;
   highlights?: { page: number | null; label: string; visual?: true }[];
   visualScan?: { inspected: number[]; changed: number[]; reachedEnd: boolean };
@@ -126,6 +127,7 @@ export interface CanvaHistoryImport extends CanvaHistoryDraft {
 export interface SavedCanvaHistory extends CanvaHistoryImport {
   importedAt: string;
   importedByName: string | null;
+  canEditMappings?: boolean;
 }
 
 export interface MoruLinkRequest {

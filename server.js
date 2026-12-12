@@ -94,7 +94,7 @@ function sendJson(res, statusCode, data, headers = {}) {
     'Content-Type': 'application/json; charset=utf-8',
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-    'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
     ...headers
   });
   res.end(JSON.stringify(data));
@@ -503,7 +503,8 @@ async function handleRequest(req, res) {
 
   const moruContextRoute = pathname === '/api/moru/project-context' && method === 'POST';
   const moruGradeRoute = pathname === '/api/moru/conversation-grades';
-  const gradeRoute = ['GET', 'POST'].includes(method) && pathname.match(/^\/api\/projects\/([^/]+)\/(conversation-grades|moru-grades|canva-preview|canva-history)$/);
+  const gradeRoute = (['GET', 'POST'].includes(method) || (method === 'PATCH' && pathname.endsWith('/canva-history'))) &&
+    pathname.match(/^\/api\/projects\/([^/]+)\/(conversation-grades|moru-grades|canva-preview|canva-history)$/);
   if (moruContextRoute || moruGradeRoute || gradeRoute) {
     const headers = { 'Cache-Control': 'no-store' };
     const deadline = Date.now() + 55_000;
@@ -538,6 +539,9 @@ async function handleRequest(req, res) {
       if (gradeRoute[2] === 'canva-history') {
         if (method === 'POST') {
           await canvaHistory.saveCanvaHistory(projectId, user.id, await grades.readBody(req));
+          sendJson(res, 200, { success: true }, headers);
+        } else if (method === 'PATCH') {
+          await canvaHistory.updateCanvaRecordMappings(projectId, user.id, await grades.readBody(req));
           sendJson(res, 200, { success: true }, headers);
         } else {
           sendJson(res, 200, await canvaHistory.listCanvaHistory(projectId, user.id,
@@ -581,7 +585,7 @@ async function handleRequest(req, res) {
     res.writeHead(204, {
       'Access-Control-Allow-Origin': '*',
       'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-      'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+      'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
       'Access-Control-Allow-Credentials': 'true'
     });
     res.end();

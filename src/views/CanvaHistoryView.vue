@@ -29,11 +29,11 @@
           <p v-if="draftError" class="conversation-error" role="alert">{{ draftError }}</p>
         </section>
 
-        <form v-if="draft" class="settings-card card canva-history-card" @submit.prevent="save">
-          <h3>核對這批紀錄</h3>
+        <form v-if="draft" ref="mappingForm" class="settings-card card canva-history-card" @submit.prevent="save">
+          <h3>{{ editingMappings ? '補填這批紀錄的組員對應' : '核對這批紀錄' }}</h3>
           <p>Canva 設計 {{ draft.designId }} · {{ draft.records.length }} 筆{{ draft.reachedEnd ? '' : ' · 未讀到清單末尾' }}</p>
           <p class="conversation-note">版本時間、編輯者與已取得的亮點會分享給此專題組員，可用於 Canva 簡報評分。</p>
-          <div v-if="authors.length" class="canva-history-mappings">
+          <div v-if="authors.length && !editingMappings" class="canva-history-mappings">
             <label v-for="author in authors" :key="author" class="conversation-field">
               <span>{{ author }}</span>
               <select v-model="mapping[author]" class="form-select" :disabled="saving">
@@ -42,10 +42,23 @@
               </select>
             </label>
           </div>
-          <CanvaHistoryTimeline :records="draft.records" :members="project.members" :mappings="selectedMappings" />
+          <template v-if="unknownVersions.length">
+            <h4>逐筆對應未辨識編輯者</h4>
+            <p class="conversation-note">依 Canva 的版本時間和頁次確認是誰編輯。每筆可選不同組員。下次評分會採用儲存後的對應。</p>
+            <div class="canva-history-mappings">
+              <label v-for="{ record, index } in unknownVersions" :key="index" class="conversation-field">
+                <span>{{ record.timestamp }} · {{ record.changedPreview?.page ? `第 ${record.changedPreview.page} 頁` : '頁次未辨識' }} · 第 {{ index + 1 }} 筆</span>
+                <select v-model="recordMapping[index]" class="form-select" :disabled="saving">
+                  <option value="">未對應組員</option>
+                  <option v-for="member in project.members" :key="member.id" :value="member.id">{{ member.name }}</option>
+                </select>
+              </label>
+            </div>
+          </template>
+          <CanvaHistoryTimeline :records="mappedRecords" :members="project.members" :mappings="selectedMappings" />
           <div class="canva-history-actions">
-            <button type="submit" class="btn btn-primary" :disabled="saving">{{ saving ? '儲存中…' : '儲存到專題' }}</button>
-            <button type="button" class="btn btn-secondary" :disabled="saving" @click="discardDraft">取消匯入</button>
+            <button type="submit" class="btn btn-primary" :disabled="saving">{{ saving ? '儲存中…' : editingMappings ? '儲存組員對應' : '儲存到專題' }}</button>
+            <button type="button" class="btn btn-secondary" :disabled="saving" @click="discardDraft">取消</button>
           </div>
         </form>
 
@@ -57,6 +70,10 @@
             @toggle="($event.target as HTMLDetailsElement).open && loadContribution(snapshot.importId)">
             <summary>{{ new Date(snapshot.importedAt).toLocaleString('zh-TW') }} · {{ snapshot.importedByName || '原匯入者' }} · {{ snapshot.records.length }} 筆</summary>
             <p class="conversation-note">Canva 設計 {{ snapshot.designId }}{{ snapshot.reachedEnd ? '' : ' · 未讀到清單末尾' }}</p>
+            <button v-if="snapshot.canEditMappings && snapshot.records.some(record => !record.author)"
+              class="btn btn-secondary btn-sm" type="button" :disabled="!!draft || saving" @click="editRecordMappings(snapshot)">
+              對應未辨識編輯者
+            </button>
             <SlideGradeReport v-if="contributions[snapshot.importId]?.grade" :grade="contributions[snapshot.importId].grade!"
               :member-name="memberName" initially-open contributions-only />
             <p v-else-if="contributions[snapshot.importId]?.loading" class="conversation-note" role="status">正在載入組員成果。</p>
@@ -74,7 +91,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { api } from '../api';
 import AppIcon from '../components/common/AppIcon.vue';
@@ -94,6 +111,9 @@ const draft = ref<CanvaHistoryDraft | null>(null);
 const draftError = ref('');
 const notice = ref('');
 const mapping = ref<Record<string, string>>(Object.create(null));
+const recordMapping = ref<Record<number, string>>({});
+const editingMappings = ref(false);
+const mappingForm = ref<HTMLFormElement>();
 const saving = ref(false);
 const imports = ref<SavedCanvaHistory[]>([]);
 const loading = ref(false);
@@ -106,6 +126,9 @@ let acknowledgedId: string | null = null;
 const authors = computed(() => Array.from(new Set(draft.value?.records.map(record => record.author).filter(Boolean))));
 const selectedMappings = computed(() => authors.value
   .filter(author => mapping.value[author]).map(author => ({ author, memberId: mapping.value[author] })));
+const unknownVersions = computed(() => draft.value?.records.flatMap((record, index) => record.author.trim() ? [] : [{ record, index }]) ?? []);
+const mappedRecords = computed(() => draft.value?.records.map((record, index) =>
+  record.author.trim() ? record : { ...record, mappedMemberId: recordMapping.value[index] || undefined }) ?? []);
 const memberName = (id: string) => project.value?.members.find(member => member.id === id)?.name || '已離開的成員';
 
 async function loadContribution(importId: string) {
@@ -180,6 +203,8 @@ function validVisualScan(value: NonNullable<CanvaHistoryDraft['records'][number]
 
 function setDraft(value: CanvaHistoryDraft) {
   draft.value = value;
+  editingMappings.value = false;
+  recordMapping.value = Object.fromEntries(unknownVersions.value.map(({ index }) => [index, '']));
   mapping.value = Object.create(null);
   for (const author of authors.value) {
     const matches = project.value?.members.filter(member => member.name.trim() === author) ?? [];
@@ -187,6 +212,17 @@ function setDraft(value: CanvaHistoryDraft) {
   }
   draftError.value = '';
   notice.value = '已收到紀錄，請核對編輯者和對應組員。';
+}
+
+async function editRecordMappings(snapshot: SavedCanvaHistory) {
+  setDraft(snapshot);
+  editingMappings.value = true;
+  mapping.value = Object.assign(Object.create(null), Object.fromEntries(snapshot.mappings.map(item => [item.author, item.memberId])));
+  recordMapping.value = Object.fromEntries(unknownVersions.value.map(({ record, index }) => [
+    index, project.value?.members.some(member => member.id === record.mappedMemberId) ? record.mappedMemberId! : ''
+  ]));
+  await nextTick();
+  mappingForm.value?.querySelector('select')?.focus();
 }
 
 function receiveDraft(event: MessageEvent) {
@@ -231,6 +267,8 @@ async function readFile(event: Event) {
 function discardDraft() {
   draft.value = null;
   mapping.value = Object.create(null);
+  recordMapping.value = {};
+  editingMappings.value = false;
   draftError.value = '';
   notice.value = '';
 }
@@ -258,7 +296,15 @@ async function save() {
   saving.value = true;
   draftError.value = '';
   try {
-    await api.saveCanvaHistory(target, { ...draft.value, mappings: selectedMappings.value });
+    if (editingMappings.value) {
+      const changes = unknownVersions.value.flatMap(({ record, index }) => {
+        const memberId = recordMapping.value[index] || '';
+        return memberId === (record.mappedMemberId || '') ? [] : [{ recordIndex: index, memberId }];
+      });
+      if (changes.length) await api.updateCanvaRecordMappings(target, draft.value.importId, changes);
+    } else {
+      await api.saveCanvaHistory(target, { ...draft.value, records: mappedRecords.value, mappings: selectedMappings.value });
+    }
     if (target !== projectId.value) return;
     discardDraft();
     notice.value = '版本紀錄已儲存到專題。';

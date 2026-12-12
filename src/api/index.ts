@@ -181,6 +181,12 @@ class ApiClient {
     });
   }
 
+  updateCanvaRecordMappings(projectId: string, importId: string, changes: { recordIndex: number; memberId: string }[]) {
+    return this.request<{ success: boolean }>(`/api/projects/${encodeURIComponent(projectId)}/canva-history`, {
+      method: 'PATCH', body: JSON.stringify({ importId, changes })
+    });
+  }
+
   getConversationGrades(projectId: string, cursor: string | null = null, taskId?: string, projectOnly = false, canvaImportId?: string) {
     const params = new URLSearchParams();
     if (cursor !== null) params.set('before', cursor);

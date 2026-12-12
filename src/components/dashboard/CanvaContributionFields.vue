@@ -138,7 +138,7 @@ const versions = computed(() => {
   const mappings = new Map(snapshot.mappings.map(item => [item.author, item.memberId]));
   const names = new Map(props.project.members.map(member => [member.id, member.name]));
   return snapshot.records.flatMap((record, recordIndex) => {
-    const memberId = mappings.get(record.author);
+    const memberId = record.mappedMemberId || mappings.get(record.author);
     const memberName = memberId && names.get(memberId);
     return memberName ? [{ recordIndex, timestamp: record.timestamp, memberName, previous: previousVersion(recordIndex) }] : [];
   });
@@ -148,7 +148,9 @@ const pageAttributions = computed(() => {
   if (!snapshot) return [];
   const activeMembers = new Set(props.project.members.map(member => member.id));
   const mapped = new Map(snapshot.mappings.filter(item => activeMembers.has(item.memberId)).map(item => [item.author, item.memberId]));
-  return canvaPageAttributions(snapshot.records, mapped);
+  return canvaPageAttributions(snapshot.records.map(record => ({
+    ...record, mappedMemberId: record.mappedMemberId && activeMembers.has(record.mappedMemberId) ? record.mappedMemberId : undefined
+  })), mapped);
 });
 const backgroundCandidates = computed(() => canvaBackgroundCandidates(pageAttributions.value));
 const availableHighlights = computed(() => {

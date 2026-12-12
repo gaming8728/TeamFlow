@@ -2,13 +2,13 @@ export function canvaPageAttributions(records, memberIds) {
   const pages = new Map();
   const creators = new Map();
   // Imports follow Canva's newest-first history. Use the first creation from the oldest end.
-  for (const { author, timestamp, changedPreview } of [...records].reverse()) {
+  for (const { author, timestamp, changedPreview, mappedMemberId } of [...records].reverse()) {
     if (!changedPreview || changedPreview.page === null || changedPreview.hasHighlight ||
         timestamp === '目前版本' || creators.has(changedPreview.page)) continue;
-    creators.set(changedPreview.page, { author, timestamp, memberId: memberIds.get(author) || null });
+    creators.set(changedPreview.page, { author, timestamp, memberId: mappedMemberId || memberIds.get(author) || null });
     pages.set(changedPreview.page, new Map());
   }
-  for (const { author, timestamp, changedPreview } of records) {
+  for (const { author, timestamp, changedPreview, mappedMemberId } of records) {
     if (!changedPreview?.hasHighlight || changedPreview.page === null) continue;
     const { page, regions = [] } = changedPreview;
     let editors = pages.get(page);
@@ -16,7 +16,7 @@ export function canvaPageAttributions(records, memberIds) {
       editors = new Map();
       pages.set(page, editors);
     }
-    const memberId = memberIds.get(author) || null;
+    const memberId = mappedMemberId || memberIds.get(author) || null;
     const key = memberId ? `member:${memberId}` : `author:${author}`;
     let editor = editors.get(key);
     if (!editor) {

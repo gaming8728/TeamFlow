@@ -84,9 +84,9 @@ test('Direct Gemini grading through TeamFlow HTTP routes and libSQL', async t =>
   const legacyPath = '/api/projects/' + projectId + '/moru-grades';
   const contextPath = '/api/moru/project-context';
   const contextBody = { projectId, memberId, taskId };
-  function call(path, token, body) {
+  function call(path, token, body, method = body === undefined ? 'GET' : 'POST') {
     return fetch(teamflowUrl + path, {
-      method: body === undefined ? 'GET' : 'POST',
+      method,
       headers: {
         ...(token ? { Authorization: 'Bearer ' + token } : {}),
         ...(body === undefined ? {} : { 'Content-Type': 'application/json' })
@@ -169,6 +169,18 @@ test('Direct Gemini grading through TeamFlow HTTP routes and libSQL', async t =>
     assert.deepEqual(imports[0].records, [row, previous]);
     assert.deepEqual(imports[0].mappings, snapshot.mappings);
     assert.equal((await call(otherEndpoint, memberId)).status, 403);
+    const unknown = { ...snapshot, importId: randomUUID(), designId: 'DAUnknown',
+      records: [{ ...row, author: '', mappedMemberId: memberId }, { ...previous, author: '' }], mappings: [] };
+    assert.equal((await call(endpoint, memberId, { ...unknown,
+      records: [{ ...unknown.records[0], mappedMemberId: 'outside-project' }] })).status, 400);
+    assert.equal((await call(endpoint, memberId, unknown)).status, 200);
+    const patch = { importId: unknown.importId, changes: [{ recordIndex: 1, memberId: peerId }] };
+    assert.equal((await call(endpoint, peerId, patch, 'PATCH')).status, 403);
+    assert.equal((await call(endpoint, leaderId, { ...patch, changes: [{ recordIndex: 0, memberId: 'outside-project' }] }, 'PATCH')).status, 409);
+    assert.equal((await call(endpoint, leaderId, patch, 'PATCH')).status, 200);
+    const updated = (await (await call(endpoint + '?designId=DAUnknown', memberId)).json()).imports[0];
+    assert.equal(updated.canEditMappings, true);
+    assert.deepEqual(updated.records.map(record => [record.author, record.mappedMemberId]), [['', memberId], ['', peerId]]);
   });
 
   await t.test('authenticates the callback and limits its response to current project context', async () => {
@@ -719,24 +731,25 @@ test('Direct Gemini grading through TeamFlow HTTP routes and libSQL', async t =>
       changedPreview: { page, hasHighlight: false, regions: [] }
     });
     const creations = {
-      ...scanned, importId: randomUUID(),
+      ...scanned, importId: randomUUID(), mappings: [scanned.mappings[1]],
       records: [
         noHighlightRow(scanned.mappings[1].author, null, 3),
         scanRow(scanned.mappings[1].author, 6, 2, right),
         noHighlightRow(scanned.mappings[1].author, 5, 2),
         noHighlightRow(scanned.mappings[1].author, 4, null),
         noHighlightRow(scanned.mappings[1].author, 3, 1),
-        noHighlightRow(scanned.mappings[0].author, 2, 2)
+        { ...noHighlightRow('', 2, 2), mappedMemberId: memberId }
       ]
     };
     assert.equal((await call(importsPath, leaderId, creations)).status, 200);
     const created = await send('canva', { shareUrl: canvaUrl,
-      canvaContribution: { importId: creations.importId, includeHighlights: true, changes: [] } });
+      canvaContribution: { importId: creations.importId, includeHighlights: true, changes: [{ recordIndex: 5, page: 2, description: '建立訪談投影片。' }] } });
     const createdGrade = await created.json();
     assert.equal(created.status, 200, createdGrade.error);
     const creator = createdGrade.contributionReport.members.find(member => member.memberId === memberId);
-    assert.deepEqual(creator.changes.map(({ page, source, modifiedByOthers }) => [page, source, modifiedByOthers]), [[2, 'creation', true]]);
-    assert.equal(creator.score, null);
+    assert.deepEqual(creator.changes.map(({ page, source, modifiedByOthers }) => [page, source, modifiedByOthers]),
+      [[2, undefined, undefined], [2, 'creation', true]]);
+    assert.equal(creator.score, 87);
     const editor = createdGrade.contributionReport.members.find(member => member.memberId === peerId);
     assert.equal(editor.score, 87);
     assert.deepEqual(editor.changes.map(({ page, source }) => [page, source]), [[1, 'creation'], [2, 'scan']]);

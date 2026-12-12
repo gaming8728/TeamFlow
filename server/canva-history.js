@@ -53,6 +53,8 @@ function readSnapshot(body) {
   for (const row of body.records) {
     const timestamp = field(row?.timestamp, 120);
     const author = field(row?.author, 160);
+    const mappedMemberId = row?.mappedMemberId === undefined ? undefined : field(row.mappedMemberId, 128);
+    if (mappedMemberId !== undefined && (author || !mappedMemberId)) throw invalidImport();
     const minute = row?.minute;
     if (!timestamp || (minute !== null && (!Number.isSafeInteger(minute) || Math.abs(minute) > 200_000_000))) {
       throw invalidImport();
@@ -92,7 +94,8 @@ function readSnapshot(body) {
         ...(preview.matchedThumbnail ? { matchedThumbnail: true } : {}),
         ...(regions ? { regions: regions.map(({ left, top, right, bottom }) => ({ left, top, right, bottom })) } : {}) };
     }
-    records.push({ timestamp, author, minute, ...(highlights ? { highlights } : {}), ...(visualScan ? { visualScan } : {}),
+    records.push({ timestamp, author, minute, ...(mappedMemberId ? { mappedMemberId } : {}),
+      ...(highlights ? { highlights } : {}), ...(visualScan ? { visualScan } : {}),
       ...(changedPreview ? { changedPreview } : {}) });
   }
   const authors = new Set(records.map(record => record.author));
@@ -114,18 +117,21 @@ async function listCanvaHistory(projectId, userId, before, designId = null) {
   if (designId !== null && !DESIGN_ID.test(designId)) throw invalidImport();
   await initSchema();
   const rows = await db.prepare(`
-    SELECT h.rowid AS cursor, h.snapshot_json, h.imported_at, u.name AS imported_by_name
+    SELECT h.rowid AS cursor, h.snapshot_json, h.imported_at, u.name AS imported_by_name,
+      h.member_id = ? OR p.created_by = pm.user_id AS can_edit_mappings
     FROM canva_history_imports h
     LEFT JOIN users u ON u.id = h.member_id
+    JOIN projects p ON p.id = h.project_id
+    JOIN project_members pm ON pm.project_id = h.project_id AND pm.user_id = ?
     WHERE h.project_id = ? AND (? IS NULL OR h.rowid < ?)
       AND (? IS NULL OR json_extract(h.snapshot_json, '$.designId') = ?)
-      AND EXISTS (SELECT 1 FROM project_members WHERE project_id = h.project_id AND user_id = ?)
     ORDER BY h.rowid DESC LIMIT ?
-  `).all(projectId, before, before === null ? null : Number(before), designId, designId, userId, RECENT_LIMIT + 1);
+  `).all(userId, userId, projectId, before, before === null ? null : Number(before), designId, designId, RECENT_LIMIT + 1);
   const page = rows.slice(0, RECENT_LIMIT);
   return {
     imports: page.map(row => ({
-      ...JSON.parse(row.snapshot_json), importedAt: row.imported_at, importedByName: row.imported_by_name
+      ...JSON.parse(row.snapshot_json), importedAt: row.imported_at, importedByName: row.imported_by_name,
+      canEditMappings: Boolean(row.can_edit_mappings)
     })),
     nextCursor: rows.length > RECENT_LIMIT ? String(page.at(-1).cursor) : null
   };
@@ -146,6 +152,7 @@ async function readContributionEvidence(projectId, designId, { importId, changes
   const members = await db.prepare('SELECT user_id FROM project_members WHERE project_id = ?').all(projectId);
   const byMember = new Map(members.map(({ user_id }) => [user_id, { memberId: user_id, changes: [] }]));
   const mappings = new Map(snapshot.mappings.map(({ author, memberId }) => [author, byMember.get(memberId)]));
+  const memberForRecord = record => record && (record.mappedMemberId ? byMember.get(record.mappedMemberId) : mappings.get(record.author));
   const seen = new Set();
   let comparisonCount = 0;
   for (const change of changes) {
@@ -153,7 +160,7 @@ async function readContributionEvidence(projectId, designId, { importId, changes
     const text = change?.description;
     const description = field(typeof text === 'string' ? text.replace(/[\r\n\t]/g, ' ') : text, 240);
     const record = Number.isInteger(recordIndex) && snapshot.records[recordIndex];
-    const member = record?.author && mappings.get(record.author);
+    const member = memberForRecord(record);
     const key = JSON.stringify([recordIndex, page, change?.comparison === undefined ? description : null]);
     if (!member || !Number.isSafeInteger(page) || page < 1 || page > 1000 ||
         (!description && change?.comparison === undefined) || seen.has(key)) {
@@ -182,7 +189,9 @@ async function readContributionEvidence(projectId, designId, { importId, changes
     const byUser = new Map();
     const { canvaPageAttributions, canvaBackgroundCandidates, canvaContentAttributions } = await import('../src/utils/canva-attribution.mjs');
     const memberIds = new Map([...mappings].flatMap(([author, member]) => member ? [[author, member.memberId]] : []));
-    const pages = canvaPageAttributions(snapshot.records, memberIds);
+    const pages = canvaPageAttributions(snapshot.records.map(record => ({
+      ...record, mappedMemberId: memberForRecord(record)?.memberId
+    })), memberIds);
     const candidates = canvaBackgroundCandidates(pages);
     const eligible = new Set(candidates.map(candidate => candidate.memberId));
     const decisions = new Map();
@@ -224,8 +233,9 @@ async function readContributionEvidence(projectId, designId, { importId, changes
         byUser.set(member, items);
       }
     }
-    for (const { author, timestamp, highlights } of snapshot.records) {
-      const member = mappings.get(author);
+    for (const record of snapshot.records) {
+      const { timestamp, highlights } = record;
+      const member = memberForRecord(record);
       if (!member || !highlights?.length) continue;
       let items = byUser.get(member);
       if (!items) {
@@ -273,7 +283,8 @@ async function saveCanvaHistory(projectId, userId, body) {
       )
     ON CONFLICT (project_id, import_id) DO NOTHING
   `).run(projectId, snapshot.importId, userId, JSON.stringify(snapshot), new Date().toISOString(),
-    projectId, userId, JSON.stringify(snapshot.mappings), projectId);
+    projectId, userId, JSON.stringify([...snapshot.mappings, ...snapshot.records.filter(record => record.mappedMemberId)
+      .map(record => ({ memberId: record.mappedMemberId }))]), projectId);
   if (saved.changes) return;
   const membership = await db.prepare('SELECT 1 FROM project_members WHERE project_id = ? AND user_id = ?').get(projectId, userId);
   if (!membership) throw accessDenied();
@@ -284,4 +295,47 @@ async function saveCanvaHistory(projectId, userId, body) {
   throw new CanvaHistoryError(400, '指定的組員已不在專題中，請重新選擇。');
 }
 
-module.exports = { CanvaHistoryError, listCanvaHistory, saveCanvaHistory, readContributionEvidence };
+async function updateCanvaRecordMappings(projectId, userId, body) {
+  const { importId, changes } = body || {};
+  if (typeof importId !== 'string' || !IMPORT_ID.test(importId) ||
+      !Array.isArray(changes) || !changes.length || changes.length > 1000) throw invalidImport();
+  await initSchema();
+  const row = await db.prepare(`
+    SELECT h.snapshot_json FROM canva_history_imports h
+    JOIN projects p ON p.id = h.project_id
+    JOIN project_members pm ON pm.project_id = h.project_id AND pm.user_id = ?
+    WHERE h.project_id = ? AND h.import_id = ? AND (h.member_id = pm.user_id OR p.created_by = pm.user_id)
+  `).get(userId, projectId, importId);
+  if (!row) throw accessDenied();
+  const snapshot = JSON.parse(row.snapshot_json);
+  const seen = new Set();
+  const selected = [];
+  for (const change of changes) {
+    const { recordIndex } = change || {};
+    const record = Number.isInteger(recordIndex) && snapshot.records[recordIndex];
+    if (!record || record.author || seen.has(recordIndex)) throw invalidImport();
+    seen.add(recordIndex);
+    const memberId = field(change.memberId, 128);
+    if (memberId) {
+      record.mappedMemberId = memberId;
+      selected.push(memberId);
+    } else {
+      delete record.mappedMemberId;
+    }
+  }
+  const saved = await db.prepare(`
+    UPDATE canva_history_imports SET snapshot_json = ?
+    WHERE project_id = ? AND import_id = ? AND snapshot_json = ?
+      AND EXISTS (SELECT 1 FROM project_members WHERE project_id = ? AND user_id = ?
+        AND (canva_history_imports.member_id = user_id OR EXISTS (
+          SELECT 1 FROM projects p WHERE p.id = canva_history_imports.project_id AND p.created_by = user_id
+        )))
+      AND NOT EXISTS (
+        SELECT 1 FROM json_each(?) AS selected
+        WHERE NOT EXISTS (SELECT 1 FROM project_members WHERE project_id = ? AND user_id = selected.value)
+      )
+  `).run(JSON.stringify(snapshot), projectId, importId, row.snapshot_json, projectId, userId, JSON.stringify(selected), projectId);
+  if (!saved.changes) throw new CanvaHistoryError(409, '版本紀錄或專題組員已變動，請重新載入後再對應。');
+}
+
+module.exports = { CanvaHistoryError, listCanvaHistory, saveCanvaHistory, readContributionEvidence, updateCanvaRecordMappings };
