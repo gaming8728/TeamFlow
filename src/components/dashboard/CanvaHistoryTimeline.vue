@@ -1,7 +1,8 @@
 <template>
   <section v-if="hasHighlightScan" class="canva-history-highlight-summary">
     <h4>依編輯者整理的變更亮點</h4>
-    <p class="conversation-note">{{ recordsWithHighlights }} / {{ records.length }} 筆版本取得亮點。其餘版本尚無可讀的亮點證據。</p>
+    <p v-if="recordsWithHighlights" class="conversation-note">{{ recordsWithHighlights }} / {{ records.length }} 筆版本取得亮點。其餘版本尚無可讀的亮點證據。</p>
+    <p v-else class="conversation-note">這批版本的亮點未能讀取。可在 Canva 開啟顯示變更後重新同步，或在任務評分中比較前後截圖。</p>
     <details v-for="[author, items] in highlightsByAuthor" :key="author">
       <summary>{{ memberLabel(author) }} · {{ items.length }} 項亮點</summary>
       <ul>

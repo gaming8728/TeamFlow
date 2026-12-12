@@ -8,10 +8,11 @@ function syncCanvaHistory(importPage) {
   const destination = new URL(importPage);
   const datePattern = /(?:\d{4}[-/.年]\s*\d{1,2}[-/.月]\s*\d{1,2}日?|\d{1,2}月\s*\d{1,2}日|今天|昨天|today|yesterday|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2})[^\n]{0,22}?(?:(?:上午|下午)\s*)?\d{1,2}:\d{2}(?:\s*[AP]M)?/i;
   const rowSelector = '[role="option"],[role="listitem"],[role="row"],li,button,[role="button"]';
-  const selectedVersion = '[aria-selected="true"],[aria-current="true"],[aria-current="version"],[aria-pressed="true"],[data-state="selected"]';
-  const changeMarkers = '[data-change-highlight],[data-highlighted-change],[data-version-change],[aria-label],[title]';
-  const changeLabel = /^(?:changed (?:object|element|text|image|page)|(?:added|removed|modified) (?:object|element|text|image|page)|change highlight|修改物件|修改的物件|已(?:新增|移除|刪除|修改)的?(?:物件|元素|文字|圖片|頁面)|變更亮點)(?:$|[:：，,\s])/i;
-  const toggleLabel = /^(?:highlight changes|show changes|顯示變更(?:亮點)?|亮點變更|變更亮點|醒目提示變更|突出顯示變更)$/i;
+  const selectedVersion = '[aria-selected="true"],[aria-current]:not([aria-current="false"]),[aria-pressed="true"],[data-selected="true"],[data-state="selected"],[data-state="active"]';
+  const markerAttributes = ['data-change-highlight', 'data-highlighted-change', 'data-version-change', 'data-change-type'];
+  const changeMarkers = markerAttributes.map(attribute => `[${attribute}]`).join(',') + ',[aria-label],[title],svg title';
+  const changeLabel = /^(?:(?:changed|edited|added|removed|modified) (?:object|element|text|image|page|slide)|change highlight|修改物件|修改的物件|(?:已)?(?:新增|移除|刪除|修改|變更)的?(?:物件|元素|文字|圖片|頁面)|變更亮點)(?:$|[:：，,\s])/i;
+  const toggleLabel = /^(?:highlight changes|show changes|顯示變更(?:亮點)?|亮點變更|變更亮點|修改物件亮點|醒目提示變更|突出顯示變更)$/i;
   const delay = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
   const normalize = value => (value || '').replace(/\s+/g, ' ').trim();
   const visible = element => Boolean(element?.getClientRects().length)
@@ -36,6 +37,7 @@ function syncCanvaHistory(importPage) {
   document.body.append(panel);
   let closed = false;
   let cancelSelection = null;
+  let outlineSample = null;
   const stop = () => {
     closed = true;
     cancelSelection?.();
@@ -104,67 +106,125 @@ function syncCanvaHistory(importPage) {
 
   const recordKey = record => JSON.stringify([record.timestamp, record.author, record.minute]);
 
+  const pageSelector = '[data-page-number],[data-slide-number],[data-page-index],[data-slide-index],[aria-label*="page" i],[aria-label*="slide" i],[aria-label*="第"]';
+
+  function pageNumber(node) {
+    for (let pageNode = node.closest(pageSelector); pageNode; pageNode = pageNode.parentElement?.closest(pageSelector)) {
+      const direct = pageNode.getAttribute('data-page-number') || pageNode.getAttribute('data-slide-number') ||
+        pageNode.getAttribute('aria-label')?.match(/(?:第\s*(\d+)\s*[頁页張张]|(?:slide|page)\s+(\d+))/i)?.slice(1).find(Boolean);
+      const index = pageNode.getAttribute('data-page-index') ?? pageNode.getAttribute('data-slide-index');
+      const number = direct ? Number(direct) : index !== null && /^\d+$/.test(index) ? Number(index) + 1 : 0;
+      if (Number.isInteger(number) && number >= 1 && number <= 1000) return number;
+    }
+    return null;
+  }
+
+  function outlineStyle(node) {
+    if (node.matches('canvas')) return null;
+    const style = getComputedStyle(node);
+    if (node instanceof SVGElement && style.stroke !== 'none' && parseFloat(style.strokeWidth) > 0) return ['stroke', style.stroke, style.strokeWidth];
+    if (style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0) return ['outline', style.outlineColor, style.outlineWidth];
+    if (style.borderTopStyle !== 'none' && parseFloat(style.borderTopWidth) > 0) return ['border', style.borderTopColor, style.borderTopWidth];
+    return null;
+  }
+
   function highlightedObjects(scope) {
     const found = new Map();
-    for (const node of document.querySelectorAll(changeMarkers)) {
-      if (scope.contains(node) || panel.contains(node) || !visible(node) ||
-          node.closest('button,a,[role="button"],[role="switch"],[role="menu"],[role="tooltip"]')) continue;
-      const label = normalize(node.getAttribute('aria-label') || node.getAttribute('title'));
-      const marker = ['data-change-highlight', 'data-highlighted-change', 'data-version-change']
-        .some(attribute => node.hasAttribute(attribute) && node.getAttribute(attribute) !== 'false');
-      if (!marker && !changeLabel.test(label)) continue;
-      const pageNode = node.closest('[data-page-number],[data-slide-number],[aria-label*="page" i],[aria-label*="slide" i],[aria-label*="第"]');
-      const pageText = pageNode?.getAttribute('aria-label') || '';
-      const number = Number(pageNode?.getAttribute('data-page-number') || pageNode?.getAttribute('data-slide-number') ||
-        pageText.match(/(?:頁|第|slide|page)\s*(\d+)/i)?.[1]);
-      const page = Number.isInteger(number) && number >= 1 && number <= 1000 ? number : null;
+    const nodes = document.querySelectorAll(outlineSample ? `${changeMarkers},${CSS.escape(outlineSample.tag)}` : changeMarkers);
+    for (const entry of nodes) {
+      const node = entry.localName === 'title' ? entry.parentElement : entry;
+      if (!node || scope.contains(node) || panel.contains(node) ||
+          node.closest('[role="switch"],[role="menu"],[role="tooltip"]')) continue;
+      const label = normalize(node.getAttribute('aria-label') || node.getAttribute('title') || node.querySelector(':scope > title')?.textContent);
+      const marker = markerAttributes.some(attribute => {
+        const value = node.getAttribute(attribute);
+        return value !== null && !/^(?:false|none|unchanged)$/i.test(value);
+      });
+      const potentialSample = outlineSample?.tag === node.localName && node.parentElement &&
+        (node.parentElement.localName === outlineSample.parentTag) && pageNumber(node) !== null;
+      if (!marker && !changeLabel.test(label) && !potentialSample) continue;
+      if (!visible(node)) continue;
+      const sampled = potentialSample && JSON.stringify(outlineStyle(node)) === outlineSample.style;
+      if (!marker && !changeLabel.test(label) && !sampled) continue;
+      const page = pageNumber(node);
       const explicit = normalize(node.getAttribute('data-object-label') || node.getAttribute('data-change-label'));
-      const description = (explicit || label.replace(changeLabel, '').replace(/^[:：，,\s]+/, '') ||
-        normalize(node.querySelector('title')?.textContent || (marker ? node.innerText : ''))).slice(0, 120);
+      const description = normalize(explicit || (changeLabel.test(label) ? label.replace(changeLabel, '') :
+        (marker || sampled) && page !== null && !/^(?:第\s*\d+|(?:slide|page)\s+\d+)/i.test(label) ? label : '') ||
+        (!(node.matches('button,a,[role="button"]')) && (marker || sampled) ? normalize(node.innerText || '') : '')).slice(0, 120);
       if (!description && page === null) continue;
       const item = { page, label: description };
-      found.set(JSON.stringify(item), item);
+      found.set(JSON.stringify(item), { item, node });
       if (found.size >= 12) break;
     }
     return [...found.values()];
   }
 
   function enableHighlights(scope) {
-    const toggles = [...document.querySelectorAll('[role="switch"],input[type="checkbox"],button[aria-pressed]')].filter(node =>
+    const toggles = [...document.querySelectorAll('[role="switch"],[role="checkbox"],input[type="checkbox"],button[aria-pressed]')].filter(node =>
       visible(node) && !panel.contains(node) && toggleLabel.test(normalize(node.getAttribute('aria-label') ||
+        node.getAttribute('aria-labelledby')?.split(/\s+/).map(id => document.getElementById(id)?.textContent || '').join(' ') ||
         [...(node.labels || [])].map(label => textOf(label)).join(' ') || textOf(node))));
     const local = toggles.filter(node => scope.contains(node));
     const toggle = local.length === 1 ? local[0] : toggles.length === 1 ? toggles[0] : null;
     if (!toggle) return;
     if (toggle.getAttribute('aria-checked') === 'false' || toggle.getAttribute('aria-pressed') === 'false' ||
         (toggle instanceof HTMLInputElement && !toggle.checked)) toggle.click();
+    return true;
   }
 
-  async function readVersion(scope, row, record, interrupted, versionList) {
+  async function readVersion(scope, row, interrupted, versionList) {
     const action = row.matches('button,[role="option"],[role="button"]') ? row
-      : row.querySelector('button:has(time),[role="button"]:has(time),[role="option"]');
+      : [...row.querySelectorAll('button,[role="button"],[role="option"]')].find(control =>
+        datePattern.test(control.getAttribute('aria-label') || textOf(control)));
     if (!(action instanceof HTMLElement) || !action.isConnected || !scope.contains(action) ||
         action.matches('[disabled],[aria-disabled="true"],[aria-haspopup],button[type="submit"]') ||
         (action instanceof HTMLButtonElement && action.form && action.type === 'submit') ||
         /restore|恢復|還原|復原|make a copy|建立副本/i.test(action.getAttribute('aria-label') || action.getAttribute('title') || '')) return [];
     const wasSelected = row.matches(selectedVersion) || action.matches(selectedVersion);
-    const original = JSON.stringify(highlightedObjects(versionList));
-    action.click();
+    const baseline = highlightedObjects(versionList);
+    const signatureOf = matches => JSON.stringify(matches.map(match => match.item));
+    const original = signatureOf(baseline);
+    const previousNodes = new Set(baseline.map(match => match.node));
+    let revision = 0;
+    let observedRevision = -1;
+    let latest = baseline;
     let settled = '';
-    for (let attempt = 0; attempt < 10 && !interrupted() && scope.isConnected; attempt++) {
-      await delay(attempt ? 150 : 300);
-      if (interrupted() || !scope.isConnected) break;
-      const currentRow = collect(versionList).find(([, item]) => recordKey(item) === recordKey(record))?.[0];
-      const selectedAction = currentRow?.querySelector('button:has(time),[role="button"]:has(time),[role="option"]');
-      const confirmed = currentRow?.matches(selectedVersion) || selectedAction?.matches(selectedVersion);
-      const items = highlightedObjects(versionList);
-      const signature = JSON.stringify(items);
-      if (confirmed && items.length && (wasSelected || signature !== original)) {
-        if (signature === settled) return items;
-        settled = signature;
-      } else {
-        settled = '';
+    let settledAt = 0;
+    const watcher = new MutationObserver(changes => {
+      if (changes.some(change => !panel.contains(change.target))) revision++;
+    });
+    watcher.observe(document.body, {
+      subtree: true, childList: true, characterData: true, attributes: true,
+      attributeFilter: ['class', 'style', 'hidden', 'aria-hidden', 'aria-label', 'aria-selected', 'aria-current', 'title',
+        'aria-busy', 'data-state', 'data-selected', 'stroke', ...markerAttributes]
+    });
+    const started = performance.now();
+    try {
+      if (!wasSelected) action.click();
+      while (!interrupted() && scope.isConnected && performance.now() - started < 900) {
+        await delay(55);
+        if (interrupted() || !scope.isConnected) break;
+        if (revision !== observedRevision) {
+          latest = highlightedObjects(versionList);
+          observedRevision = revision;
+        }
+        const signature = signatureOf(latest);
+        const changed = signature !== original;
+        const selected = (row.isConnected && row.matches(selectedVersion)) || (action.isConnected && action.matches(selectedVersion));
+        const freshNodes = latest.some(match => !previousNodes.has(match.node));
+        // Some versions redraw the preview without setting aria-selected on the list entry.
+        if (latest.length && (wasSelected || (selected && (changed || freshNodes)) || (changed && revision > 0))) {
+          if (signature === settled && performance.now() - settledAt >= 75) return latest.map(match => match.item);
+          if (signature !== settled) {
+            settled = signature;
+            settledAt = performance.now();
+          }
+        } else {
+          settled = '';
+        }
       }
+    } finally {
+      watcher.disconnect();
     }
     return [];
   }
@@ -222,20 +282,60 @@ function syncCanvaHistory(importPage) {
     };
   }
 
-  async function scan(scope, prior = null) {
+  function chooseOutline(scope, snapshot) {
+    status.textContent = '請先在 Canva 開啟一筆有變更的版本並打開「顯示變更」，再直接點投影片上的亮點外框。';
+    const pick = event => {
+      if (panel.contains(event.target)) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      const list = scrollBox(scope) || scope;
+      const { clientX: x, clientY: y } = event;
+      const nearEdge = node => {
+        const box = node.getBoundingClientRect();
+        const tolerance = 6;
+        return box.width > 0 && box.height > 0 && x >= box.left - tolerance && x <= box.right + tolerance &&
+          y >= box.top - tolerance && y <= box.bottom + tolerance &&
+          Math.min(Math.abs(x - box.left), Math.abs(x - box.right), Math.abs(y - box.top), Math.abs(y - box.bottom)) <= tolerance;
+      };
+      const targets = document.elementsFromPoint(x, y);
+      const overlays = [...document.querySelectorAll('svg rect,svg path,svg polygon,[style*="outline"],[style*="border"]')]
+        .filter(node => !targets.includes(node) && nearEdge(node));
+      const candidates = [...overlays, ...targets];
+      for (const node of candidates) {
+        if (list.contains(node) || panel.contains(node) || !node.parentElement || pageNumber(node) === null) continue;
+        if (!visible(node) || !nearEdge(node)) continue;
+        const style = outlineStyle(node);
+        if (!style) continue;
+        outlineSample = { tag: node.localName, parentTag: node.parentElement.localName, style: JSON.stringify(style) };
+        cancelSelection();
+        void scan(scope, snapshot);
+        return;
+      }
+      status.textContent = '這個位置沒有可辨識的亮點外框。請點亮點邊線；若亮點畫在 Canva 畫布內，可回任務使用「比較前後截圖」。';
+    };
+    document.addEventListener('click', pick, true);
+    cancelSelection = () => {
+      document.removeEventListener('click', pick, true);
+      cancelSelection = null;
+    };
+  }
+
+  async function scan(scope, prior = null, stopIfUnsupported = true) {
     const includeHighlights = Boolean(prior);
     actions.replaceChildren();
     let finish = false;
+    let unsupported = false;
+    let attempts = 0;
     button(includeHighlights ? '停止並保留目前結果' : '取消', includeHighlights ? () => { finish = true; } : stop);
     const scroller = scrollBox(scope);
     const original = scroller?.scrollTop;
     const records = new Map(prior?.records.map(record => [recordKey(record), record]));
-    let highlighted = 0;
+    let highlighted = prior?.records.filter(record => record.highlights?.length).length || 0;
     const encoder = new TextEncoder();
     let payloadBytes = encoder.encode(JSON.stringify(prior?.records || [])).length;
     const versionList = scroller || scope;
     const interrupted = () => closed || finish;
-    if (includeHighlights) enableHighlights(scope);
+    const toggleDetected = includeHighlights && enableHighlights(scope);
     const capture = async () => {
       for (const [row, record] of collect(scroller || scope)) {
         const key = recordKey(record);
@@ -248,12 +348,18 @@ function syncCanvaHistory(importPage) {
         const saved = records.get(key);
         if (includeHighlights && saved.highlights === undefined && row.isConnected && !interrupted()) {
           status.textContent = `正在預覽 ${saved.timestamp}，已取得 ${highlighted} 筆版本的亮點…`;
-          const items = await readVersion(scope, row, saved, interrupted, versionList);
+          const items = await readVersion(scope, row, interrupted, versionList);
+          attempts++;
           const bytes = encoder.encode(JSON.stringify(items)).length + 14;
           if (!interrupted() && payloadBytes + bytes < 210 * 1024) {
             saved.highlights = items;
             payloadBytes += bytes;
             if (items.length) highlighted++;
+          }
+          if (stopIfUnsupported && attempts >= 4 && !highlighted) {
+            unsupported = true;
+            finish = true;
+            break;
           }
         }
       }
@@ -299,9 +405,22 @@ function syncCanvaHistory(importPage) {
       version: 1, importId: crypto.randomUUID(), designId: design[1],
       reachedEnd: Boolean(prior?.reachedEnd || reachedEnd), records: Array.from(records.values())
     };
-    status.textContent = `讀到 ${records.size} 筆版本。${includeHighlights ? `其中 ${highlighted} 筆取得亮點，其餘尚無亮點證據。` : ''}${snapshot.reachedEnd ? '' : '清單尚未讀到末尾。'}傳送後可在 TeamFlow 核對並儲存。`;
+    status.textContent = `讀到 ${records.size} 筆版本。${snapshot.reachedEnd ? '' : '清單尚未讀到末尾。'}`;
+    if (includeHighlights && !highlighted) {
+      status.textContent += `已試讀 ${attempts} 筆，但 Canva 畫面沒有提供可辨識的亮點。${unsupported ? '已停止逐筆等待。' : ''}${toggleDetected ? '' : '請確認已開啟「顯示變更」。'}也可以手動指定亮點外框。`;
+    } else if (includeHighlights) {
+      status.textContent += `其中 ${highlighted} 筆取得亮點，其餘尚無亮點證據。`;
+    }
     actions.replaceChildren();
     if (!includeHighlights) button('逐筆讀取變更亮點', () => void scan(scope, snapshot));
+    if (includeHighlights && !highlighted) {
+      const retry = () => ({ ...snapshot, records: snapshot.records.map(({ timestamp, author, minute }) => ({ timestamp, author, minute })) });
+      button('重新試讀', () => { cancelSelection?.(); void scan(scope, retry()); });
+      button('手動指定亮點外框', () => { cancelSelection?.(); chooseOutline(scope, retry()); });
+      if (unsupported && snapshot.records.some(record => record.highlights === undefined)) {
+        button('繼續掃描其餘版本', () => { cancelSelection?.(); void scan(scope, snapshot, false); });
+      }
+    }
     button('送到 TeamFlow 核對', () => relay(snapshot));
     button('下載 JSON', () => {
       const url = URL.createObjectURL(new Blob([JSON.stringify(snapshot)], { type: 'application/json' }));
