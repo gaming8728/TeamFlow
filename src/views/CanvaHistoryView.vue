@@ -11,7 +11,7 @@
           <ol class="canva-history-instructions">
             <li>把「同步 Canva 版本紀錄」拖到桌面瀏覽器的書籤列。</li>
             <li>在 Canva 開啟設計的「檔案 → 版本紀錄」，點書籤，等清單讀取完成。</li>
-            <li>開啟「影片亮點變更」並點「掃描差異頁」。工具會從最舊版本往最新版本，讀取 Canva 跳到的頁碼與亮點位置。</li>
+            <li>開啟「影片亮點變更」並點「掃描差異頁」。工具會從最舊版本往最新版本，讀取參與編輯的人、縮圖筆形標記及亮點位置。</li>
             <li>點「送到 TeamFlow 核對」，對應編輯者後再儲存。</li>
           </ol>
           <div class="canva-history-actions">
@@ -70,7 +70,7 @@
             @toggle="($event.target as HTMLDetailsElement).open && loadContribution(snapshot.importId)">
             <summary>{{ new Date(snapshot.importedAt).toLocaleString('zh-TW') }} · {{ snapshot.importedByName || '原匯入者' }} · {{ snapshot.records.length }} 筆</summary>
             <p class="conversation-note">Canva 設計 {{ snapshot.designId }}{{ snapshot.reachedEnd ? '' : ' · 未讀到清單末尾' }}</p>
-            <button v-if="snapshot.canEditMappings && snapshot.records.some(record => !record.author)"
+            <button v-if="snapshot.canEditMappings && snapshot.records.some(record => !record.author && !record.authors?.length)"
               class="btn btn-secondary btn-sm" type="button" :disabled="!!draft || saving" @click="editRecordMappings(snapshot)">
               對應未辨識編輯者
             </button>
@@ -98,7 +98,7 @@ import AppIcon from '../components/common/AppIcon.vue';
 import CanvaHistoryTimeline from '../components/dashboard/CanvaHistoryTimeline.vue';
 import SlideGradeReport from '../components/dashboard/SlideGradeReport.vue';
 import collector from '../utils/canva-history-bookmarklet.js?raw';
-import type { CanvaHistoryDraft, ConversationGrade, Project, SavedCanvaHistory } from '../types';
+import type { CanvaHistoryDraft, CanvaSlideRegion, ConversationGrade, Project, SavedCanvaHistory } from '../types';
 
 defineOptions({ name: 'CanvaHistoryView' });
 const route = useRoute();
@@ -123,12 +123,12 @@ const contributions = ref<Record<string, { loading?: boolean; error?: boolean; g
 let projectRequest = 0;
 let historyRequest = 0;
 let acknowledgedId: string | null = null;
-const authors = computed(() => Array.from(new Set(draft.value?.records.map(record => record.author).filter(Boolean))));
+const authors = computed(() => Array.from(new Set(draft.value?.records.flatMap(record => record.authors || [record.author]).filter(Boolean))));
 const selectedMappings = computed(() => authors.value
   .filter(author => mapping.value[author]).map(author => ({ author, memberId: mapping.value[author] })));
-const unknownVersions = computed(() => draft.value?.records.flatMap((record, index) => record.author.trim() ? [] : [{ record, index }]) ?? []);
+const unknownVersions = computed(() => draft.value?.records.flatMap((record, index) => record.author.trim() || record.authors?.length ? [] : [{ record, index }]) ?? []);
 const mappedRecords = computed(() => draft.value?.records.map((record, index) =>
-  record.author.trim() ? record : { ...record, mappedMemberId: recordMapping.value[index] || undefined }) ?? []);
+  record.author.trim() || record.authors?.length ? record : { ...record, mappedMemberId: recordMapping.value[index] || undefined }) ?? []);
 const memberName = (id: string) => project.value?.members.find(member => member.id === id)?.name || '已離開的成員';
 
 async function loadContribution(importId: string) {
@@ -160,6 +160,14 @@ function readDraft(input: unknown): CanvaHistoryDraft {
         !record || typeof record.author !== 'string' || record.author.length > 160 ||
         typeof record.timestamp !== 'string' || !record.timestamp.trim() || record.timestamp.length > 120 ||
         /[\u0000-\u001f]/.test(record.author + record.timestamp) ||
+        (record.authors !== undefined && (!Array.isArray(record.authors) || !!record.author.trim() ||
+          record.authors.length < 2 || record.authors.length > 50 || record.authors.some(name =>
+            typeof name !== 'string' || !name.trim() || name.length > 160 || /[\u0000-\u001f]/.test(name)) ||
+          new Set(record.authors.map(name => name.trim())).size !== record.authors.length)) ||
+        (record.changedPages !== undefined && (!Array.isArray(record.changedPages) || record.changedPages.length > 1000 ||
+          record.changedPages.some(item => !item || !Number.isInteger(item.page) || item.page < 1 || item.page > 1000 ||
+            (item.regions !== undefined && !validRegions(item.regions))) ||
+          new Set(record.changedPages.map(item => item.page)).size !== record.changedPages.length)) ||
         (record.minute !== null && (!Number.isSafeInteger(record.minute) || Math.abs(record.minute) > 200_000_000)) ||
         (record.visualScan !== undefined && !validVisualScan(record.visualScan)) ||
         (record.changedPreview !== undefined && (!record.changedPreview || typeof record.changedPreview.hasHighlight !== 'boolean' ||
@@ -182,8 +190,10 @@ function readDraft(input: unknown): CanvaHistoryDraft {
   }
   return {
     version: 1, importId: value.importId, designId: value.designId, reachedEnd: value.reachedEnd,
-    records: value.records.map(({ timestamp, author, minute, highlights, visualScan, changedPreview }) => ({
-      timestamp, author, minute,
+    records: value.records.map(({ timestamp, author, authors, minute, highlights, visualScan, changedPreview, changedPages }) => ({
+      timestamp, author, minute, ...(authors ? { authors: authors.map(name => name.trim()) } : {}),
+      ...(changedPages ? { changedPages: changedPages.map(({ page, regions }) => ({ page,
+        ...(regions ? { regions: regions.map(({ left, top, right, bottom }) => ({ left, top, right, bottom })) } : {}) })) } : {}),
       ...(changedPreview ? { changedPreview: { page: changedPreview.page, hasHighlight: changedPreview.hasHighlight,
         ...(changedPreview.matchedThumbnail ? { matchedThumbnail: true } : {}),
         ...(changedPreview.regions ? { regions: changedPreview.regions.map(({ left, top, right, bottom }) => ({ left, top, right, bottom })) } : {}) } } : {}),
@@ -191,6 +201,12 @@ function readDraft(input: unknown): CanvaHistoryDraft {
       ...(highlights ? { highlights: highlights.map(({ page, label, visual }) => ({ page, label, ...(visual ? { visual } : {}) })) } : {})
     }))
   };
+}
+
+function validRegions(regions: CanvaSlideRegion[]) {
+  return Array.isArray(regions) && regions.length <= 12 && regions.every(region => region &&
+    [region.left, region.top, region.right, region.bottom].every(point => Number.isInteger(point) && point >= 0 && point <= 100) &&
+    region.left < region.right && region.top < region.bottom);
 }
 
 function validVisualScan(value: NonNullable<CanvaHistoryDraft['records'][number]['visualScan']>) {

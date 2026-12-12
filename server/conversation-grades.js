@@ -308,6 +308,7 @@ async function gradeSlides(ids, context, contentType, input, deadline, contribut
   const contributionInput = contributions?.members.flatMap(({ changes }, index) => {
     const supported = changes.flatMap(change => {
       const { page, description, comparison, source, location, backgroundPages, modifiedByOthers } = change;
+      if (source === 'page-edit') return [];
       if (source === 'background') {
         const sample = backgroundSample(change);
         return sample ? [{ page: sample, source, backgroundPages }] : [];
@@ -402,6 +403,7 @@ async function gradeSlides(ids, context, contentType, input, deadline, contribut
     importId: contributions.importId, reachedEnd: contributions.reachedEnd,
     ...(contributions.backgroundOnlyPages.length ? { backgroundOnlyPages: contributions.backgroundOnlyPages } : {}),
     ...(contributions.unconfirmedBackgroundPages.length ? { unconfirmedBackgroundPages: contributions.unconfirmedBackgroundPages } : {}),
+    ...(contributions.jointEdits.length ? { jointEdits: contributions.jointEdits } : {}),
     members: contributions.members.map((member, index) => {
       const matches = Array.isArray(result.memberReviews) ? result.memberReviews.filter(item => item?.member === index + 1) : [];
       const review = matches.length === 1 && matches[0];
@@ -431,6 +433,7 @@ async function gradeSlides(ids, context, contentType, input, deadline, contribut
         return { ...change, comparison: { beforeTimestamp: comparison.beforeTimestamp, observed } };
       });
       const eligible = changes.some(change => {
+        if (change.source === 'page-edit') return false;
         if (change.comparison) return change.comparison.observed;
         if (change.source === 'scan' || change.source === 'background' || change.source === 'creation') return change.observed;
         return reviewed.has(change.page);
@@ -682,7 +685,7 @@ async function submitGrade(body, projectId, memberId, deadline, requireMoruLink 
             contributions = await readContributionEvidence(projectId, new URL(viewUrl).pathname.split('/')[2], contribution);
           }
           const pagesByMember = contributions?.members.map(({ changes }) =>
-            changes.filter(change => !change.comparison).map(({ page }) => page)).filter(pages => pages.length);
+            changes.filter(change => !change.comparison && change.source !== 'page-edit').map(({ page }) => page)).filter(pages => pages.length);
           const priorityPages = pagesByMember ? [...pagesByMember.map(pages => pages[0]), ...pagesByMember.flat()] : undefined;
           slideInput = await prepareCanvaLink(viewUrl, deadline, priorityPages);
           if (slideInput.coverage && contributions?.members.some(({ changes }) =>

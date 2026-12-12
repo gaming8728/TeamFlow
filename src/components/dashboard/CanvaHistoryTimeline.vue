@@ -12,10 +12,10 @@
       </p>
       <p v-if="!item.editors.length && !item.creator"><strong>第 {{ item.page }} 頁</strong> · 疑似共用底圖，內容待核對</p>
       <p v-if="item.editors.length && (item.scope === 'single' || item.scope === 'content')">
-        <strong>第 {{ item.page }} 頁</strong> · {{ memberLabel(item.editors[0].author, item.editors[0].memberId) }}（{{ item.creator ? '頁面編輯' : item.scope === 'single' ? '整頁' : '頁面內容' }}）
+        <strong>第 {{ item.page }} 頁</strong> · {{ memberLabel(item.editors[0].author, item.editors[0].memberId) }}（{{ !item.editors[0].regions.length && item.editors[0].marked ? '縮圖標記有編輯' : item.creator ? '頁面編輯' : item.scope === 'single' ? '整頁' : '頁面內容' }}）
       </p>
       <details v-else-if="item.editors.length">
-        <summary>第 {{ item.page }} 頁 · {{ item.scope === 'shared' ? '多人參與的編輯區域' : '部分作者尚未對應' }}</summary>
+        <summary>第 {{ item.page }} 頁 · {{ item.sharedVersion ? '另有共編版本' : item.scope === 'shared' ? '多人參與的編輯區域' : '部分作者尚未對應' }}</summary>
         <ul>
           <li v-for="(editor, index) in item.editors" :key="index">
             <strong>{{ memberLabel(editor.author, editor.memberId) }}</strong>
@@ -24,22 +24,38 @@
                 左至右 {{ region.left }}–{{ region.right }}% · 上至下 {{ region.top }}–{{ region.bottom }}%
               </li>
             </ul>
-            <small v-else class="conversation-note">這筆舊紀錄沒有區域座標。</small>
+            <small v-else class="conversation-note">{{ editor.marked ? '縮圖標記有改動，區域待核對。' : '這筆舊紀錄沒有區域座標。' }}</small>
           </li>
         </ul>
       </details>
     </template>
   </section>
+  <section v-if="jointVersions.length" class="canva-history-highlight-summary">
+    <h4>多人共編版本</h4>
+    <p class="conversation-note">這些記錄可確認共同參與者與改動頁面。各區域的個人歸屬待核對。</p>
+    <details v-for="(item, index) in jointVersions" :key="index">
+      <summary>{{ item.record.timestamp }} · {{ recordLabel(item.record) }} · {{ item.pages.length ? `${item.pages.length} 頁有改動` : '改動頁待辨識' }}</summary>
+      <ul v-if="item.pages.length">
+        <li v-for="page in item.pages" :key="page.page">
+          第 {{ page.page }} 頁
+          <span v-for="(region, regionIndex) in page.regions" :key="regionIndex" class="conversation-note">
+            · 左至右 {{ region.left }}–{{ region.right }}% · 上至下 {{ region.top }}–{{ region.bottom }}%
+          </span>
+        </li>
+      </ul>
+    </details>
+  </section>
   <section v-if="changedPreviews.length" class="canva-history-highlight-summary">
     <h4>版本差異頁</h4>
-    <p class="conversation-note">已確認 {{ changedPreviews.length }} / {{ records.length }} 筆版本的預覽畫面，{{ changedPreviews.filter(item => item.preview.hasHighlight).length }} 筆看到疑似亮點。</p>
+    <p class="conversation-note">已確認 {{ changedPreviews.length }} / {{ records.length }} 筆版本的預覽畫面，{{ changedPreviews.filter(item => item.preview.hasHighlight || item.changedPages?.length).length }} 筆讀到亮點或筆形標記。</p>
     <p v-if="changedPreviews.some(item => item.preview.hasHighlight && item.preview.page === null)" class="conversation-note">
       {{ changedPreviews.filter(item => item.preview.hasHighlight && item.preview.page === null).length }} 筆亮點尚無可核對的頁次。
     </p>
     <ol class="canva-history-timeline">
       <li v-for="(item, index) in changedPreviews" :key="index">
-        <strong>{{ memberLabel(item.author, item.mappedMemberId) }}</strong>
+        <strong>{{ recordLabel(item) }}</strong>
         <span class="conversation-note">{{ item.timestamp }} · {{ item.preview.page === null ? '頁次未辨識' : `第 ${item.preview.page} 頁` }} · {{ item.preview.hasHighlight ? '有疑似亮點' : '未辨識到亮點' }}</span>
+        <span v-if="item.changedPages?.length" class="conversation-note">筆形標記在第 {{ item.changedPages.map(page => page.page).join('、') }} 頁</span>
         <span v-if="item.preview.matchedThumbnail" class="conversation-note">縮圖比對</span>
       </li>
     </ol>
@@ -48,7 +64,7 @@
     <h4>逐頁掃描結果</h4>
     <p class="conversation-note">已檢查 {{ pageScans.reduce((total, item) => total + item.scan.inspected.length, 0) }} 頁。未確認的頁面不列入已檢查頁數。</p>
     <details v-for="(item, index) in pageScans" :key="index">
-      <summary>{{ memberLabel(item.author, item.mappedMemberId) }} · {{ item.timestamp }} · {{ item.scan.changed.length }} 頁有疑似亮點</summary>
+      <summary>{{ recordLabel(item) }} · {{ item.timestamp }} · {{ item.scan.changed.length }} 頁有疑似亮點</summary>
       <p>已檢查頁次 {{ item.scan.inspected.join('、') || '尚無' }}</p>
       <p>疑似有亮點 {{ item.scan.changed.join('、') || '尚無' }}</p>
       <small v-if="!item.scan.reachedEnd" class="conversation-note">這筆版本尚未確認所有投影片。</small>
@@ -62,7 +78,7 @@
       畫面辨識提供疑似紫色亮點的位置，適合回 Canva 核對具體改動。
     </p>
     <details v-for="[key, { record, items }] in highlightsByAuthor" :key="key">
-      <summary>{{ memberLabel(record.author, record.mappedMemberId) }} · {{ items.length }} 項亮點</summary>
+      <summary>{{ recordLabel(record) }} · {{ items.length }} 項亮點</summary>
       <ul>
         <li v-for="(item, index) in items" :key="index">
           {{ item.page === null ? '頁次未辨識' : `第 ${item.page} 張` }} · {{ item.label || 'Canva 標示此頁有改動' }}
@@ -73,7 +89,7 @@
   </section>
   <ol class="canva-history-timeline">
     <li v-for="(group, index) in groups" :key="index">
-      <strong>{{ memberLabel(group.record.author, group.record.mappedMemberId) }}</strong>
+      <strong>{{ recordLabel(group.record) }}</strong>
       <span class="conversation-note">{{ group.record.timestamp }}</span>
       <details v-if="group.records.length > 1">
         <summary>{{ group.records.length }} 筆連續儲存</summary>
@@ -87,7 +103,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
-import { canvaBackgroundCandidates, canvaContentAttributions, canvaPageAttributions } from '../../utils/canva-attribution.mjs';
+import { canvaBackgroundCandidates, canvaContentAttributions, canvaEditedPages, canvaPageAttributions } from '../../utils/canva-attribution.mjs';
 import type { CanvaHistoryImport, CanvaHistoryRecord, Member } from '../../types';
 
 const props = defineProps<{
@@ -98,6 +114,8 @@ const props = defineProps<{
 
 const hasHighlightScan = computed(() => props.records.some(record => record.highlights !== undefined));
 const activeMemberIds = computed(() => new Set(props.members.map(member => member.id)));
+const jointVersions = computed(() => props.records.filter(record => record.authors?.length)
+  .map(record => ({ record, pages: canvaEditedPages(record) })));
 const changedPreviews = computed(() => props.records.flatMap(record => record.changedPreview
   ? [{ ...record, preview: record.changedPreview }] : []).reverse());
 const pageAttributions = computed(() => canvaPageAttributions(props.records.map(record => ({
@@ -114,7 +132,8 @@ const highlightsByAuthor = computed(() => {
   const authors = new Map<string, { record: CanvaHistoryRecord; items: { page: number | null; label: string; timestamp: string }[] }>();
   for (const record of props.records) {
     if (!record.highlights?.length) continue;
-    const key = record.mappedMemberId ? `member:${record.mappedMemberId}` : `author:${record.author}`;
+    const key = record.authors?.length ? JSON.stringify(record.authors) :
+      record.mappedMemberId ? `member:${record.mappedMemberId}` : `author:${record.author}`;
     const group = authors.get(key) || { record, items: [] };
     group.items.push(...record.highlights.map(item => ({ ...item, timestamp: record.timestamp })));
     authors.set(key, group);
@@ -145,5 +164,9 @@ function memberLabel(author: string, memberId?: string | null) {
   const member = id && props.members.find(item => item.id === id);
   if (member) return author ? `${member.name}（Canva：${author}）` : member.name;
   return author ? `${author}（未對應組員）` : '未辨識編輯者';
+}
+
+function recordLabel(record: CanvaHistoryRecord) {
+  return record.authors?.length ? record.authors.map(author => memberLabel(author)).join('、') : memberLabel(record.author, record.mappedMemberId);
 }
 </script>

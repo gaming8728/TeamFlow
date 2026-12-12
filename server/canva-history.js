@@ -32,6 +32,13 @@ function field(value, limit) {
   return value.trim();
 }
 
+function readRegions(regions) {
+  if (!Array.isArray(regions) || regions.length > 12 || regions.some(region => !region ||
+      ![region.left, region.top, region.right, region.bottom].every(value => Number.isInteger(value) && value >= 0 && value <= 100) ||
+      region.left >= region.right || region.top >= region.bottom)) throw invalidImport();
+  return regions.map(({ left, top, right, bottom }) => ({ left, top, right, bottom }));
+}
+
 function readScreenshot(value) {
   if (typeof value !== 'string' || value.length > 4 * Math.ceil(MAX_SCREENSHOT_BYTES / 3) ||
       value.length % 4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(value)) throw invalidImport();
@@ -47,19 +54,25 @@ function readSnapshot(body) {
       typeof body.designId !== 'string' || !DESIGN_ID.test(body.designId) ||
       typeof body.reachedEnd !== 'boolean' || !Array.isArray(body.records) ||
       !body.records.length || body.records.length > 1000 || !Array.isArray(body.mappings) ||
-      body.mappings.length > body.records.length) throw invalidImport();
+      body.mappings.length > 1000) throw invalidImport();
   const records = [];
   const seen = new Set();
   for (const row of body.records) {
     const timestamp = field(row?.timestamp, 120);
     const author = field(row?.author, 160);
+    let authors;
+    if (row.authors !== undefined) {
+      if (author || !Array.isArray(row.authors) || row.authors.length < 2 || row.authors.length > 50) throw invalidImport();
+      authors = row.authors.map(name => field(name, 160));
+      if (authors.includes('') || new Set(authors).size !== authors.length) throw invalidImport();
+    }
     const mappedMemberId = row?.mappedMemberId === undefined ? undefined : field(row.mappedMemberId, 128);
-    if (mappedMemberId !== undefined && (author || !mappedMemberId)) throw invalidImport();
+    if (mappedMemberId !== undefined && (author || authors || !mappedMemberId)) throw invalidImport();
     const minute = row?.minute;
     if (!timestamp || (minute !== null && (!Number.isSafeInteger(minute) || Math.abs(minute) > 200_000_000))) {
       throw invalidImport();
     }
-    const key = JSON.stringify([timestamp, author, minute]);
+    const key = JSON.stringify([timestamp, authors ? [...authors].sort() : author, minute]);
     if (seen.has(key)) continue;
     seen.add(key);
     let highlights;
@@ -85,20 +98,28 @@ function readSnapshot(body) {
       if (!preview || typeof preview.hasHighlight !== 'boolean' ||
           (preview.matchedThumbnail !== undefined && (preview.matchedThumbnail !== true || preview.page === null)) ||
           (preview.page !== null && (!Number.isInteger(preview.page) || preview.page < 1 || preview.page > 1000))) throw invalidImport();
-      const { regions } = preview;
-      if (regions !== undefined && (!Array.isArray(regions) || regions.length > 12 ||
-          preview.hasHighlight !== (regions.length > 0) || regions.some(region => !region ||
-            ![region.left, region.top, region.right, region.bottom].every(value => Number.isInteger(value) && value >= 0 && value <= 100) ||
-            region.left >= region.right || region.top >= region.bottom))) throw invalidImport();
+      const regions = preview.regions === undefined ? undefined : readRegions(preview.regions);
+      if (regions && preview.hasHighlight !== (regions.length > 0)) throw invalidImport();
       changedPreview = { page: preview.page, hasHighlight: preview.hasHighlight,
         ...(preview.matchedThumbnail ? { matchedThumbnail: true } : {}),
-        ...(regions ? { regions: regions.map(({ left, top, right, bottom }) => ({ left, top, right, bottom })) } : {}) };
+        ...(regions ? { regions } : {}) };
     }
-    records.push({ timestamp, author, minute, ...(mappedMemberId ? { mappedMemberId } : {}),
+    let changedPages;
+    if (row.changedPages !== undefined) {
+      if (!Array.isArray(row.changedPages) || row.changedPages.length > 1000) throw invalidImport();
+      const pages = new Set();
+      changedPages = row.changedPages.map(item => {
+        const page = item?.page;
+        if (!Number.isInteger(page) || page < 1 || page > 1000 || pages.has(page)) throw invalidImport();
+        pages.add(page);
+        return { page, ...(item.regions === undefined ? {} : { regions: readRegions(item.regions) }) };
+      }).sort((a, b) => a.page - b.page);
+    }
+    records.push({ timestamp, author, minute, ...(authors ? { authors } : {}), ...(mappedMemberId ? { mappedMemberId } : {}),
       ...(highlights ? { highlights } : {}), ...(visualScan ? { visualScan } : {}),
-      ...(changedPreview ? { changedPreview } : {}) });
+      ...(changedPreview ? { changedPreview } : {}), ...(changedPages ? { changedPages } : {}) });
   }
-  const authors = new Set(records.map(record => record.author));
+  const authors = new Set(records.flatMap(record => record.authors || [record.author]));
   const mappings = new Map();
   for (const pair of body.mappings) {
     const author = field(pair?.author, 160);
@@ -185,10 +206,16 @@ async function readContributionEvidence(projectId, designId, { importId, changes
   }
   let confirmedBackgrounds = [];
   let unconfirmedBackgroundPages = [];
+  let jointEdits = [];
   if (includeHighlights) {
     const byUser = new Map();
-    const { canvaPageAttributions, canvaBackgroundCandidates, canvaContentAttributions } = await import('../src/utils/canva-attribution.mjs');
+    const { canvaEditedPages, canvaPageAttributions, canvaBackgroundCandidates, canvaContentAttributions } = await import('../src/utils/canva-attribution.mjs');
     const memberIds = new Map([...mappings].flatMap(([author, member]) => member ? [[author, member.memberId]] : []));
+    jointEdits = snapshot.records.filter(record => record.authors?.length).map(record => ({
+      timestamp: record.timestamp,
+      participants: record.authors.map(author => ({ author, memberId: memberIds.get(author) })),
+      pages: canvaEditedPages(record)
+    }));
     const pages = canvaPageAttributions(snapshot.records.map(record => ({
       ...record, mappedMemberId: memberForRecord(record)?.memberId
     })), memberIds);
@@ -215,17 +242,21 @@ async function readContributionEvidence(projectId, designId, { importId, changes
         const items = byUser.get(member) || new Map();
         items.set(`creation:${page}`, {
           page, timestamp: creator.timestamp, description: '', source: 'creation',
-          modifiedByOthers: originalPages.get(page).editors.some(editor => editor.memberId !== creator.memberId)
+            modifiedByOthers: originalPages.get(page).sharedVersion ||
+              originalPages.get(page).editors.some(editor => editor.memberId !== creator.memberId)
         });
         byUser.set(member, items);
       }
       for (const editor of editors) {
         const member = byMember.get(editor.memberId);
-        if (!member || !editor.regions.length) continue;
+        if (!member || (!editor.regions.length && !editor.marked)) continue;
         const items = byUser.get(member) || new Map();
         items.set(`page:${page}`, {
-          page, timestamp: editor.timestamp, description: '', source: 'scan',
-          location: scope === 'single' ? { scope } : { scope, regions: editor.regions.slice(0, 12) }
+          page, timestamp: editor.timestamp, description: '',
+          ...(editor.regions.length ? {
+            source: 'scan',
+            location: scope === 'single' ? { scope } : { scope, regions: editor.regions.slice(0, 12) }
+          } : { source: 'page-edit' })
         });
         byUser.set(member, items);
       }
@@ -253,7 +284,7 @@ async function readContributionEvidence(projectId, designId, { importId, changes
   const contentPages = new Set(assessedMembers.flatMap(member => member.changes.flatMap(change => change.source === 'background' ? [] : [change.page])));
   const backgroundOnlyPages = [...new Set(confirmedBackgrounds.flatMap(item => item.pages))]
     .filter(page => !contentPages.has(page)).sort((a, b) => a - b);
-  return { importId, reachedEnd: snapshot.reachedEnd, members: assessedMembers,
+  return { importId, reachedEnd: snapshot.reachedEnd, members: assessedMembers, jointEdits,
     backgroundOnlyPages, unconfirmedBackgroundPages: [...new Set(unconfirmedBackgroundPages)].sort((a, b) => a - b) };
 }
 
@@ -303,7 +334,7 @@ async function updateCanvaRecordMappings(projectId, userId, body) {
   for (const change of changes) {
     const { recordIndex } = change || {};
     const record = Number.isInteger(recordIndex) && snapshot.records[recordIndex];
-    if (!record || record.author || seen.has(recordIndex)) throw invalidImport();
+    if (!record || record.author || record.authors || seen.has(recordIndex)) throw invalidImport();
     seen.add(recordIndex);
     const memberId = field(change.memberId, 128);
     if (memberId) {

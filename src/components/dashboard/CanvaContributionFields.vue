@@ -157,9 +157,10 @@ const availableHighlights = computed(() => {
   const snapshot = selected.value;
   if (!snapshot) return 0;
   const locations = pageAttributions.value.reduce((count, item) =>
-    count + Number(Boolean(item.creator?.memberId)) + item.editors.filter(editor => editor.memberId && editor.regions.length).length, 0);
+    count + Number(Boolean(item.creator?.memberId)) + item.editors.filter(editor => editor.memberId && (editor.marked || editor.regions.length)).length, 0);
   return locations + versions.value.reduce((count, item) => count +
-    (snapshot.records[item.recordIndex]?.highlights?.filter(highlight => !highlight.visual && highlight.page && highlight.label).length || 0), 0);
+    (snapshot.records[item.recordIndex]?.highlights?.filter(highlight => !highlight.visual && highlight.page && highlight.label).length || 0), 0) +
+    snapshot.records.filter(record => record.authors?.length).length;
 });
 
 watch(importId, () => { rows.value = []; includeHighlights.value = true; }, { flush: 'sync' });

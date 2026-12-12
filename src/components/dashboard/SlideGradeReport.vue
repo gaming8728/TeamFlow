@@ -35,6 +35,22 @@
     <p v-if="grade.contributionReport.unconfirmedBackgroundPages?.length" class="conversation-note">
       疑似共用底圖待核對（第 {{ grade.contributionReport.unconfirmedBackgroundPages.join('、') }} 頁）。
     </p>
+    <div v-if="grade.contributionReport.jointEdits?.length" class="canva-history-highlight-summary">
+      <strong>多人共編</strong>
+      <p class="conversation-note">共編版本可確認參與者與改動位置。個人分數沿用各自可核對的證據。</p>
+      <details v-for="(edit, index) in grade.contributionReport.jointEdits" :key="index">
+        <summary>{{ edit.timestamp }} · {{ edit.participants.map(item => (item.memberId && memberName?.(item.memberId)) || item.author).join('、') }}
+          · {{ edit.pages.length ? `第 ${edit.pages.map(page => page.page).join('、')} 頁` : '改動頁待辨識' }}</summary>
+        <ul>
+          <li v-for="page in edit.pages" :key="page.page">
+            第 {{ page.page }} 頁
+            <span v-for="(region, regionIndex) in page.regions" :key="regionIndex" class="conversation-note">
+              · 左至右 {{ region.left }}–{{ region.right }}% · 上至下 {{ region.top }}–{{ region.bottom }}%
+            </span>
+          </li>
+        </ul>
+      </details>
+    </div>
     <ul>
       <li v-for="member in memberReports" :key="member.memberId">
         <strong>{{ memberName?.(member.memberId) || '組員' }} · {{ member.score === null ? '證據不足' : `${member.score} / 100` }}</strong>
@@ -47,6 +63,9 @@
             <template v-else-if="change.source === 'creation'">
               第 {{ change.page }} 張 · 建立頁面與初始內容（可能使用模板）
               <p v-if="change.modifiedByOthers" class="conversation-note">這一頁另有其他組員的修改紀錄。</p>
+            </template>
+            <template v-else-if="change.source === 'page-edit'">
+              第 {{ change.page }} 張 · 縮圖標記有改動，區域待核對
             </template>
             <template v-else>
               第 {{ change.page }} 張 · {{ change.location?.scope === 'single' ? '整頁' : change.location?.scope === 'content' ? '頁面內容' : change.timestamp }}

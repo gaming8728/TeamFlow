@@ -725,6 +725,34 @@ test('Direct Gemini grading through TeamFlow HTTP routes and libSQL', async t =>
     assert.equal(locationInput.length, 2);
     assert.ok(locationInput.some(item => item.changes.some(change => change.location?.regions?.[0]?.left === 48)));
     assert.doesNotMatch(JSON.stringify(locationInput), /Canva 編輯者|user_/);
+    const sharedHistory = { ...scanned, importId: randomUUID(), records: [
+      {
+        author: '', authors: scanned.mappings.map(item => item.author), timestamp: '共同版本', minute: 8,
+        changedPreview: { page: 1, hasHighlight: true, regions: [left] },
+        changedPages: [{ page: 2, regions: [right] }, { page: 1 }]
+      },
+      scanRow(scanned.mappings[0].author, 6, 2, left),
+      {
+        author: scanned.mappings[1].author, timestamp: '只有筆形標記', minute: 4,
+        changedPreview: { page: 3, hasHighlight: false, regions: [] }, changedPages: [{ page: 3 }]
+      }
+    ] };
+    assert.equal((await call(importsPath, leaderId, sharedHistory)).status, 200);
+    const sharedSubmission = { importId: sharedHistory.importId, includeHighlights: true, changes: [] };
+    assert.equal((await send('canva', { shareUrl: canvaUrl, canvaContribution: { ...sharedSubmission,
+      changes: [{ recordIndex: 0, page: 1, description: '不可直接歸給單一組員。' }] } })).status, 400);
+    const gradedShared = await send('canva', { shareUrl: canvaUrl, canvaContribution: sharedSubmission });
+    const sharedResult = await gradedShared.json();
+    assert.equal(gradedShared.status, 200, sharedResult.error);
+    assert.deepEqual(sharedResult.contributionReport.jointEdits, [{
+      timestamp: '共同版本', participants: scanned.mappings, pages: [{ page: 1, regions: [left] }, { page: 2, regions: [right] }]
+    }]);
+    const soloChange = sharedResult.contributionReport.members.find(member => member.memberId === memberId);
+    assert.equal(soloChange.changes.length, 1);
+    assert.deepEqual(soloChange.changes[0].location, { scope: 'unconfirmed', regions: [left] });
+    const markedOnly = sharedResult.contributionReport.members.find(member => member.memberId === peerId);
+    assert.equal(markedOnly.score, null);
+    assert.deepEqual(markedOnly.changes, [{ page: 3, timestamp: '只有筆形標記', description: '', source: 'page-edit' }]);
     const filtered = await call(resultPath + '?canvaImportId=' + scanned.importId, leaderId);
     assert.deepEqual((await filtered.json()).grades.map(item => item.submissionId), [attributedGrade.submissionId]);
     assert.deepEqual((await (await call(resultPath + '?canvaImportId=' + scanned.importId, peerId)).json()).grades, []);

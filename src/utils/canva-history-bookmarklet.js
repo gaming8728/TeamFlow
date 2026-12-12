@@ -88,10 +88,9 @@ function syncCanvaHistory(importPage) {
       !/^(?:頭像|avatar|user|使用者|Canva)$/i.test(name) ? name : '';
   }
 
-  function readAuthor(row, rawTimestamp) {
+  function readAuthors(row, rawTimestamp) {
     const explicit = new Set([row, ...row.querySelectorAll('[data-author]')]
       .filter(visible).map(node => authorName(node.getAttribute('data-author'))).filter(Boolean));
-    if (explicit.size) return explicit.size === 1 ? [...explicit][0] : '';
 
     const avatars = [...row.querySelectorAll(avatarSelector)].filter(visible);
     const names = new Set();
@@ -107,16 +106,17 @@ function syncCanvaHistory(importPage) {
         }
       }
     }
-    if (names.size) return names.size === 1 ? [...names][0] : '';
+    if (names.size) return [...names];
+    if (explicit.size) return [...explicit];
 
     const labels = new Set(textOf(row).replace(rawTimestamp, '').split(/[\n·]/)
       .map(authorName).filter(Boolean));
-    if (labels.size === 1) return [...labels][0];
     const avatarNames = new Set(avatars.flatMap(avatar =>
       ['aria-label', 'alt', 'title'].map(attribute => authorName(avatar.getAttribute(attribute)))).filter(Boolean));
     const matchingLabels = [...avatarNames].filter(name => labels.has(name));
-    if (matchingLabels.length === 1) return matchingLabels[0];
-    return !labels.size && avatarNames.size === 1 ? [...avatarNames][0] : '';
+    if (labels.size === 1 || (labels.size > 1 && labels.size <= avatars.length)) return [...labels];
+    if (matchingLabels.length) return matchingLabels;
+    return !labels.size ? [...avatarNames] : [];
   }
 
   function collect(scope) {
@@ -132,7 +132,9 @@ function syncCanvaHistory(importPage) {
       const timestamp = current ? '目前版本' : normalize(textOf(time || row).match(datePattern)?.[0] || rowText.match(datePattern)?.[0]);
       if (!timestamp || timestamp.length > 120) continue;
       const rawTimestamp = current ? currentHeading?.textContent || rowText.split('\n')[0] : rowText.match(datePattern)?.[0] || timestamp;
-      candidates.set(row, { timestamp, author: readAuthor(row, rawTimestamp),
+      const authors = readAuthors(row, rawTimestamp).slice(0, 50);
+      candidates.set(row, { timestamp, author: authors.length === 1 ? authors[0] : '',
+        ...(authors.length > 1 ? { authors } : {}),
         minute: current ? null : toMinute(timestamp, time?.getAttribute('datetime')) });
     }
     // Prefer the dated row over nested buttons used for each row's actions.
@@ -143,7 +145,7 @@ function syncCanvaHistory(importPage) {
       .sort((a, b) => a.top - b.top).map(({ entry }) => entry);
   }
 
-  const recordKey = record => JSON.stringify([record.timestamp, record.author, record.minute]);
+  const recordKey = record => JSON.stringify([record.timestamp, record.authors ? [...record.authors].sort() : record.author, record.minute]);
 
   const pageSelector = '[data-page-number],[data-slide-number],[data-page-index],[data-slide-index],[aria-posinset],[aria-label],[aria-labelledby],[title],[alt]';
   const pageInLabel = /^(?:第\s*(\d+)\s*[頁页張张]|(?:投影片|頁面|slide|page)\s*#?\s*(\d+))(?:$|\s+(?:of|共)\s*\d+)/i;
@@ -227,6 +229,82 @@ function syncCanvaHistory(importPage) {
     return page ? { page, node: slide } : null;
   }
 
+  const thumbnailSelector = 'button[aria-labelledby],[role="tab"],button[aria-label],button[data-page-number],button[data-page-index],[role="button"][aria-labelledby],[role="button"][aria-label]';
+  const editMarker = /(?:pencil|(?:edit|modified|changed)[-_ ]?(?:badge|marker|icon)|(?:slide|page) (?:edited|changed|modified)|(?:投影片|頁面).*(?:已編輯|有變更|已修改)|^(?:已編輯|有變更|已修改)$)/i;
+
+  function diagonalPen(icon) {
+    return [...icon.querySelectorAll('path,polyline,polygon,line')].some(path => {
+      if (typeof path.getTotalLength !== 'function') return false;
+      try {
+        const length = path.getTotalLength();
+        const first = path.getPointAtLength(0);
+        let min = first.x - first.y;
+        let max = min;
+        let minAcross = first.x + first.y;
+        let maxAcross = minAcross;
+        for (let step = 1; step <= 12; step++) {
+          const { x, y } = path.getPointAtLength(length * step / 12);
+          min = Math.min(min, x - y);
+          max = Math.max(max, x - y);
+          minAcross = Math.min(minAcross, x + y);
+          maxAcross = Math.max(maxAcross, x + y);
+        }
+        return length > 0 && max - min > Math.max(1, (maxAcross - minAcross) * 1.6);
+      } catch {
+        return false;
+      }
+    });
+  }
+
+  function markedThumbnails(root, versionList) {
+    const thumbnails = [...root.querySelectorAll(thumbnailSelector)].filter(node =>
+      !versionList.contains(node) && !panel.contains(node) && node.offsetWidth >= 38 &&
+      node.offsetHeight >= 20 && visible(node) && pageNumber(node));
+    const pages = new Map();
+    let strip;
+    for (const thumbnail of thumbnails) {
+      if (!strip) {
+        for (let parent = thumbnail.parentElement; parent && parent !== root; parent = parent.parentElement) {
+          if (parent.scrollWidth > parent.clientWidth + 3 && /auto|scroll|overlay/.test(getComputedStyle(parent).overflowX)) {
+            strip = parent;
+            break;
+          }
+        }
+      }
+      const thumb = thumbnail.getBoundingClientRect();
+      const parent = thumbnail.parentElement;
+      const card = parent?.querySelectorAll(thumbnailSelector).length === 1 ? parent : thumbnail;
+      const hasMarker = [...card.querySelectorAll('svg,[data-icon],[data-testid],[aria-label],[title]')].some(node => {
+        const rect = node.getBoundingClientRect();
+        if (!rect.width || !rect.height || rect.width > 36 || rect.height > 36 ||
+            rect.left < thumb.left - 12 || rect.left > thumb.left + thumb.width * 0.4 ||
+            rect.top < thumb.top - 12 || rect.top > thumb.top + thumb.height * 0.45) return false;
+        const symbol = node.querySelector('use');
+        const labels = [node.getAttribute('aria-label'), node.getAttribute('data-icon'), node.getAttribute('data-testid'),
+          node.getAttribute('title'), node.querySelector('title')?.textContent, symbol?.getAttribute('href'), symbol?.getAttribute('xlink:href')];
+        if (labels.some(label => editMarker.test(label || ''))) return true;
+        if (!node.matches('svg')) return false;
+        for (let badge = node; badge && badge !== card; badge = badge.parentElement) {
+          const bounds = badge.getBoundingClientRect();
+          if (bounds.width > 36 || bounds.height > 36) break;
+          const style = getComputedStyle(badge);
+          const fill = color(style.backgroundColor);
+          if (fill && (fill[3] ?? 1) >= 0.8 && Math.min(...fill.slice(0, 3)) >= 225 &&
+              parseFloat(style.borderTopLeftRadius) >= 5) return diagonalPen(node);
+        }
+        const circle = node.querySelector('circle,ellipse');
+        const fill = circle && color(getComputedStyle(circle).fill);
+        return Boolean(fill && (fill[3] ?? 1) >= 0.8 && Math.min(...fill.slice(0, 3)) >= 225 && diagonalPen(node));
+      });
+      if (hasMarker) pages.set(pageNumber(thumbnail), { node: thumbnail, scrollLeft: strip?.scrollLeft });
+    }
+    const mounted = new Map(thumbnails.map(node => [pageNumber(node), node]));
+    const last = mounted.get(mounted.size);
+    const allMounted = strip && last && [...mounted.keys()].every(page => page <= mounted.size) &&
+      strip.scrollWidth - (last.getBoundingClientRect().right - strip.getBoundingClientRect().left + strip.scrollLeft) < last.offsetWidth;
+    return { pages, strip, allMounted };
+  }
+
   function createPreviewReader(scope, versionList) {
     let previousOverlay;
     let previewRoot = document;
@@ -267,7 +345,7 @@ function syncCanvaHistory(importPage) {
       return [...overlays.values()].sort((a, b) => b.area - a.area)[0];
     }
 
-    return () => {
+    function read() {
       const root = previewRoot.isConnected ? previewRoot : document;
       const overlay = (previousOverlay?.isConnected && findRegions(previousOverlay)) || findRegions(root);
       if (overlay) previousOverlay = overlay.parent;
@@ -278,7 +356,22 @@ function syncCanvaHistory(importPage) {
         page: active?.page ?? null, thumbnail: active?.node, boxes: overlay?.boxes || [],
         regions, regionKey
       };
-    };
+    }
+
+    function observe(onChange) {
+      const observer = new MutationObserver(changes => {
+        if (changes.some(({ target }) => !versionList.contains(target) && !panel.contains(target))) onChange();
+      });
+      observer.observe(previewRoot.isConnected ? previewRoot : document, {
+        subtree: true, childList: true, characterData: true, attributes: true,
+        attributeFilter: ['class', 'style', 'aria-selected', 'aria-current', 'aria-pressed', 'aria-checked', 'aria-hidden',
+          'aria-label', 'aria-labelledby', 'aria-posinset', 'tabindex', 'data-selected', 'data-state', 'data-page-number', 'data-slide-number',
+          'data-page-index', 'data-slide-index', 'hidden', 'title', 'alt']
+      });
+      return observer;
+    }
+
+    return { read, observe, marked: () => markedThumbnails(previewRoot.isConnected ? previewRoot : document, versionList) };
   }
 
   function versionIsSelected(action, list) {
@@ -291,41 +384,130 @@ function syncCanvaHistory(importPage) {
     return false;
   }
 
-  async function readChangedPreview(scope, row, versionList, readPreview, interrupted) {
-    const action = previewAction(scope, row);
+  function readChangedPreview(scope, row, versionList, previewReader, interrupted, targetPage) {
+    const action = targetPage ? row : previewAction(scope, row);
     if (!action) return null;
-    const before = readPreview();
-    const alreadySelected = versionIsSelected(action, versionList);
-    const start = performance.now();
-    action.click();
+    const before = previewReader.read();
+    const alreadySelected = !targetPage && versionIsSelected(action, versionList);
+    let start;
     let stable;
-    while (!interrupted() && scope.isConnected && performance.now() - start < 850) {
-      await nextFrame();
-      const now = performance.now();
-      if (interrupted()) break;
-      const current = readPreview();
-      if (current.page === null) continue;
+    function measure(now) {
+      const current = previewReader.read();
+      if (current.page === null || (targetPage && current.page !== targetPage)) return;
       const newSlide = current.page !== before.page || (current.thumbnail && current.thumbnail !== before.thumbnail);
       const newOverlay = current.boxes.some(node => !before.boxes.includes(node));
       const regionsChanged = current.regionKey !== before.regionKey;
-      const selected = versionIsSelected(action, versionList);
+      const selected = targetPage ? current.page === targetPage : versionIsSelected(action, versionList);
       if (!newSlide && !newOverlay && !regionsChanged &&
-          !(selected && (alreadySelected || now - start >= 180))) continue;
+          !(selected && (alreadySelected || now - start >= 180))) return;
       // The new page label can arrive before the old page's overlay is removed.
-      if (current.page !== before.page && current.boxes.length && !newOverlay && !regionsChanged && now - start < 220) continue;
+      if (current.page !== before.page && current.boxes.length && !newOverlay && !regionsChanged &&
+          (targetPage || now - start < 220)) return;
       if (stable?.page !== current.page || stable.regionKey !== current.regionKey) {
         stable = { page: current.page, regionKey: current.regionKey, at: now };
       }
       // A changed overlay on the selected version can settle in fewer frames. Empty previews
       // still wait for late overlays, since an empty result is used as page creation evidence.
-      if (!current.regions.length && now - start < 120) continue;
       const freshHighlight = selected && (newOverlay || regionsChanged);
       const settleTime = current.regions.length ? (freshHighlight ? 20 : 32) : 90;
-      if (now - stable.at >= settleTime) {
-        return { page: current.page, hasHighlight: current.regions.length > 0, regions: current.regions };
-      }
+      // Direct timers can land before the next paint. Keep that frame as a buffer for empty results.
+      const readyAt = Math.max(stable.at + settleTime, current.regions.length ? start : start + 136);
+      if (now < readyAt) return readyAt;
+      return { page: current.page, hasHighlight: current.regions.length > 0, regions: current.regions };
     }
-    return null;
+
+    return new Promise((resolve, reject) => {
+      let frame;
+      let timer;
+      let deadline;
+      const observer = previewReader.observe(scheduleFrame);
+
+      function finish(result, error) {
+        clearTimeout(timer);
+        cancelAnimationFrame(frame);
+        observer.disconnect();
+        if (error) reject(error);
+        else resolve(result);
+      }
+
+      function sample() {
+        clearTimeout(timer);
+        cancelAnimationFrame(frame);
+        frame = undefined;
+        const now = performance.now();
+        if (interrupted() || !scope.isConnected || now >= deadline) return finish(null);
+        try {
+          const result = measure(now);
+          if (typeof result === 'object') return finish(result);
+          // A timer also catches computed-style changes that did not mutate an element.
+          const next = Math.min(result ?? Infinity, now + 48, deadline);
+          timer = setTimeout(sample, Math.ceil(next - now));
+        } catch (error) {
+          finish(null, error);
+        }
+      }
+
+      function scheduleFrame() {
+        if (frame === undefined) frame = requestAnimationFrame(sample);
+      }
+
+      try {
+        action.click();
+        start = performance.now();
+        deadline = start + 850;
+        scheduleFrame();
+        timer = setTimeout(sample, 48);
+      } catch (error) {
+        finish(null, error);
+      }
+    });
+  }
+
+  async function readMarkedPreviews(scope, versionList, previewReader, preview, interrupted, joint, started) {
+    let marked = previewReader.marked();
+    if (joint || marked.pages.size) {
+      const remaining = started + 136 - performance.now();
+      if (remaining > 0) await delay(remaining);
+      marked = previewReader.marked();
+    }
+    const strip = marked.strip;
+    const original = strip?.scrollLeft;
+    try {
+      if (strip && !marked.allMounted) {
+        const end = strip.scrollWidth - strip.clientWidth;
+        const step = Math.max(1, Math.floor(strip.clientWidth * 0.8));
+        for (let left = 0; !interrupted() && left <= end; left = Math.min(end, left + step)) {
+          if (strip.scrollLeft !== left) {
+            strip.scrollLeft = left;
+            await nextFrame();
+          }
+          for (const [page, entry] of previewReader.marked().pages) {
+            if (!marked.pages.has(page) || !marked.pages.get(page).node.isConnected) marked.pages.set(page, entry);
+          }
+          if (left === end) break;
+        }
+      }
+      const pages = [];
+      for (const [page, entry] of [...marked.pages].sort(([a], [b]) => a - b)) {
+        if (interrupted()) break;
+        if (page === preview.page) {
+          pages.push({ page });
+          continue;
+        }
+        let thumbnail = entry.node;
+        if (strip && entry.scrollLeft !== undefined && strip.scrollLeft !== entry.scrollLeft) {
+          strip.scrollLeft = entry.scrollLeft;
+          await nextFrame();
+          thumbnail = previewReader.marked().pages.get(page)?.node;
+        }
+        const result = thumbnail?.isConnected && pageNumber(thumbnail) === page
+          ? await readChangedPreview(scope, thumbnail, versionList, previewReader, interrupted, page) : null;
+        pages.push({ page, ...(result?.regions.length ? { regions: result.regions } : {}) });
+      }
+      return pages;
+    } finally {
+      if (strip) strip.scrollLeft = original;
+    }
   }
 
   function findScope() {
@@ -381,16 +563,27 @@ function syncCanvaHistory(importPage) {
     };
   }
 
+  const versionPositions = new WeakMap();
+
   async function scan(scope, prior = null) {
+    if (!scope.isConnected) {
+      scope = findScope();
+      if (!scope) {
+        status.textContent = '找不到 Canva 版本清單。請重新開啟「版本紀錄」後再繼續掃描。';
+        return;
+      }
+    }
     const includeHighlights = Boolean(prior);
     actions.replaceChildren();
     let finish = false;
     button(includeHighlights ? '停止並保留目前結果' : '取消', includeHighlights ? () => { finish = true; } : stop);
     const scroller = scrollBox(scope);
+    if (scroller && !prior) versionPositions.set(scroller, new Map());
+    const positions = scroller && versionPositions.get(scroller);
     const original = scroller?.scrollTop;
     const records = new Map(prior?.records.map(record => [recordKey(record), record]));
     let checkedVersions = prior?.records.filter(record => record.changedPreview).length || 0;
-    let changedVersions = prior?.records.filter(record => record.changedPreview?.hasHighlight).length || 0;
+    let changedVersions = prior?.records.filter(record => record.changedPreview?.hasHighlight || record.changedPages?.length).length || 0;
     const pending = prior?.records.filter(record => !record.changedPreview).reverse() || [];
     const timeCounts = new Map();
     for (const record of prior?.records || []) {
@@ -401,16 +594,18 @@ function syncCanvaHistory(importPage) {
     let payloadBytes = encoder.encode(JSON.stringify(prior?.records || [])).length;
     const versionList = scroller || scope;
     const interrupted = () => closed || finish;
-    const readPreview = includeHighlights ? createPreviewReader(scope, versionList) : null;
+    const previewReader = includeHighlights ? createPreviewReader(scope, versionList) : null;
     const capture = async () => {
       const rows = collect(versionList);
       if (!includeHighlights) {
+        const scrollTop = scroller?.scrollTop;
         for (const [, record] of rows) {
           const key = recordKey(record);
           if (records.has(key)) continue;
           const bytes = encoder.encode(JSON.stringify(record)).length + 1;
           if (records.size >= 1000 || payloadBytes + bytes >= 210 * 1024) break;
           records.set(key, record);
+          positions?.set(key, scrollTop);
           payloadBytes += bytes;
         }
         status.textContent = `正在整理版本清單，已辨識 ${records.size} 筆…`;
@@ -434,27 +629,37 @@ function syncCanvaHistory(importPage) {
           let entry = byKey.get(recordKey(saved));
           if (!entry && timeCounts.get(saved.timestamp) === 1) {
             const sameTime = mountedRows.filter(([, record]) => record.timestamp === saved.timestamp);
-            if (sameTime.length === 1 && (!saved.author || !sameTime[0][1].author)) entry = sameTime[0];
+            const liveRecord = sameTime[0]?.[1];
+            if (sameTime.length === 1 && ((!saved.author && !saved.authors) || (!liveRecord.author && !liveRecord.authors))) entry = sameTime[0];
           }
           const [row, liveRecord] = entry || [];
           if (!row?.isConnected) break;
-          if (!saved.author && liveRecord.author) {
+          if (!saved.author && !saved.authors) {
+            const oldBytes = encoder.encode(JSON.stringify(saved)).length;
             saved.author = liveRecord.author;
-            payloadBytes += encoder.encode(JSON.stringify(liveRecord.author)).length - 2;
+            if (liveRecord.authors) saved.authors = liveRecord.authors;
+            payloadBytes += encoder.encode(JSON.stringify(saved)).length - oldBytes;
           }
           next++;
           status.textContent = `正在讀取 ${saved.timestamp} 的差異頁。已確認 ${checkedVersions} / ${records.size} 筆版本。`;
-          const preview = await readChangedPreview(scope, row, versionList, readPreview, interrupted);
-          if (!preview) continue;
-          const bytes = encoder.encode(JSON.stringify(preview)).length + 19;
+          const started = performance.now();
+          let preview = await readChangedPreview(scope, row, versionList, previewReader, interrupted);
+          const action = previewAction(scope, row);
+          if (!preview && (!action || !versionIsSelected(action, versionList) || interrupted())) continue;
+          const changedPages = await readMarkedPreviews(scope, versionList, previewReader, preview || {}, interrupted, Boolean(saved.authors), started);
+          if (!preview && !changedPages.length) continue;
+          preview ||= { page: null, hasHighlight: false, regions: [] };
+          const bytes = encoder.encode(JSON.stringify(preview)).length + 19 +
+            (changedPages.length ? encoder.encode(JSON.stringify(changedPages)).length + 16 : 0);
           if (payloadBytes + bytes >= 210 * 1024) {
             finish = true;
             break;
           }
           saved.changedPreview = preview;
+          if (changedPages.length) saved.changedPages = changedPages;
           payloadBytes += bytes;
           checkedVersions++;
-          if (preview.hasHighlight) changedVersions++;
+          if (preview.hasHighlight || changedPages.length) changedVersions++;
         }
       } finally {
         observer.disconnect();
@@ -463,14 +668,21 @@ function syncCanvaHistory(importPage) {
     let reachedEnd = !scroller;
     try {
       if (includeHighlights) {
-        status.textContent = '正在從 Canva 網頁讀取差異頁與亮點。';
+        status.textContent = '正在從 Canva 網頁讀取筆形標記與亮點。';
         enableHighlights(scope);
         await nextFrame();
         await nextFrame();
       }
       if (scroller) {
-        scroller.scrollTo({ top: includeHighlights ? scroller.scrollHeight : 0, behavior: 'instant' });
+        const expected = pending.length ? recordKey(pending[0]) : null;
+        const anchor = expected && positions?.get(expected);
+        const fallback = includeHighlights ? scroller.scrollHeight : 0;
+        scroller.scrollTo({ top: anchor ?? fallback, behavior: 'instant' });
         await nextFrame();
+        if (anchor != null && !collect(versionList).some(([, record]) => recordKey(record) === expected)) {
+          scroller.scrollTo({ top: fallback, behavior: 'instant' });
+          await nextFrame();
+        }
         let stable = 0;
         const started = performance.now();
         while (!interrupted() && scope.isConnected && (includeHighlights || records.size < 1000) &&
@@ -511,7 +723,7 @@ function syncCanvaHistory(importPage) {
     };
     status.textContent = `讀到 ${records.size} 筆版本。${snapshot.reachedEnd ? '' : '清單尚未讀到末尾。'}`;
     if (includeHighlights) {
-      status.textContent += `已確認 ${checkedVersions} 筆差異頁，${changedVersions} 筆讀到 Canva 亮點。`;
+      status.textContent += `已確認 ${checkedVersions} 筆版本，${changedVersions} 筆讀到亮點或筆形標記。`;
       if (checkedVersions < records.size) status.textContent += `有 ${records.size - checkedVersions} 筆預覽未確認，可繼續掃描。`;
     }
     actions.replaceChildren();

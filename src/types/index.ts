@@ -105,11 +105,18 @@ export interface CanvaSlideRegion {
 export interface CanvaHistoryRecord {
   timestamp: string;
   author: string;
+  authors?: string[];
   mappedMemberId?: string;
   minute: number | null;
   highlights?: { page: number | null; label: string; visual?: true }[];
   visualScan?: { inspected: number[]; changed: number[]; reachedEnd: boolean };
   changedPreview?: { page: number | null; hasHighlight: boolean; regions?: CanvaSlideRegion[]; matchedThumbnail?: true };
+  changedPages?: CanvaMarkedPage[];
+}
+
+export interface CanvaMarkedPage {
+  page: number;
+  regions?: CanvaSlideRegion[];
 }
 
 export interface CanvaHistoryDraft {
@@ -323,13 +330,14 @@ export interface ConversationGrade {
     reachedEnd: boolean;
     backgroundOnlyPages?: number[];
     unconfirmedBackgroundPages?: number[];
+    jointEdits?: { timestamp: string; participants: { author: string; memberId?: string }[]; pages: CanvaMarkedPage[] }[];
     members: {
       memberId: string;
       score: number | null;
       feedback: string;
       changes: {
         timestamp: string; page: number; description: string;
-        source?: 'highlight' | 'scan' | 'background' | 'creation';
+        source?: 'highlight' | 'scan' | 'background' | 'creation' | 'page-edit';
         modifiedByOthers?: boolean;
         observed?: string;
         backgroundPages?: number[];
