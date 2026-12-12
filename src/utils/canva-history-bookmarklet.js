@@ -73,6 +73,47 @@ function syncCanvaHistory(importPage) {
     return Math.floor(Date.UTC(Number(year || 2000), Number(month) - 1, Number(day), hour, Number(minutes)) / 60_000);
   }
 
+  const avatarSelector = 'img,[role="img"],[data-testid*="avatar" i],[aria-label$="的頭像"],[aria-label$=" avatar" i]';
+  const authorAction = /^(?:現在|版本紀錄|版本記錄|version history|命名版本|重新命名|更多(?:選項|操作)?|還原(?:此版本)?|建立副本|more(?: options)?|restore(?: this version)?|named version|rename(?: version)?|make a copy)$/i;
+
+  function authorName(value) {
+    const name = normalize(value).replace(/(?:的頭像|['’]s avatar)$/i, '').trim();
+    return name.length >= 2 && name.length <= 160 && /\p{L}/u.test(name) &&
+      !datePattern.test(name) && !currentLabel.test(name) && !authorAction.test(name) &&
+      !/^(?:頭像|avatar|user|使用者|Canva)$/i.test(name) ? name : '';
+  }
+
+  function readAuthor(row, rawTimestamp) {
+    const explicit = new Set([row, ...row.querySelectorAll('[data-author]')]
+      .filter(visible).map(node => authorName(node.getAttribute('data-author'))).filter(Boolean));
+    if (explicit.size) return explicit.size === 1 ? [...explicit][0] : '';
+
+    const avatars = [...row.querySelectorAll(avatarSelector)].filter(visible);
+    const names = new Set();
+    for (const avatar of avatars) {
+      for (let node = avatar; node && node !== row; node = node.parentElement) {
+        const sibling = node.nextElementSibling;
+        if (!sibling || !visible(sibling) || sibling.matches('button,[role="button"],[aria-haspopup]') ||
+            sibling.matches(avatarSelector) || sibling.querySelector(avatarSelector)) continue;
+        const name = authorName(sibling.innerText || sibling.textContent);
+        if (name) {
+          names.add(name);
+          break;
+        }
+      }
+    }
+    if (names.size) return names.size === 1 ? [...names][0] : '';
+
+    const labels = new Set(textOf(row).replace(rawTimestamp, '').split(/[\n·]/)
+      .map(authorName).filter(Boolean));
+    if (labels.size === 1) return [...labels][0];
+    const avatarNames = new Set(avatars.flatMap(avatar =>
+      ['aria-label', 'alt', 'title'].map(attribute => authorName(avatar.getAttribute(attribute)))).filter(Boolean));
+    const matchingLabels = [...avatarNames].filter(name => labels.has(name));
+    if (matchingLabels.length === 1) return matchingLabels[0];
+    return !labels.size && avatarNames.size === 1 ? [...avatarNames][0] : '';
+  }
+
   function collect(scope) {
     const candidates = new Map();
     for (const row of scope.querySelectorAll(rowSelector)) {
@@ -80,32 +121,21 @@ function syncCanvaHistory(importPage) {
       const time = row.querySelector('time,[datetime]');
       const rowText = textOf(row);
       if (new Set([...rowText.matchAll(new RegExp(datePattern.source, 'gi'))].map(match => normalize(match[0]))).size > 1) continue;
-      const current = currentLabel.test(normalize(rowText.split('\n')[0])) ||
+      const currentHeading = [...row.children].find(child => currentLabel.test(normalize(child.textContent)));
+      const current = Boolean(currentHeading) || currentLabel.test(normalize(rowText.split('\n')[0])) ||
         currentLabel.test(normalize(row.getAttribute('aria-label')));
       const timestamp = current ? '目前版本' : normalize(textOf(time || row).match(datePattern)?.[0] || rowText.match(datePattern)?.[0]);
       if (!timestamp || timestamp.length > 120) continue;
-      const names = new Set();
-      for (const element of row.querySelectorAll('[data-author], img[alt], [role="img"][aria-label]')) {
-        if (!visible(element)) continue;
-        const name = normalize(element.getAttribute('data-author') || element.getAttribute('alt') || element.getAttribute('aria-label'))
-          .replace(/(?:的頭像|['’]s avatar)$/i, '').trim();
-        if (name && !/^(?:頭像|avatar|user|使用者|Canva)$/i.test(name)) names.add(name);
-      }
-      if (!names.size) {
-        const rawTimestamp = current ? rowText.split('\n')[0] : rowText.match(datePattern)?.[0] || timestamp;
-        const labels = rowText.replace(rawTimestamp, '').split(/[\n·]/).map(normalize).filter(label =>
-          /[\p{L}]/u.test(label) && !/^(?:現在|目前的版本|版本紀錄|目前版本|Current version|Version history|命名版本|更多|還原|More options|Restore|Named version)$/i.test(label));
-        if (labels.length === 1) names.add(labels[0]);
-      }
-      const name = names.size === 1 ? names.values().next().value : '';
-      candidates.set(row, { timestamp, author: name.length <= 160 ? name : '',
+      const rawTimestamp = current ? currentHeading?.textContent || rowText.split('\n')[0] : rowText.match(datePattern)?.[0] || timestamp;
+      candidates.set(row, { timestamp, author: readAuthor(row, rawTimestamp),
         minute: current ? null : toMinute(timestamp, time?.getAttribute('datetime')) });
     }
     // Prefer the dated row over nested buttons used for each row's actions.
     return Array.from(candidates.entries()).filter(([row]) => {
       const outer = row.parentElement?.closest(rowSelector);
       return !outer || !candidates.has(outer);
-    });
+    }).map(entry => ({ entry, top: entry[0].getBoundingClientRect().top }))
+      .sort((a, b) => a.top - b.top).map(({ entry }) => entry);
   }
 
   const recordKey = record => JSON.stringify([record.timestamp, record.author, record.minute]);
@@ -349,7 +379,12 @@ function syncCanvaHistory(importPage) {
     const records = new Map(prior?.records.map(record => [recordKey(record), record]));
     let checkedVersions = prior?.records.filter(record => record.changedPreview).length || 0;
     let changedVersions = prior?.records.filter(record => record.changedPreview?.hasHighlight).length || 0;
-    const attempted = new Set();
+    const pending = prior?.records.filter(record => !record.changedPreview).reverse() || [];
+    const timeCounts = new Map();
+    for (const record of prior?.records || []) {
+      timeCounts.set(record.timestamp, (timeCounts.get(record.timestamp) || 0) + 1);
+    }
+    let next = 0;
     const encoder = new TextEncoder();
     let payloadBytes = encoder.encode(JSON.stringify(prior?.records || [])).length;
     const versionList = scroller || scope;
@@ -357,34 +392,61 @@ function syncCanvaHistory(importPage) {
     const readPreview = includeHighlights ? createPreviewReader(scope, versionList) : null;
     const capture = async () => {
       const rows = collect(versionList);
-      if (includeHighlights) rows.reverse();
-      for (const [row, record] of rows) {
-        const key = recordKey(record);
-        if (!records.has(key)) {
-          const recordBytes = encoder.encode(JSON.stringify(record)).length + 1;
-          if (records.size >= 1000 || payloadBytes + recordBytes >= 210 * 1024) continue;
+      if (!includeHighlights) {
+        for (const [, record] of rows) {
+          const key = recordKey(record);
+          if (records.has(key)) continue;
+          const bytes = encoder.encode(JSON.stringify(record)).length + 1;
+          if (records.size >= 1000 || payloadBytes + bytes >= 210 * 1024) break;
           records.set(key, record);
-          payloadBytes += recordBytes;
+          payloadBytes += bytes;
         }
-        const saved = records.get(key);
-        if (includeHighlights && !saved.changedPreview && !attempted.has(key) && row.isConnected && !interrupted()) {
-          attempted.add(key);
+        status.textContent = `正在整理版本清單，已辨識 ${records.size} 筆…`;
+        return;
+      }
+
+      // Clicking can redraw the same list. Never advance past an older row that is not mounted yet.
+      let mountedRows = rows;
+      let byKey = new Map(rows.map(entry => [recordKey(entry[1]), entry]));
+      let listChanged = false;
+      const observer = new MutationObserver(() => { listChanged = true; });
+      observer.observe(versionList, { childList: true, characterData: true, subtree: true });
+      try {
+        while (next < pending.length && !interrupted()) {
+          if (listChanged) {
+            mountedRows = collect(versionList);
+            byKey = new Map(mountedRows.map(entry => [recordKey(entry[1]), entry]));
+            listChanged = false;
+          }
+          const saved = pending[next];
+          let entry = byKey.get(recordKey(saved));
+          if (!entry && timeCounts.get(saved.timestamp) === 1) {
+            const sameTime = mountedRows.filter(([, record]) => record.timestamp === saved.timestamp);
+            if (sameTime.length === 1 && (!saved.author || !sameTime[0][1].author)) entry = sameTime[0];
+          }
+          const [row, liveRecord] = entry || [];
+          if (!row?.isConnected) break;
+          if (!saved.author && liveRecord.author) {
+            saved.author = liveRecord.author;
+            payloadBytes += encoder.encode(JSON.stringify(liveRecord.author)).length - 2;
+          }
+          next++;
           status.textContent = `正在讀取 ${saved.timestamp} 的差異頁。已確認 ${checkedVersions} / ${records.size} 筆版本。`;
           const preview = await readChangedPreview(scope, row, versionList, readPreview, interrupted);
           if (!preview) continue;
           const bytes = encoder.encode(JSON.stringify(preview)).length + 19;
-          if (payloadBytes + bytes < 210 * 1024) {
-            saved.changedPreview = preview;
-            payloadBytes += bytes;
-            checkedVersions++;
-            if (preview.hasHighlight) changedVersions++;
-          } else {
+          if (payloadBytes + bytes >= 210 * 1024) {
             finish = true;
             break;
           }
+          saved.changedPreview = preview;
+          payloadBytes += bytes;
+          checkedVersions++;
+          if (preview.hasHighlight) changedVersions++;
         }
+      } finally {
+        observer.disconnect();
       }
-      if (!includeHighlights) status.textContent = `正在整理版本清單，已辨識 ${records.size} 筆…`;
     };
     let reachedEnd = !scroller;
     try {
@@ -402,7 +464,7 @@ function syncCanvaHistory(importPage) {
             performance.now() - started < (includeHighlights ? 600_000 : 45_000)) {
           const top = scroller.scrollTop;
           await capture();
-          if (interrupted() || !scope.isConnected) break;
+          if (interrupted() || !scope.isConnected || (includeHighlights && next === pending.length)) break;
           const oldHeight = scroller.scrollHeight;
           const atEnd = includeHighlights ? top <= 3 : top + scroller.clientHeight >= oldHeight - 3;
           const step = Math.max(1, scroller.clientHeight * 0.7) * (includeHighlights ? -1 : 1);
