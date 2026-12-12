@@ -1,4 +1,4 @@
-function syncCanvaHistory(importPage) {
+function syncCanvaHistory(importPage, isCanvaPreviewImageUrl) {
   const design = /^\/design\/([\w-]{6,80})\//.exec(location.pathname);
   if (!['https://www.canva.com', 'https://canva.com'].includes(location.origin) || !design) {
     alert('請在 Canva 開啟設計與「版本紀錄」，再點擊書籤。');
@@ -385,6 +385,7 @@ function syncCanvaHistory(importPage) {
       const regionKey = JSON.stringify(regions);
       return {
         page: active?.page ?? null, thumbnail: active?.node, boxes: overlay?.boxes || [],
+        imageSource: active?.node === overlay?.parent ? undefined : active?.node,
         regions, regionKey
       };
     }
@@ -397,7 +398,7 @@ function syncCanvaHistory(importPage) {
         subtree: true, childList: true, characterData: true, attributes: true,
         attributeFilter: ['class', 'style', 'aria-selected', 'aria-current', 'aria-pressed', 'aria-checked', 'aria-hidden',
           'aria-label', 'aria-labelledby', 'aria-posinset', 'tabindex', 'data-selected', 'data-state', 'data-page-number', 'data-slide-number',
-          'data-page-index', 'data-slide-index', 'hidden', 'title', 'alt']
+          'data-page-index', 'data-slide-index', 'hidden', 'title', 'alt', 'src', 'srcset', 'href']
       });
       return observer;
     }
@@ -415,7 +416,21 @@ function syncCanvaHistory(importPage) {
     return false;
   }
 
-  function readChangedPreview(scope, row, versionList, previewReader, interrupted, targetPage) {
+  function thumbnailImageUrl(thumbnail) {
+    if (!thumbnail) return;
+    const { width, height } = thumbnail.getBoundingClientRect();
+    if (width < 38 || height < 20) return;
+    for (const node of [thumbnail, ...thumbnail.querySelectorAll('img,svg image,[style*="background"]')]) {
+      const box = node.getBoundingClientRect();
+      if (box.width < width * 0.7 || box.height < height * 0.7 || !visible(node)) continue;
+      const background = getComputedStyle(node).backgroundImage.match(/^url\(["']?(.*?)["']?\)$/)?.[1];
+      const src = node.localName === 'img' ? node.currentSrc || node.src :
+        node.localName === 'image' ? node.getAttribute('href') || node.getAttribute('xlink:href') : background;
+      if (isCanvaPreviewImageUrl(src)) return src;
+    }
+  }
+
+  function readChangedPreview(scope, row, versionList, previewReader, interrupted, targetPage, captureImage = false) {
     const action = targetPage ? row : previewAction(scope, row);
     if (!action) return null;
     const before = previewReader.read();
@@ -444,7 +459,10 @@ function syncCanvaHistory(importPage) {
       // Direct timers can land before the next paint. Keep that frame as a buffer for empty results.
       const readyAt = Math.max(stable.at + settleTime, current.regions.length ? start : start + 136);
       if (now < readyAt) return readyAt;
-      return { page: current.page, hasHighlight: current.regions.length > 0, regions: current.regions };
+      const imageUrl = selected && captureImage ? thumbnailImageUrl(current.imageSource) : undefined;
+      if (selected && captureImage && !imageUrl && now < start + 320) return start + 320;
+      return { page: current.page, hasHighlight: current.regions.length > 0, regions: current.regions,
+        ...(imageUrl ? { imageUrl } : {}) };
     }
 
     return new Promise((resolve, reject) => {
@@ -634,7 +652,9 @@ function syncCanvaHistory(importPage) {
     }
     let next = 0;
     const encoder = new TextEncoder();
-    let payloadBytes = encoder.encode(JSON.stringify(prior?.records || [])).length;
+    const imageBytes = url => url ? encoder.encode(JSON.stringify({ imageUrl: url })).length - 1 : 0;
+    let previewImageBytes = (prior?.records || []).reduce((sum, record) => sum + imageBytes(record.changedPreview?.imageUrl), 0);
+    let payloadBytes = encoder.encode(JSON.stringify(prior?.records || [])).length - previewImageBytes;
     const versionList = scroller || scope;
     const interrupted = () => closed || finish;
     const previewReader = includeHighlights ? createPreviewReader(scope, versionList) : null;
@@ -702,7 +722,8 @@ function syncCanvaHistory(importPage) {
           next++;
           status.textContent = `正在讀取 ${saved.timestamp} 的差異頁。已確認 ${checkedVersions} / ${records.size} 筆版本。`;
           const started = performance.now();
-          let preview = await readChangedPreview(scope, row, versionList, previewReader, interrupted);
+          let preview = await readChangedPreview(scope, row, versionList, previewReader, interrupted, undefined,
+            !saved.author && !saved.authors?.length);
           const action = previewAction(scope, row);
           if (!preview && (!action || !versionIsSelected(action, versionList) || interrupted())) continue;
           if (listChanged && timeCounts.get(saved.timestamp) === 1) {
@@ -715,8 +736,13 @@ function syncCanvaHistory(importPage) {
           const changedPages = await readMarkedPreviews(scope, versionList, previewReader, preview || {}, interrupted, Boolean(saved.authors), started);
           if (!preview && !changedPages.length) continue;
           preview ||= { page: null, hasHighlight: false, regions: [] };
+          let photoBytes = imageBytes(preview.imageUrl);
+          if (previewImageBytes + photoBytes > 24 * 1024) {
+            delete preview.imageUrl;
+            photoBytes = 0;
+          }
           const bytes = encoder.encode(JSON.stringify(preview)).length + 19 +
-            (changedPages.length ? encoder.encode(JSON.stringify(changedPages)).length + 16 : 0);
+            (changedPages.length ? encoder.encode(JSON.stringify(changedPages)).length + 16 : 0) - photoBytes;
           if (payloadBytes + bytes >= 210 * 1024) {
             finish = true;
             break;
@@ -724,6 +750,7 @@ function syncCanvaHistory(importPage) {
           saved.changedPreview = preview;
           if (changedPages.length) saved.changedPages = changedPages;
           payloadBytes += bytes;
+          previewImageBytes += photoBytes;
           checkedVersions++;
           if (preview.hasHighlight || changedPages.length) changedVersions++;
         }
@@ -784,7 +811,7 @@ function syncCanvaHistory(importPage) {
       return;
     }
     const snapshot = {
-      version: 1, collectorRevision: 2, importId: crypto.randomUUID(), designId: design[1],
+      version: 1, collectorRevision: 3, importId: crypto.randomUUID(), designId: design[1],
       reachedEnd: prior ? prior.reachedEnd : reachedEnd, records: Array.from(records.values())
     };
     status.textContent = `讀到 ${records.size} 筆版本。${snapshot.reachedEnd ? '' : '清單尚未讀到末尾。'}`;

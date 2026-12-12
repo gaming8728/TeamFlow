@@ -1,4 +1,5 @@
 const { db, initSchema } = require('./db');
+const { isCanvaPreviewImageUrl } = require('../src/utils/canva-preview-image.mjs');
 
 class CanvaHistoryError extends Error {
   constructor(status, message) {
@@ -97,11 +98,13 @@ function readSnapshot(body) {
     if (row.changedPreview !== undefined) {
       const preview = row.changedPreview;
       if (!preview || typeof preview.hasHighlight !== 'boolean' ||
+          (preview.imageUrl !== undefined && (preview.page === null || !isCanvaPreviewImageUrl(preview.imageUrl))) ||
           (preview.matchedThumbnail !== undefined && (preview.matchedThumbnail !== true || preview.page === null)) ||
           (preview.page !== null && (!Number.isInteger(preview.page) || preview.page < 1 || preview.page > 1000))) throw invalidImport();
       const regions = preview.regions === undefined ? undefined : readRegions(preview.regions);
       if (regions && preview.hasHighlight !== (regions.length > 0)) throw invalidImport();
       changedPreview = { page: preview.page, hasHighlight: preview.hasHighlight,
+        ...(preview.imageUrl ? { imageUrl: preview.imageUrl } : {}),
         ...(preview.matchedThumbnail ? { matchedThumbnail: true } : {}),
         ...(regions ? { regions } : {}) };
     }

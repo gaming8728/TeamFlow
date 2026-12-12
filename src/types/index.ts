@@ -110,7 +110,13 @@ export interface CanvaHistoryRecord {
   minute: number | null;
   highlights?: { page: number | null; label: string; visual?: true }[];
   visualScan?: { inspected: number[]; changed: number[]; reachedEnd: boolean };
-  changedPreview?: { page: number | null; hasHighlight: boolean; regions?: CanvaSlideRegion[]; matchedThumbnail?: true };
+  changedPreview?: {
+    page: number | null;
+    hasHighlight: boolean;
+    regions?: CanvaSlideRegion[];
+    matchedThumbnail?: true;
+    imageUrl?: string;
+  };
   changedPages?: CanvaMarkedPage[];
 }
 

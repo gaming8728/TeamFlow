@@ -138,12 +138,14 @@ test('Direct Gemini grading through TeamFlow HTTP routes and libSQL', async t =>
   await t.test('imports Canva version evidence only into the selected project', async () => {
     const endpoint = '/api/projects/' + projectId + '/canva-history';
     const otherEndpoint = '/api/projects/other-project/canva-history';
+    const imageUrl = 'https://media.canva.com/v2/document-image/example?page=10&signed=1';
     const row = { author: 'Canva 編輯者', timestamp: '12月8日 下午11:06', minute: 27_000_000,
       highlights: [{ page: 2, label: '訪談圖表' }, { page: null, label: '頁次不明' },
         { page: 2, label: '疑似紫色亮點', visual: true }],
       visualScan: { inspected: [1, 2, 3], changed: [2, 3], reachedEnd: true },
+      changedPreview: { page: 10, hasHighlight: true, imageUrl } };
+    const previous = { ...row, timestamp: '12月8日 下午11:01', minute: row.minute - 5, highlights: [],
       changedPreview: { page: 10, hasHighlight: true } };
-    const previous = { ...row, timestamp: '12月8日 下午11:01', minute: row.minute - 5, highlights: [] };
     const snapshot = {
       version: 1, importId: randomUUID(), designId: 'DAExample', reachedEnd: true,
       records: [row, row, previous], mappings: [{ author: row.author, memberId }]
@@ -158,6 +160,9 @@ test('Direct Gemini grading through TeamFlow HTTP routes and libSQL', async t =>
       records: [{ ...row, visualScan: { inspected: [1, 2], changed: [3], reachedEnd: false } }] })).status, 400);
     assert.equal((await call(endpoint, memberId, { ...snapshot,
       records: [{ ...row, changedPreview: { page: 0, hasHighlight: true } }] })).status, 400);
+    assert.equal((await call(endpoint, memberId, { ...snapshot, records: [{ ...row,
+      changedPreview: { ...row.changedPreview, imageUrl: 'https://media.canva.com.example.test/img.png' }
+    }] })).status, 400);
     assert.equal((await call(endpoint, memberId, snapshot)).status, 200);
     assert.equal((await call(endpoint, memberId, snapshot)).status, 200);
     assert.equal((await call(endpoint, peerId, snapshot)).status, 409);
@@ -181,6 +186,8 @@ test('Direct Gemini grading through TeamFlow HTTP routes and libSQL', async t =>
     const updated = (await (await call(endpoint + '?designId=DAUnknown', memberId)).json()).imports[0];
     assert.equal(updated.canEditMappings, true);
     assert.deepEqual(updated.records.map(record => [record.author, record.mappedMemberId]), [['', memberId], ['', peerId]]);
+    assert.equal(updated.records[0].changedPreview.imageUrl, imageUrl);
+    assert.equal(updated.records[1].changedPreview.imageUrl, undefined);
   });
 
   await t.test('authenticates the callback and limits its response to current project context', async () => {

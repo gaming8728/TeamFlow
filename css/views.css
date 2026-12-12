@@ -70,6 +70,35 @@
   gap: 0.75rem;
 }
 .canva-history-content { max-width: 46rem; margin-inline: auto; }
+.canva-history-preview-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: 0.75rem;
+}
+.canva-history-preview-card {
+  display: grid;
+  align-content: start;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.75rem;
+}
+.canva-history-preview {
+  position: relative;
+  overflow: hidden;
+  border-radius: 0.5rem;
+}
+.canva-history-preview img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.canva-history-preview-region {
+  position: absolute;
+  border: 2px solid #8b36ec;
+  background: #8b36ec33;
+  pointer-events: none;
+}
 .canva-history-content > a { justify-self: start; }
 .canva-history-card > h3, .canva-history-card p { margin: 0; }
 .canva-history-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }

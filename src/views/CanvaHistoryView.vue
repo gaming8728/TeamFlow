@@ -11,7 +11,7 @@
           <ol class="canva-history-instructions">
             <li>把「同步 Canva 版本紀錄」拖到桌面瀏覽器的書籤列。</li>
             <li>在 Canva 開啟設計的「檔案 → 版本紀錄」，點書籤，等清單讀取完成。</li>
-            <li>開啟「影片亮點變更」並點「掃描差異頁」。工具會從最舊版本往最新版本，讀取參與編輯的人、縮圖筆形標記及亮點位置。</li>
+            <li>開啟「影片亮點變更」並點「掃描差異頁」。工具會讀取編輯者、改動範圍和可用的版本縮圖。</li>
             <li>點「送到 TeamFlow 核對」，對應編輯者後再儲存。</li>
           </ol>
           <div class="canva-history-actions">
@@ -44,19 +44,33 @@
             </label>
           </div>
           <template v-if="unknownVersions.length">
-            <h4>逐筆對應未辨識編輯者（{{ unknownVersions.length }} 筆）</h4>
+            <h4>對應未辨識編輯者</h4>
             <p v-if="(draft.collectorRevision ?? 0) < 2" class="conversation-note">
               這批紀錄使用較舊的書籤。若 Canva 有顯示編輯者姓名，請換成上方的新書籤後重新同步。
             </p>
-            <p class="conversation-note">依 Canva 的版本時間和頁次確認是誰編輯。每筆可選不同組員。下次評分會採用儲存後的對應。</p>
-            <div class="canva-history-mappings">
-              <label v-for="{ record, index } in unknownVersions" :key="index" class="conversation-field">
-                <span>{{ record.timestamp }} · {{ record.changedPreview?.page ? `第 ${record.changedPreview.page} 頁` : '頁次未辨識' }} · 第 {{ index + 1 }} 筆</span>
-                <select v-model="recordMapping[index]" class="form-select" :disabled="saving">
-                  <option value="">未對應組員</option>
-                  <option v-for="member in project.members" :key="member.id" :value="member.id">{{ member.name }}</option>
-                </select>
-              </label>
+            <div class="canva-history-preview-grid">
+              <article v-for="{ record, index } in unknownVersions" :key="index" class="canva-history-preview-card">
+                <p class="conversation-note" :id="`canva-version-${index}`">
+                  {{ record.timestamp }} · {{ record.changedPreview?.page ? `第 ${record.changedPreview.page} 頁` : '頁次未辨識' }}
+                </p>
+                <div v-if="record.changedPreview?.imageUrl && !failedPreviews.has(index)" class="canva-history-preview">
+                  <img :src="record.changedPreview.imageUrl" alt="Canva 投影片版本預覽"
+                    loading="lazy" referrerpolicy="no-referrer" @error="failedPreviews.add(index)" />
+                  <span v-for="(region, regionIndex) in record.changedPreview.regions" :key="regionIndex"
+                    class="canva-history-preview-region" aria-hidden="true"
+                    :style="{ inset: `${region.top}% ${100 - region.right}% ${100 - region.bottom}% ${region.left}%` }" />
+                </div>
+                <p v-else class="conversation-note">
+                  {{ record.changedPreview?.imageUrl ? '預覽照片無法載入，可回 Canva 依時間與頁次核對。' : '這個版本沒有照片，可用新版書籤重新同步。' }}
+                </p>
+                <label class="conversation-field">
+                  <span>{{ record.changedPreview?.regions?.length ? '這個區域是誰做的？' : '誰編輯了這個版本？' }}</span>
+                  <select v-model="recordMapping[index]" class="form-select" :disabled="saving" :aria-describedby="`canva-version-${index}`">
+                    <option value="">選擇組員</option>
+                    <option v-for="member in project.members" :key="member.id" :value="member.id">{{ member.name }}</option>
+                  </select>
+                </label>
+              </article>
             </div>
           </template>
           <CanvaHistoryTimeline :records="mappedRecords" :members="project.members" :mappings="selectedMappings" />
@@ -102,6 +116,7 @@ import AppIcon from '../components/common/AppIcon.vue';
 import CanvaHistoryTimeline from '../components/dashboard/CanvaHistoryTimeline.vue';
 import SlideGradeReport from '../components/dashboard/SlideGradeReport.vue';
 import collector from '../utils/canva-history-bookmarklet.js?raw';
+import { isCanvaPreviewImageUrl } from '../utils/canva-preview-image.mjs';
 import type { CanvaHistoryDraft, CanvaSlideRegion, ConversationGrade, Project, SavedCanvaHistory } from '../types';
 
 defineOptions({ name: 'CanvaHistoryView' });
@@ -116,6 +131,7 @@ const draftError = ref('');
 const notice = ref('');
 const mapping = ref<Record<string, string>>(Object.create(null));
 const recordMapping = ref<Record<number, string>>({});
+const failedPreviews = ref(new Set<number>());
 const editingMappings = ref(false);
 const mappingForm = ref<HTMLFormElement>();
 const saving = ref(false);
@@ -152,7 +168,7 @@ async function loadContribution(importId: string) {
 const bookmarklet = computed(() => {
   const path = router.resolve({ name: 'CanvaHistory', params: { projectId: projectId.value } }).href;
   const destination = new URL(path, window.location.origin);
-  return 'javascript:' + encodeURIComponent(`void (${collector.trim()})(${JSON.stringify(destination.href)});`);
+  return 'javascript:' + encodeURIComponent(`void (${collector.trim()})(${JSON.stringify(destination.href)}, ${isCanvaPreviewImageUrl.toString()});`);
 });
 
 function readDraft(input: unknown): CanvaHistoryDraft {
@@ -177,6 +193,8 @@ function readDraft(input: unknown): CanvaHistoryDraft {
         (record.minute !== null && (!Number.isSafeInteger(record.minute) || Math.abs(record.minute) > 200_000_000)) ||
         (record.visualScan !== undefined && !validVisualScan(record.visualScan)) ||
         (record.changedPreview !== undefined && (!record.changedPreview || typeof record.changedPreview.hasHighlight !== 'boolean' ||
+          (record.changedPreview.imageUrl !== undefined &&
+            (record.changedPreview.page === null || !isCanvaPreviewImageUrl(record.changedPreview.imageUrl))) ||
           (record.changedPreview.matchedThumbnail !== undefined &&
             (record.changedPreview.matchedThumbnail !== true || record.changedPreview.page === null)) ||
           (record.changedPreview.page !== null && (!Number.isInteger(record.changedPreview.page) ||
@@ -202,6 +220,7 @@ function readDraft(input: unknown): CanvaHistoryDraft {
       ...(changedPages ? { changedPages: changedPages.map(({ page, regions }) => ({ page,
         ...(regions ? { regions: regions.map(({ left, top, right, bottom }) => ({ left, top, right, bottom })) } : {}) })) } : {}),
       ...(changedPreview ? { changedPreview: { page: changedPreview.page, hasHighlight: changedPreview.hasHighlight,
+        ...(changedPreview.imageUrl ? { imageUrl: changedPreview.imageUrl } : {}),
         ...(changedPreview.matchedThumbnail ? { matchedThumbnail: true } : {}),
         ...(changedPreview.regions ? { regions: changedPreview.regions.map(({ left, top, right, bottom }) => ({ left, top, right, bottom })) } : {}) } } : {}),
       ...(visualScan ? { visualScan: { inspected: visualScan.inspected, changed: visualScan.changed, reachedEnd: visualScan.reachedEnd } } : {}),
@@ -226,6 +245,7 @@ function validVisualScan(value: NonNullable<CanvaHistoryDraft['records'][number]
 
 function setDraft(value: CanvaHistoryDraft) {
   draft.value = value;
+  failedPreviews.value.clear();
   editingMappings.value = false;
   recordMapping.value = Object.fromEntries(unknownVersions.value.map(({ index }) => [index, '']));
   mapping.value = Object.create(null);
