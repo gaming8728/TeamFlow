@@ -16,7 +16,7 @@
       </div>
       <router-view v-else v-slot="{ Component }">
         <Transition name="view-enter" @leave="removeLeavingView">
-          <keep-alive exclude="AuthView,SchoolsView">
+          <keep-alive exclude="AuthView,SchoolsView,CanvaHistoryView">
             <component :is="Component" :key="route.name" />
           </keep-alive>
         </Transition>

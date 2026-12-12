@@ -70,6 +70,14 @@
         </div>
       </div>
 
+      <section class="settings-card card">
+        <h3 class="settings-section-title">Canva 版本紀錄</h3>
+        <p class="settings-action-description">同步 Canva 的版本時間與編輯者，核對後對應到專題組員。</p>
+        <RouterLink class="btn btn-secondary btn-sm" :to="{ name: 'CanvaHistory', params: { projectId: projectStore.activeProject.id } }">
+          同步 Canva 版本紀錄
+        </RouterLink>
+      </section>
+
       <!-- Danger Zone -->
       <div v-if="isLeader" class="settings-card card danger-card">
         <h3 class="settings-section-title" style="color: var(--color-rose-dark);"><AppIcon name="warning" /> 專案狀態維護與危險區域</h3>

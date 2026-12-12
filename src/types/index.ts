@@ -95,6 +95,29 @@ export interface Member {
   learningGoals?: string[];
 }
 
+export interface CanvaHistoryRecord {
+  timestamp: string;
+  author: string;
+  minute: number | null;
+}
+
+export interface CanvaHistoryDraft {
+  version: 1;
+  importId: string;
+  designId: string;
+  reachedEnd: boolean;
+  records: CanvaHistoryRecord[];
+}
+
+export interface CanvaHistoryImport extends CanvaHistoryDraft {
+  mappings: { author: string; memberId: string }[];
+}
+
+export interface SavedCanvaHistory extends CanvaHistoryImport {
+  importedAt: string;
+  importedByName: string | null;
+}
+
 export interface MoruLinkRequest {
   redirectUri: string;
   state: string;

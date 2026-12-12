@@ -5,6 +5,7 @@
 import { readStoredValue, writeStoredValue } from '../utils/browser-storage';
 import type { ActivitySummary, User, Project, Task, Phase, NotificationItem, SyncStatus } from '../types';
 import type { ConversationGrade, ConversationGradePage, ConversationSubmission, MoruLinkRequest, MoruLinkStatus } from '../types';
+import type { CanvaHistoryImport, SavedCanvaHistory } from '../types';
 import type { ChecklistItem, ClassObservation, SchoolMember, SchoolMembership, TaskComment, TaskActivity, TaskWorklog, TaskWorklogInput } from '../types';
 
 export type GeneratedTask = Pick<Task, 'phaseId' | 'title' | 'description' | 'estimatedHours' | 'priority' | 'difficulty' | 'requiredSkills'>;
@@ -160,6 +161,19 @@ class ApiClient {
       `/api/projects/${encodeURIComponent(projectId)}/canva-preview`,
       { method: 'POST', body: JSON.stringify({ shareUrl }) }
     );
+  }
+
+  getCanvaHistory(projectId: string, before: string | null = null) {
+    const endpoint = `/api/projects/${encodeURIComponent(projectId)}/canva-history`;
+    return this.request<{ imports: SavedCanvaHistory[]; nextCursor: string | null }>(
+      before ? `${endpoint}?before=${encodeURIComponent(before)}` : endpoint, { cache: 'no-store' }
+    );
+  }
+
+  saveCanvaHistory(projectId: string, snapshot: CanvaHistoryImport) {
+    return this.request<{ success: boolean }>(`/api/projects/${encodeURIComponent(projectId)}/canva-history`, {
+      method: 'POST', body: JSON.stringify(snapshot)
+    });
   }
 
   getConversationGrades(projectId: string, cursor: string | null = null, taskId?: string) {

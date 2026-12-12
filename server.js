@@ -18,6 +18,7 @@ const { db, initSchema } = require('./server/db.js');
 const { generatePhases, generateTasks } = require('./server/gemini');
 const googleAuth = require('./server/google-auth');
 const grades = require('./server/conversation-grades');
+const canvaHistory = require('./server/canva-history');
 const moruLinks = require('./server/moru-links');
 const schools = require('./server/schools');
 const { hasMoruCredentials } = require('./server/moru-auth');
@@ -502,7 +503,7 @@ async function handleRequest(req, res) {
 
   const moruContextRoute = pathname === '/api/moru/project-context' && method === 'POST';
   const moruGradeRoute = pathname === '/api/moru/conversation-grades';
-  const gradeRoute = ['GET', 'POST'].includes(method) && pathname.match(/^\/api\/projects\/([^/]+)\/(conversation-grades|moru-grades|canva-preview)$/);
+  const gradeRoute = ['GET', 'POST'].includes(method) && pathname.match(/^\/api\/projects\/([^/]+)\/(conversation-grades|moru-grades|canva-preview|canva-history)$/);
   if (moruContextRoute || moruGradeRoute || gradeRoute) {
     const headers = { 'Cache-Control': 'no-store' };
     const deadline = Date.now() + 55_000;
@@ -534,6 +535,15 @@ async function handleRequest(req, res) {
         throw new grades.GradeError(400, 'invalid_id', '專題或成員識別碼無效。');
       }
       if (!await userHasProjectAccess(user.id, projectId)) throw grades.noAccess();
+      if (gradeRoute[2] === 'canva-history') {
+        if (method === 'POST') {
+          await canvaHistory.saveCanvaHistory(projectId, user.id, await grades.readBody(req));
+          sendJson(res, 200, { success: true }, headers);
+        } else {
+          sendJson(res, 200, await canvaHistory.listCanvaHistory(projectId, user.id, parsedUrl.searchParams.get('before')), headers);
+        }
+        return;
+      }
       if (gradeRoute[2] === 'canva-preview') {
         if (method !== 'POST') {
           sendJson(res, 405, { error: '請使用 POST。', code: 'method_not_allowed' }, { ...headers, Allow: 'POST' });
@@ -547,7 +557,11 @@ async function handleRequest(req, res) {
         : await grades.listGrades(projectId, user.id, parsedUrl.searchParams.get('before'), parsedUrl.searchParams.get('taskId'));
       sendJson(res, 200, result, headers);
     } catch (err) {
-      if (err instanceof grades.GradeError) {
+      if (err instanceof canvaHistory.CanvaHistoryError) {
+        sendJson(res, err.status, { error: err.message }, headers);
+      } else if (gradeRoute && gradeRoute[2] === 'canva-history' && err.status === 413) {
+        sendJson(res, 413, { error: '版本紀錄檔案太大，請重新取得紀錄後再試。' }, headers);
+      } else if (err instanceof grades.GradeError) {
         if (err.status >= 500) console.warn('[Conversation grades]', err.code);
         sendJson(res, err.status, { error: err.message, code: err.code }, headers);
       } else {

@@ -135,6 +135,32 @@ test('Direct Gemini grading through TeamFlow HTTP routes and libSQL', async t =>
     return { submissionId: randomUUID(), taskId: task, transcript: { fileName, text } };
   }
 
+  await t.test('imports Canva version evidence only into the selected project', async () => {
+    const endpoint = '/api/projects/' + projectId + '/canva-history';
+    const otherEndpoint = '/api/projects/other-project/canva-history';
+    const row = { author: 'Canva 編輯者', timestamp: '12月8日 下午11:06', minute: 27_000_000 };
+    const snapshot = {
+      version: 1, importId: randomUUID(), designId: 'DAExample', reachedEnd: true,
+      records: [row, row], mappings: [{ author: row.author, memberId }]
+    };
+    assert.equal((await call(endpoint, undefined, snapshot)).status, 401);
+    assert.equal((await call(otherEndpoint, memberId, snapshot)).status, 403);
+    assert.equal((await call(endpoint, memberId, {
+      ...snapshot, mappings: [{ author: row.author, memberId: 'outside-project' }]
+    })).status, 400);
+    assert.equal((await call(endpoint, memberId, snapshot)).status, 200);
+    assert.equal((await call(endpoint, memberId, snapshot)).status, 200);
+    assert.equal((await call(endpoint, peerId, snapshot)).status, 409);
+    const response = await call(endpoint, peerId);
+    assert.equal(response.status, 200);
+    const { imports, nextCursor } = await response.json();
+    assert.equal(nextCursor, null);
+    assert.equal(imports.length, 1);
+    assert.deepEqual(imports[0].records, [row]);
+    assert.deepEqual(imports[0].mappings, snapshot.mappings);
+    assert.equal((await call(otherEndpoint, memberId)).status, 403);
+  });
+
   await t.test('authenticates the callback and limits its response to current project context', async () => {
     for (const token of [undefined, 'invalid', 'test-outbound', memberId]) {
       assert.equal((await call(contextPath, token, contextBody)).status, 401);

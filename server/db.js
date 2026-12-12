@@ -111,25 +111,38 @@ async function ensureSchema() {
 }
 
 async function schemaVersion(connection) {
-  const result = await connection.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('teamflow_schema_v1','teamflow_schema_v2','teamflow_schema_v3','teamflow_schema_v4','teamflow_schema_v5') ORDER BY name DESC LIMIT 1");
+  const result = await connection.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('teamflow_schema_v1','teamflow_schema_v2','teamflow_schema_v3','teamflow_schema_v4','teamflow_schema_v5','teamflow_schema_v6') ORDER BY name DESC LIMIT 1");
   return result.rows[0]?.name;
 }
 
 async function migrateSchema() {
-  if (await schemaVersion(client) === 'teamflow_schema_v5') return;
+  if (await schemaVersion(client) === 'teamflow_schema_v6') return;
   const tx = await client.transaction('write');
   try {
     const version = await schemaVersion(tx);
-    if (version === 'teamflow_schema_v5') return;
-    if (version !== 'teamflow_schema_v4') {
-      if (!version) await createInitialSchema(tx);
-      if (!version || version === 'teamflow_schema_v1') await createSyncRevisions(tx);
-      if (version !== 'teamflow_schema_v3') await createSchoolSchema(tx);
-      await createDirectMessageSchema(tx);
+    if (version === 'teamflow_schema_v6') return;
+    if (version !== 'teamflow_schema_v5') {
+      if (version !== 'teamflow_schema_v4') {
+        if (!version) await createInitialSchema(tx);
+        if (!version || version === 'teamflow_schema_v1') await createSyncRevisions(tx);
+        if (version !== 'teamflow_schema_v3') await createSchoolSchema(tx);
+        await createDirectMessageSchema(tx);
+      }
+      await tx.executeMultiple(`
+        ALTER TABLE tasks ADD COLUMN worklogs_json TEXT;
+        CREATE TABLE teamflow_schema_v5 (version INTEGER PRIMARY KEY);
+      `);
     }
     await tx.executeMultiple(`
-      ALTER TABLE tasks ADD COLUMN worklogs_json TEXT;
-      CREATE TABLE teamflow_schema_v5 (version INTEGER PRIMARY KEY);
+      CREATE TABLE canva_history_imports (
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        import_id TEXT NOT NULL,
+        member_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+        snapshot_json TEXT NOT NULL,
+        imported_at TEXT NOT NULL,
+        PRIMARY KEY (project_id, import_id)
+      );
+      CREATE TABLE teamflow_schema_v6 (version INTEGER PRIMARY KEY);
     `);
     await tx.commit();
   } finally {

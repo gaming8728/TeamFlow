@@ -1,0 +1,243 @@
+<template>
+  <div class="view-container">
+    <div class="settings-content canva-history-content">
+      <RouterLink :to="{ name: 'Projects' }">回專題總覽</RouterLink>
+      <h2>Canva 版本紀錄</h2>
+      <p v-if="loadError" class="conversation-error" role="alert">{{ loadError }}</p>
+      <p v-else-if="!project" role="status">載入專題中…</p>
+      <template v-else>
+        <section class="settings-card card canva-history-card">
+          <h3>同步到「{{ project.title }}」</h3>
+          <ol class="canva-history-instructions">
+            <li>把「同步 Canva 版本紀錄」拖到桌面瀏覽器的書籤列。</li>
+            <li>在 Canva 開啟設計的「檔案 → 版本紀錄」，點書籤，等清單讀取完成。</li>
+            <li>點「送到 TeamFlow 核對」，對應編輯者後再儲存。</li>
+          </ol>
+          <div class="canva-history-actions">
+            <a :href="bookmarklet" draggable="true" class="btn btn-primary" @click.prevent="notice = '請將此連結拖到瀏覽器書籤列。'">
+              <AppIcon name="history" /> 同步 Canva 版本紀錄
+            </a>
+            <button class="btn btn-secondary" type="button" @click="copyBookmarklet">複製書籤程式</button>
+          </div>
+          <label class="conversation-field">
+            <span>或匯入書籤下載的 JSON</span>
+            <input class="form-input" type="file" accept=".json,application/json" @change="readFile" />
+          </label>
+          <p v-if="relayId && !draft && !notice" class="conversation-note" role="status">等待 Canva 傳來紀錄。</p>
+          <p v-if="notice" class="conversation-note" role="status">{{ notice }}</p>
+          <p v-if="draftError" class="conversation-error" role="alert">{{ draftError }}</p>
+        </section>
+
+        <form v-if="draft" class="settings-card card canva-history-card" @submit.prevent="save">
+          <h3>核對這批紀錄</h3>
+          <p>Canva 設計 {{ draft.designId }} · {{ draft.records.length }} 筆{{ draft.reachedEnd ? '' : ' · 未讀到清單末尾' }}</p>
+          <p class="conversation-note">這些資料會分享給此專題組員。版本紀錄可用來核對編輯時間與編輯者。</p>
+          <div v-if="authors.length" class="canva-history-mappings">
+            <label v-for="author in authors" :key="author" class="conversation-field">
+              <span>{{ author }}</span>
+              <select v-model="mapping[author]" class="form-select" :disabled="saving">
+                <option value="">未對應組員</option>
+                <option v-for="member in project.members" :key="member.id" :value="member.id">{{ member.name }}</option>
+              </select>
+            </label>
+          </div>
+          <CanvaHistoryTimeline :records="draft.records" :members="project.members" :mappings="selectedMappings" />
+          <div class="canva-history-actions">
+            <button type="submit" class="btn btn-primary" :disabled="saving">{{ saving ? '儲存中…' : '儲存到專題' }}</button>
+            <button type="button" class="btn btn-secondary" :disabled="saving" @click="discardDraft">取消匯入</button>
+          </div>
+        </form>
+
+        <section class="settings-card card canva-history-card">
+          <h3>已匯入的版本紀錄</h3>
+          <p v-if="historyError" class="conversation-error" role="alert">{{ historyError }}</p>
+          <p v-else-if="!imports.length" class="conversation-note" role="status">{{ loading ? '載入中…' : '還沒有匯入紀錄。' }}</p>
+          <details v-for="snapshot in imports" :key="snapshot.importId" class="canva-history-entry">
+            <summary>{{ new Date(snapshot.importedAt).toLocaleString('zh-TW') }} · {{ snapshot.importedByName || '原匯入者' }} · {{ snapshot.records.length }} 筆</summary>
+            <p class="conversation-note">Canva 設計 {{ snapshot.designId }}{{ snapshot.reachedEnd ? '' : ' · 未讀到清單末尾' }}</p>
+            <CanvaHistoryTimeline :records="snapshot.records" :members="project.members" :mappings="snapshot.mappings" />
+          </details>
+          <button v-if="nextCursor || historyError" type="button" class="btn btn-secondary btn-sm" :disabled="loading" @click="loadHistory(!historyError)">
+            {{ historyError ? '重新載入' : '載入更多紀錄' }}
+          </button>
+        </section>
+      </template>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { api } from '../api';
+import AppIcon from '../components/common/AppIcon.vue';
+import CanvaHistoryTimeline from '../components/dashboard/CanvaHistoryTimeline.vue';
+import collector from '../utils/canva-history-bookmarklet.js?raw';
+import type { CanvaHistoryDraft, Project, SavedCanvaHistory } from '../types';
+
+defineOptions({ name: 'CanvaHistoryView' });
+const route = useRoute();
+const router = useRouter();
+const projectId = computed(() => String(route.params.projectId));
+const relayId = computed(() => new URLSearchParams(route.hash.slice(1)).get('canvaSync'));
+const project = ref<Project | null>(null);
+const loadError = ref('');
+const draft = ref<CanvaHistoryDraft | null>(null);
+const draftError = ref('');
+const notice = ref('');
+const mapping = ref<Record<string, string>>(Object.create(null));
+const saving = ref(false);
+const imports = ref<SavedCanvaHistory[]>([]);
+const loading = ref(false);
+const historyError = ref('');
+const nextCursor = ref<string | null>(null);
+let projectRequest = 0;
+let historyRequest = 0;
+let acknowledgedId: string | null = null;
+const authors = computed(() => Array.from(new Set(draft.value?.records.map(record => record.author).filter(Boolean))));
+const selectedMappings = computed(() => authors.value
+  .filter(author => mapping.value[author]).map(author => ({ author, memberId: mapping.value[author] })));
+const bookmarklet = computed(() => {
+  const path = router.resolve({ name: 'CanvaHistory', params: { projectId: projectId.value } }).href;
+  const destination = new URL(path, window.location.origin);
+  return 'javascript:' + encodeURIComponent(`void (${collector.trim()})(${JSON.stringify(destination.href)});`);
+});
+
+function readDraft(input: unknown): CanvaHistoryDraft {
+  const value = input as Partial<CanvaHistoryDraft> | null;
+  if (!value || value.version !== 1 || typeof value.importId !== 'string' ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value.importId) ||
+      typeof value.designId !== 'string' || !/^[A-Za-z0-9_-]{6,80}$/.test(value.designId) ||
+      typeof value.reachedEnd !== 'boolean' || !Array.isArray(value.records) || value.records.length < 1 ||
+      value.records.length > 1000 || value.records.some(record =>
+        !record || typeof record.author !== 'string' || record.author.length > 160 ||
+        typeof record.timestamp !== 'string' || !record.timestamp.trim() || record.timestamp.length > 120 ||
+        /[\u0000-\u001f]/.test(record.author + record.timestamp) ||
+        (record.minute !== null && (!Number.isSafeInteger(record.minute) || Math.abs(record.minute) > 200_000_000)))) {
+    throw new Error('無法讀取版本紀錄，請重新使用 Canva 同步書籤。');
+  }
+  return {
+    version: 1, importId: value.importId, designId: value.designId, reachedEnd: value.reachedEnd,
+    records: value.records.map(({ timestamp, author, minute }) => ({ timestamp, author, minute }))
+  };
+}
+
+function setDraft(value: CanvaHistoryDraft) {
+  draft.value = value;
+  mapping.value = Object.create(null);
+  for (const author of authors.value) {
+    const matches = project.value?.members.filter(member => member.name.trim() === author) ?? [];
+    mapping.value[author] = matches.length === 1 ? matches[0].id : '';
+  }
+  draftError.value = '';
+  notice.value = '已收到紀錄，請核對編輯者和對應組員。';
+}
+
+function receiveDraft(event: MessageEvent) {
+  if (!project.value || !relayId.value || !window.opener || event.source !== window.opener ||
+      !['https://canva.com', 'https://www.canva.com'].includes(event.origin) ||
+      event.data?.type !== 'teamflow:canva-history' || event.data?.snapshot?.importId !== relayId.value) return;
+  try {
+    if (acknowledgedId !== relayId.value) {
+      setDraft(readDraft(event.data.snapshot));
+      acknowledgedId = relayId.value;
+    }
+    window.opener.postMessage({ type: 'teamflow:canva-history-received', importId: relayId.value }, event.origin);
+  } catch (error) {
+    draftError.value = (error as Error).message;
+  }
+}
+
+async function copyBookmarklet() {
+  try {
+    await navigator.clipboard.writeText(bookmarklet.value);
+    notice.value = '已複製。可貼到手動新增的書籤網址欄。';
+  } catch {
+    notice.value = '無法使用剪貼簿，請將按鈕拖到書籤列。';
+  }
+}
+
+async function readFile(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  const target = projectId.value;
+  input.value = '';
+  if (!file || saving.value) return;
+  try {
+    if (file.size > 240 * 1024) throw new Error('版本紀錄檔案太大。');
+    const value = readDraft(JSON.parse(await file.text()));
+    if (target === projectId.value && !saving.value) setDraft(value);
+  } catch (error) {
+    if (target === projectId.value) draftError.value = error instanceof SyntaxError ? '請上傳書籤下載的 JSON 檔案。' : (error as Error).message;
+  }
+}
+
+function discardDraft() {
+  draft.value = null;
+  mapping.value = Object.create(null);
+  draftError.value = '';
+  notice.value = '';
+}
+
+async function loadHistory(more = false) {
+  if (more && (loading.value || !nextCursor.value)) return;
+  const request = ++historyRequest;
+  loading.value = true;
+  historyError.value = '';
+  try {
+    const page = await api.getCanvaHistory(projectId.value, more ? nextCursor.value : null);
+    if (request !== historyRequest) return;
+    imports.value = more ? [...imports.value, ...page.imports] : page.imports;
+    nextCursor.value = page.nextCursor;
+  } catch (error) {
+    if (request === historyRequest) historyError.value = (error as Error).message;
+  } finally {
+    if (request === historyRequest) loading.value = false;
+  }
+}
+
+async function save() {
+  if (!draft.value || saving.value || !project.value) return;
+  const target = projectId.value;
+  saving.value = true;
+  draftError.value = '';
+  try {
+    await api.saveCanvaHistory(target, { ...draft.value, mappings: selectedMappings.value });
+    if (target !== projectId.value) return;
+    discardDraft();
+    notice.value = '版本紀錄已儲存到專題。';
+    await loadHistory();
+  } catch (error) {
+    if (target === projectId.value) draftError.value = (error as Error).message;
+  } finally {
+    saving.value = false;
+  }
+}
+
+watch(projectId, async id => {
+  const request = ++projectRequest;
+  historyRequest++;
+  project.value = null;
+  imports.value = [];
+  nextCursor.value = null;
+  loading.value = false;
+  acknowledgedId = null;
+  discardDraft();
+  loadError.value = '';
+  try {
+    const result = await api.getProject(id);
+    if (request !== projectRequest) return;
+    project.value = result.project;
+    void loadHistory();
+  } catch (error) {
+    if (request === projectRequest) loadError.value = (error as Error).message;
+  }
+}, { immediate: true });
+
+onMounted(() => window.addEventListener('message', receiveDraft));
+onBeforeUnmount(() => {
+  window.removeEventListener('message', receiveDraft);
+  projectRequest++;
+  historyRequest++;
+});
+</script>

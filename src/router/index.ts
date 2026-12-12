@@ -62,6 +62,11 @@ const routes: RouteRecordRaw[] = [
     component: SettingsView
   },
   {
+    path: '/projects/:projectId/canva-history',
+    name: 'CanvaHistory',
+    component: () => import('../views/CanvaHistoryView.vue')
+  },
+  {
     path: '/profile',
     name: 'Profile',
     component: ProfileView

@@ -73,6 +73,12 @@ TeamFlow 保存評分、建議及評分所引用的內容片段。提交者及�
 
 執行 `node --test test/conversation-grades.test.js`，以記憶體 libSQL 和模擬 Gemini 驗證端點。
 
+### 匯入 Canva 版本紀錄
+
+開啟專題的「專題設定 → 同步 Canva 版本紀錄」，將按鈕拖到桌面瀏覽器的書籤列。到 Canva 設計開啟「檔案 → 版本紀錄」後點選書籤。書籤會從可見清單收集版本時間與編輯者；如果未辨識出清單，可手動點選其中一筆來指定範圍。
+
+點「送到 TeamFlow 核對」後，確認要匯入的專題和編輯者對應，再儲存。彈出視窗被封鎖時可在書籤工具選「下載 JSON」，回 TeamFlow 手動匯入。同一人連續五分鐘內的儲存會收合顯示，展開可核對原始時間。匯入內容是組員提供的佐證，可供專題組員查閱。
+
 ### Moru 服務串接
 
 Moru 可繼續透過 `POST /api/moru/project-context` 查詢 TeamFlow 的專題和任務。請保留兩站既有、同名同值的兩把方向性密鑰；Moru 呼叫 TeamFlow 時使用 `MORU_TEAMFLOW_SECRET`，TeamFlow 日後呼叫 Moru 時使用 `TEAMFLOW_MORU_SECRET`。保留 `MORU_BASE_URL` 供後續服務整合。兩站服務憑證與網址都只在後端設定；對話評分僅需要 Gemini 的後端設定。
