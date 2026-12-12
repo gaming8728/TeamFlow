@@ -199,7 +199,19 @@ async function readContributionEvidence(projectId, designId, { importId, changes
         page: pages[0], timestamp, description: '', source: 'background', backgroundPages: pages
       }]]));
     }
-    for (const { page, scope, editors } of canvaContentAttributions(pages, candidates, decisions)) {
+    const originalPages = new Map(pages.map(item => [item.page, item]));
+    for (const { page, scope, editors, creator } of canvaContentAttributions(pages, candidates, decisions)) {
+      if (creator?.memberId) {
+        const member = byMember.get(creator.memberId);
+        const items = byUser.get(member) || new Map();
+        if (items.size < 12) {
+          items.set(`creation:${page}`, {
+            page, timestamp: creator.timestamp, description: '', source: 'creation',
+            modifiedByOthers: originalPages.get(page).editors.some(editor => editor.memberId !== creator.memberId)
+          });
+          byUser.set(member, items);
+        }
+      }
       for (const editor of editors) {
         const member = byMember.get(editor.memberId);
         if (!member || !editor.regions.length) continue;

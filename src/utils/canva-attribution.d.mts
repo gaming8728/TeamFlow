@@ -3,6 +3,7 @@ import type { CanvaHistoryRecord, CanvaSlideRegion } from '../types/index';
 interface PageAttribution {
   page: number;
   scope: 'single' | 'shared' | 'unconfirmed';
+  creator?: { memberId: string | null; author: string; timestamp: string };
   editors: { memberId: string | null; author: string; timestamp: string; regions: CanvaSlideRegion[] }[];
 }
 

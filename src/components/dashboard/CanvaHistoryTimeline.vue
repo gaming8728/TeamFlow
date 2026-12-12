@@ -1,18 +1,21 @@
 <template>
   <section v-if="pageAttributions.length" class="canva-history-highlight-summary">
     <h4>各頁的組員變更</h4>
-    <p class="conversation-note">依已確認的版本亮點整理。同一頁或區域可以有多位編輯者。</p>
+    <p class="conversation-note">已確認頁次且無亮點的歷史版本會標記頁面建立者。亮點用來標記同頁的編輯區域。</p>
     <p v-for="candidate in backgroundCandidates" :key="candidate.memberId">
       <strong>疑似共用底圖</strong> · {{ members.find(member => member.id === candidate.memberId)?.name }} ·
       第 {{ candidate.pages.join('、') }} 頁，可在評分時核對。
     </p>
     <template v-for="item in contentAttributions" :key="item.page">
-      <p v-if="!item.editors.length"><strong>第 {{ item.page }} 頁</strong> · 疑似共用底圖，內容待核對</p>
-      <p v-else-if="item.scope === 'single' || item.scope === 'content'">
-        <strong>第 {{ item.page }} 頁</strong> · {{ memberLabel(item.editors[0].author) }}（{{ item.scope === 'single' ? '整頁' : '頁面內容' }}）
+      <p v-if="item.creator">
+        <strong>第 {{ item.page }} 頁</strong> · {{ memberLabel(item.creator.author) }}建立頁面與初始內容（可能使用模板）
       </p>
-      <details v-else>
-        <summary>第 {{ item.page }} 頁 · {{ item.scope === 'shared' ? '多位組員有編輯紀錄' : '部分編輯者尚未對應' }}</summary>
+      <p v-if="!item.editors.length && !item.creator"><strong>第 {{ item.page }} 頁</strong> · 疑似共用底圖，內容待核對</p>
+      <p v-if="item.editors.length && (item.scope === 'single' || item.scope === 'content')">
+        <strong>第 {{ item.page }} 頁</strong> · {{ memberLabel(item.editors[0].author) }}（{{ item.creator ? '頁面編輯' : item.scope === 'single' ? '整頁' : '頁面內容' }}）
+      </p>
+      <details v-else-if="item.editors.length">
+        <summary>第 {{ item.page }} 頁 · {{ item.scope === 'shared' ? '多人參與的編輯區域' : '部分作者尚未對應' }}</summary>
         <ul>
           <li v-for="(editor, index) in item.editors" :key="index">
             <strong>{{ memberLabel(editor.author) }}</strong>

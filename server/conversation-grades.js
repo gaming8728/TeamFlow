@@ -307,12 +307,12 @@ async function gradeSlides(ids, context, contentType, input, deadline, contribut
   const comparisonRefs = [];
   const contributionInput = contributions?.members.flatMap(({ changes }, index) => {
     const supported = changes.flatMap(change => {
-      const { page, description, comparison, source, location, backgroundPages } = change;
+      const { page, description, comparison, source, location, backgroundPages, modifiedByOthers } = change;
       if (source === 'background') {
         const sample = backgroundSample(change);
         return sample ? [{ page: sample, source, backgroundPages }] : [];
       }
-      if (!comparison) return reviewed.has(page) ? [{ page, description, source, location }] : [];
+      if (!comparison) return reviewed.has(page) ? [{ page, description, source, location, modifiedByOthers }] : [];
       const { ref, before, after } = comparison;
       comparisonRefs.push(ref);
       comparisonParts.push({ text: `版本比較 ${ref}，第 ${page} 張，前一版本` }, before,
@@ -323,6 +323,13 @@ async function gradeSlides(ids, context, contentType, input, deadline, contribut
   });
   if (contributionInput?.length) {
     const scanPages = [...new Set(contributionInput.flatMap(item => item.changes.flatMap(change => change.location ? [change.page] : [])))];
+    const creationPages = [...new Set(contributionInput.flatMap(item => item.changes.flatMap(change => change.source === 'creation' ? [change.page] : [])))];
+    const pageObservationSchema = allowedPages => ({
+      type: 'array', maxItems: 12,
+      items: { type: 'object', required: ['page', 'description'], properties: {
+        page: { type: 'integer', enum: allowedPages }, description: { type: 'string', maxLength: 160 }
+      } }
+    });
     const hasBackground = contributionInput.some(item => item.changes.some(change => change.source === 'background'));
     schema.properties.memberReviews = {
       type: 'array', maxItems: contributionInput.length,
@@ -333,12 +340,8 @@ async function gradeSlides(ids, context, contentType, input, deadline, contribut
           score: { type: 'integer', minimum: 0, maximum: 100 },
           feedback: { type: 'string' },
           ...(hasBackground ? { backgroundObservation: { type: 'string', maxLength: 160 } } : {}),
-          ...(scanPages.length ? { pageObservations: {
-            type: 'array', maxItems: 12,
-            items: { type: 'object', required: ['page', 'description'], properties: {
-              page: { type: 'integer', enum: scanPages }, description: { type: 'string', maxLength: 160 }
-            } }
-          } } : {})
+          ...(scanPages.length ? { pageObservations: pageObservationSchema(scanPages) } : {}),
+          ...(creationPages.length ? { creationObservations: pageObservationSchema(creationPages) } : {})
         }
       }
     };
@@ -359,8 +362,9 @@ async function gradeSlides(ids, context, contentType, input, deadline, contribut
     'source 為 highlight 時，description 是 Canva 版本頁面顯示的亮點標籤或物件文字。它可指出變更位置，未提供變更前內容或具體操作時，勿聲稱新增、刪除或移動。',
     'source 為 scan 時，location.scope 為 single 表示該頁只辨識到一名已對應的編輯者，以整頁為單位核對成果。content 表示共用底圖另行處理，僅核對 location.regions 內的前景內容。shared 或 unconfirmed 時也只核對 location.regions。座標 left、right 從左往右，top、bottom 從上往下，均為 0–100%。交疊處可描述共同涉及的成果，勿將重疊區的全部成果歸給單一組員。現行版面已移動、範圍只有背景或無法核對時，省略該項。沒有變更前的畫面時，勿推論新增、刪除或移動。',
     'source 為 background 時，使用者已確認這是該組員在 backgroundPages 共用的底圖。以 page 指定的一張附件核對底色、框線或其他背景設計，只計為一項貢獻。可核對時以 backgroundObservation 描述具體設計，無法核對就省略。勿把文字、圖表或其他前景內容歸給底圖製作者。',
+    'source 為 creation 時，匯入紀錄依無亮點差異頁標記該組員建立投影片並帶入初始內容，可能使用 Canva 模板。只在 creationObservations 以 page、description 描述可核對的具體成果。可以評估頁面成果及模板運用，勿聲稱模板或素材是原創。modifiedByOthers 為 true 時，現行畫面混合了其他人的修改，僅歸屬建立頁面，不可據現行畫面推斷初始元素；無法核對具體成果時省略該頁。',
     '當有 scan 證據，在該組員的 pageObservations 逐頁列出可核對的成果。以「右側的訪談統計長條圖，標示各回覆選項和人數」這類具體描述呈現，不要只重複頁次、座標、亮點或說有編輯。描述可辨認的物件、內容或圖表題目。只填該組員有 scan 證據的頁次，每頁一項，無法核對就省略該頁。',
-    '簡報總分獨立評閱。組員只評估備註所指、且可在附件頁面辨認的成果。無法核對或備註僅是泛稱時，省略該組員。',
+    '簡報總分獨立評閱。個人只評估各自的證據所支持、且可在附件核對的成果。無法核對或備註僅是泛稱時，省略該組員。',
     '個人分數是可核對成果的品質分（滿分 100），依與任務的關聯 40 分、完成品質 40 分、對簡報的幫助 20 分。勿用版本數、頁數或編輯頻率計分。使用文字備註時須在現行投影片核對；前後截圖的成果則以差異為準，即使後來刪除也可描述。',
     'memberReviews 每個 member 僅出現一次，feedback 以 160 字內指出頁次、可核對成果和改進建議。無法判斷誰改的部分勿歸給任何人。',
     'comparisonRef 有前後版本截圖。辨識文字、圖片、圖表與版面等可見差異，每項在 changeObservations 以其 ref 回傳 240 字內的具體差異，可列出多項。畫面相同、不同頁、模糊或只有縮放與選取框差異時省略。這些截圖只用於個人評分；簡報總分只看現行版本。'
@@ -410,9 +414,10 @@ async function gradeSlides(ids, context, contentType, input, deadline, contribut
           }
           return change;
         }
-        if (change.source === 'scan' && reviewed.has(change.page)) {
-          const observations = Array.isArray(review?.pageObservations)
-            ? review.pageObservations.filter(item => item?.page === change.page) : [];
+        if ((change.source === 'scan' || change.source === 'creation') && reviewed.has(change.page)) {
+          const observationsForSource = change.source === 'creation' ? review?.creationObservations : review?.pageObservations;
+          const observations = Array.isArray(observationsForSource)
+            ? observationsForSource.filter(item => item?.page === change.page) : [];
           const description = observations.length === 1 && observations[0].description;
           if (typeof description === 'string' && description.trim() && description.length <= 160) {
             return { ...change, observed: description.trim() };
@@ -427,7 +432,7 @@ async function gradeSlides(ids, context, contentType, input, deadline, contribut
       });
       const eligible = changes.some(change => {
         if (change.comparison) return change.comparison.observed;
-        if (change.source === 'scan' || change.source === 'background') return change.observed;
+        if (change.source === 'scan' || change.source === 'background' || change.source === 'creation') return change.observed;
         return reviewed.has(change.page);
       });
       const scored = eligible && review && Number.isInteger(review.score) && review.score >= 0 && review.score <= 100 &&
@@ -435,7 +440,7 @@ async function gradeSlides(ids, context, contentType, input, deadline, contribut
       return {
         memberId: member.memberId, changes, score: scored ? review.score : null,
         feedback: scored ? review.feedback.trim() : eligible || changes.some(change =>
-          (change.source === 'scan' && reviewed.has(change.page)) || backgroundSample(change))
+          ((change.source === 'scan' || change.source === 'creation') && reviewed.has(change.page)) || backgroundSample(change))
           ? 'AI 尚無法從已評閱頁面核對這些改動。'
           : '尚無可評閱的改動證據。'
       };

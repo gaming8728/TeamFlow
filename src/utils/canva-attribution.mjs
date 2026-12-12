@@ -1,5 +1,13 @@
 export function canvaPageAttributions(records, memberIds) {
   const pages = new Map();
+  const creators = new Map();
+  // Imports follow Canva's newest-first history. Use the first creation from the oldest end.
+  for (const { author, timestamp, changedPreview } of [...records].reverse()) {
+    if (!changedPreview || changedPreview.page === null || changedPreview.hasHighlight ||
+        timestamp === '目前版本' || creators.has(changedPreview.page)) continue;
+    creators.set(changedPreview.page, { author, timestamp, memberId: memberIds.get(author) || null });
+    pages.set(changedPreview.page, new Map());
+  }
   for (const { author, timestamp, changedPreview } of records) {
     if (!changedPreview?.hasHighlight || changedPreview.page === null) continue;
     const { page, regions = [] } = changedPreview;
@@ -21,8 +29,10 @@ export function canvaPageAttributions(records, memberIds) {
   }
   return [...pages].sort(([a], [b]) => a - b).map(([page, editors]) => {
     const list = [...editors.values()];
-    const scope = list.some(editor => !editor.memberId) ? 'unconfirmed' : list.length === 1 ? 'single' : 'shared';
-    return { page, scope, editors: list.map(editor => ({ ...editor, regions: [...editor.regions.values()] })) };
+    const creator = creators.get(page);
+    const scope = list.some(editor => !editor.memberId) || (creator && !creator.memberId) ? 'unconfirmed'
+      : list.length > 1 || (creator && list.some(editor => editor.memberId !== creator.memberId)) ? 'shared' : 'single';
+    return { page, scope, creator, editors: list.map(editor => ({ ...editor, regions: [...editor.regions.values()] })) };
   });
 }
 
@@ -45,7 +55,7 @@ export function canvaBackgroundCandidates(pages) {
 
 export function canvaContentAttributions(pages, candidates, decisions) {
   const byMember = new Map(candidates.map(candidate => [candidate.memberId, new Set(candidate.pages)]));
-  return pages.map(({ page, scope, editors }) => {
+  return pages.map(({ page, scope, editors, creator }) => {
     let hasBackground = false;
     const content = editors.flatMap(editor => {
       if (!byMember.get(editor.memberId)?.has(page) || decisions.get(editor.memberId) === 'page-edit') return [editor];
@@ -53,8 +63,9 @@ export function canvaContentAttributions(pages, candidates, decisions) {
       const regions = editor.regions.filter(region => !coversSlide(region));
       return regions.length ? [{ ...editor, regions }] : [];
     });
-    if (!hasBackground) return { page, scope, editors };
-    const contentScope = content.some(editor => !editor.memberId) ? 'unconfirmed' : content.length > 1 ? 'shared' : 'content';
-    return { page, scope: contentScope, editors: content };
+    if (!hasBackground) return { page, scope, editors, creator };
+    const contentScope = content.some(editor => !editor.memberId) || (creator && !creator.memberId) ? 'unconfirmed'
+      : content.length > 1 || (creator && content.some(editor => editor.memberId !== creator.memberId)) ? 'shared' : 'content';
+    return { page, scope: contentScope, editors: content, creator };
   });
 }

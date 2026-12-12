@@ -518,6 +518,9 @@ test('Direct Gemini grading through TeamFlow HTTP routes and libSQL', async t =>
           member, score: 87, feedback: '第 2 張的訪談數據可再補上出處。',
           ...(observedBackground && changes.some(change => change.source === 'background')
             ? { backgroundObservation: '共用淡色底圖與一致的版面框線。' } : {}),
+          creationObservations: changes.filter(change => change.source === 'creation' && !change.modifiedByOthers).map(change => ({
+            page: change.page, description: '建立訪談主題投影片，版面可辨識。'
+          })),
           pageObservations: changes.filter(change => change.source === 'scan').map(change => ({
             page: change.page, description: `第 ${change.page} 張的訪談統計長條圖。`
           }))
@@ -711,6 +714,34 @@ test('Direct Gemini grading through TeamFlow HTTP routes and libSQL', async t =>
     const filtered = await call(resultPath + '?canvaImportId=' + scanned.importId, leaderId);
     assert.deepEqual((await filtered.json()).grades.map(item => item.submissionId), [attributedGrade.submissionId]);
     assert.deepEqual((await (await call(resultPath + '?canvaImportId=' + scanned.importId, peerId)).json()).grades, []);
+    const noHighlightRow = (author, minute, page) => ({
+      author, timestamp: minute === null ? '目前版本' : `版本 ${minute}`, minute,
+      changedPreview: { page, hasHighlight: false, regions: [] }
+    });
+    const creations = {
+      ...scanned, importId: randomUUID(),
+      records: [
+        noHighlightRow(scanned.mappings[1].author, null, 3),
+        scanRow(scanned.mappings[1].author, 6, 2, right),
+        noHighlightRow(scanned.mappings[1].author, 5, 2),
+        noHighlightRow(scanned.mappings[1].author, 4, null),
+        noHighlightRow(scanned.mappings[1].author, 3, 1),
+        noHighlightRow(scanned.mappings[0].author, 2, 2)
+      ]
+    };
+    assert.equal((await call(importsPath, leaderId, creations)).status, 200);
+    const created = await send('canva', { shareUrl: canvaUrl,
+      canvaContribution: { importId: creations.importId, includeHighlights: true, changes: [] } });
+    const createdGrade = await created.json();
+    assert.equal(created.status, 200, createdGrade.error);
+    const creator = createdGrade.contributionReport.members.find(member => member.memberId === memberId);
+    assert.deepEqual(creator.changes.map(({ page, source, modifiedByOthers }) => [page, source, modifiedByOthers]), [[2, 'creation', true]]);
+    assert.equal(creator.score, null);
+    const editor = createdGrade.contributionReport.members.find(member => member.memberId === peerId);
+    assert.equal(editor.score, 87);
+    assert.deepEqual(editor.changes.map(({ page, source }) => [page, source]), [[1, 'creation'], [2, 'scan']]);
+    assert.equal(editor.changes[0].observed, '建立訪談主題投影片，版面可辨識。');
+    assert.deepEqual(editor.changes[1].location, { scope: 'shared', regions: [right] });
     const broad = { left: 2, top: 2, right: 98, bottom: 98 };
     const withBackground = {
       ...scanned, importId: randomUUID(),

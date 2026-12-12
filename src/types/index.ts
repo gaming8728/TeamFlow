@@ -327,7 +327,8 @@ export interface ConversationGrade {
       feedback: string;
       changes: {
         timestamp: string; page: number; description: string;
-        source?: 'highlight' | 'scan' | 'background';
+        source?: 'highlight' | 'scan' | 'background' | 'creation';
+        modifiedByOthers?: boolean;
         observed?: string;
         backgroundPages?: number[];
         location?: { scope: 'single' } | { scope: 'shared' | 'unconfirmed' | 'content'; regions: CanvaSlideRegion[] };

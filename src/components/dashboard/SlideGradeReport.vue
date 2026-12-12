@@ -40,6 +40,10 @@
             <template v-if="change.source === 'background' && change.backgroundPages?.length">
               共用底圖 · 第 {{ change.backgroundPages.join('、') }} 頁（合併為一項）
             </template>
+            <template v-else-if="change.source === 'creation'">
+              第 {{ change.page }} 張 · 建立頁面與初始內容（可能使用模板）
+              <p v-if="change.modifiedByOthers" class="conversation-note">這一頁另有其他組員的修改紀錄。</p>
+            </template>
             <template v-else>
               第 {{ change.page }} 張 · {{ change.location?.scope === 'single' ? '整頁' : change.location?.scope === 'content' ? '頁面內容' : change.timestamp }}
             </template>

@@ -24,7 +24,7 @@
       <p class="conversation-note">{{ versions.length }} 筆版本已對應目前專題組員。{{ selected?.reachedEnd ? '' : ' 版本清單可能未讀完。' }}</p>
       <label v-if="availableHighlights" class="canva-history-actions">
         <input v-model="includeHighlights" type="checkbox" />
-        帶入組員的 Canva 變更證據（{{ availableHighlights }} 項有頁次及範圍或物件資訊）
+        帶入組員的 Canva 建立與編輯證據（{{ availableHighlights }} 項）
       </label>
       <small v-if="availableHighlights" class="conversation-note">同頁的掃描區域會依組員彙整，每位組員最多帶入 12 項，並以本次評閱的頁面核對。</small>
       <template v-if="includeHighlights && backgroundCandidates.length">
@@ -155,7 +155,7 @@ const availableHighlights = computed(() => {
   const snapshot = selected.value;
   if (!snapshot) return 0;
   const locations = pageAttributions.value.reduce((count, item) =>
-    count + item.editors.filter(editor => editor.memberId && editor.regions.length).length, 0);
+    count + Number(Boolean(item.creator?.memberId)) + item.editors.filter(editor => editor.memberId && editor.regions.length).length, 0);
   return locations + versions.value.reduce((count, item) => count +
     (snapshot.records[item.recordIndex]?.highlights?.filter(highlight => !highlight.visual && highlight.page && highlight.label).length || 0), 0);
 });
