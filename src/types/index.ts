@@ -275,13 +275,19 @@ export interface ConversationTranscript {
   text: string;
 }
 
+export interface CanvaContributionInput {
+  importId: string;
+  changes: { recordIndex: number; page: number; description: string }[];
+}
+
 export type ConversationSubmission = {
   submissionId: string;
   taskId: string | null;
 } & (
   | { contentType?: 'conversation'; shareUrl: string; transcript?: never }
   | { contentType?: 'conversation'; transcript: ConversationTranscript; shareUrl?: never }
-  | { contentType: 'google-slides' | 'canva'; shareUrl: string; transcript?: never; slidePdf?: never }
+  | { contentType: 'google-slides'; shareUrl: string; transcript?: never; slidePdf?: never }
+  | { contentType: 'canva'; shareUrl: string; canvaContribution?: CanvaContributionInput; transcript?: never; slidePdf?: never }
   | { contentType: 'canva'; slidePdf: string; transcript?: never; shareUrl?: never }
 );
 
@@ -295,6 +301,16 @@ export interface ConversationGrade {
   contentType?: GradeContentType;
   coverage?: { reviewed: number; total: number };
   pageFeedback?: { page: number; textLength?: number; imagePercent?: number; suggestion: string }[];
+  contributionReport?: {
+    importId: string;
+    reachedEnd: boolean;
+    members: {
+      memberId: string;
+      score: number | null;
+      feedback: string;
+      changes: { timestamp: string; page: number; description: string }[];
+    }[];
+  };
   maxScore: 100;
   status: 'scored' | 'insufficient_evidence';
   score: number | null;

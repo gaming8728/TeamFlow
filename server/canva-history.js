@@ -52,17 +52,19 @@ function readSnapshot(body) {
   };
 }
 
-async function listCanvaHistory(projectId, userId, before) {
+async function listCanvaHistory(projectId, userId, before, designId = null) {
   if (before !== null && (!/^[1-9]\d*$/.test(before) || !Number.isSafeInteger(Number(before)))) throw invalidImport();
+  if (designId !== null && !DESIGN_ID.test(designId)) throw invalidImport();
   await initSchema();
   const rows = await db.prepare(`
     SELECT h.rowid AS cursor, h.snapshot_json, h.imported_at, u.name AS imported_by_name
     FROM canva_history_imports h
     LEFT JOIN users u ON u.id = h.member_id
     WHERE h.project_id = ? AND (? IS NULL OR h.rowid < ?)
+      AND (? IS NULL OR json_extract(h.snapshot_json, '$.designId') = ?)
       AND EXISTS (SELECT 1 FROM project_members WHERE project_id = h.project_id AND user_id = ?)
     ORDER BY h.rowid DESC LIMIT ?
-  `).all(projectId, before, before === null ? null : Number(before), userId, RECENT_LIMIT + 1);
+  `).all(projectId, before, before === null ? null : Number(before), designId, designId, userId, RECENT_LIMIT + 1);
   const page = rows.slice(0, RECENT_LIMIT);
   return {
     imports: page.map(row => ({
@@ -70,6 +72,36 @@ async function listCanvaHistory(projectId, userId, before) {
     })),
     nextCursor: rows.length > RECENT_LIMIT ? String(page.at(-1).cursor) : null
   };
+}
+
+async function readContributionEvidence(projectId, designId, { importId, changes }) {
+  if (typeof importId !== 'string' || !IMPORT_ID.test(importId) ||
+      !Array.isArray(changes) || changes.length > 24) throw invalidImport();
+  const row = await db.prepare(
+    'SELECT snapshot_json FROM canva_history_imports WHERE project_id = ? AND import_id = ?'
+  ).get(projectId, importId);
+  const snapshot = row && JSON.parse(row.snapshot_json);
+  if (!snapshot || snapshot.designId !== designId) {
+    throw new CanvaHistoryError(400, '請選擇這份 Canva 簡報在目前專題中的版本紀錄。');
+  }
+  const members = await db.prepare('SELECT user_id FROM project_members WHERE project_id = ?').all(projectId);
+  const byMember = new Map(members.map(({ user_id }) => [user_id, { memberId: user_id, changes: [] }]));
+  const mappings = new Map(snapshot.mappings.map(({ author, memberId }) => [author, byMember.get(memberId)]));
+  const seen = new Set();
+  for (const change of changes) {
+    const { recordIndex, page } = change || {};
+    const text = change?.description;
+    const description = field(typeof text === 'string' ? text.replace(/[\r\n\t]/g, ' ') : text, 240);
+    const record = Number.isInteger(recordIndex) && snapshot.records[recordIndex];
+    const member = record?.author && mappings.get(record.author);
+    const key = JSON.stringify([recordIndex, page, description]);
+    if (!member || !Number.isSafeInteger(page) || page < 1 || page > 1000 || !description || seen.has(key)) {
+      throw new CanvaHistoryError(400, '請為已對應組員的版本填寫有效頁碼及改動內容，並移除重複項目。');
+    }
+    seen.add(key);
+    member.changes.push({ page, description, timestamp: record.timestamp });
+  }
+  return { importId, reachedEnd: snapshot.reachedEnd, members: [...byMember.values()] };
 }
 
 async function saveCanvaHistory(projectId, userId, body) {
@@ -99,4 +131,4 @@ async function saveCanvaHistory(projectId, userId, body) {
   throw new CanvaHistoryError(400, '指定的組員已不在專題中，請重新選擇。');
 }
 
-module.exports = { CanvaHistoryError, listCanvaHistory, saveCanvaHistory };
+module.exports = { CanvaHistoryError, listCanvaHistory, saveCanvaHistory, readContributionEvidence };

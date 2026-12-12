@@ -540,7 +540,8 @@ async function handleRequest(req, res) {
           await canvaHistory.saveCanvaHistory(projectId, user.id, await grades.readBody(req));
           sendJson(res, 200, { success: true }, headers);
         } else {
-          sendJson(res, 200, await canvaHistory.listCanvaHistory(projectId, user.id, parsedUrl.searchParams.get('before')), headers);
+          sendJson(res, 200, await canvaHistory.listCanvaHistory(projectId, user.id,
+            parsedUrl.searchParams.get('before'), parsedUrl.searchParams.get('designId')), headers);
         }
         return;
       }
@@ -554,7 +555,8 @@ async function handleRequest(req, res) {
       }
       const result = method === 'POST'
         ? await grades.submitGrade(await grades.readBody(req, req.headers['x-teamflow-slides-pdf'] === '1'), projectId, user.id, deadline)
-        : await grades.listGrades(projectId, user.id, parsedUrl.searchParams.get('before'), parsedUrl.searchParams.get('taskId'));
+        : await grades.listGrades(projectId, user.id, parsedUrl.searchParams.get('before'),
+          parsedUrl.searchParams.get('taskId'), parsedUrl.searchParams.get('scope') === 'project');
       sendJson(res, 200, result, headers);
     } catch (err) {
       if (err instanceof canvaHistory.CanvaHistoryError) {

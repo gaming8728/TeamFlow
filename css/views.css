@@ -910,6 +910,28 @@
 .slide-grade-pages ol { list-style: none; margin: 0.5rem 0 0; padding: 0; }
 .slide-grade-pages li { padding-block: 0.5rem; border-top: 1px solid var(--border-subtle); overflow-wrap: anywhere; }
 .slide-grade-pages li > p:last-child { margin: 0; }
+.canva-contribution {
+  display: grid;
+  gap: 0.65rem;
+  min-width: 0;
+  padding-block: 0.75rem;
+  border-block-start: 1px solid var(--border-subtle);
+}
+.canva-contribution h4, .canva-contribution p { margin: 0; }
+.canva-contribution .canva-history-actions { align-items: center; }
+.canva-contribution-row {
+  display: grid;
+  gap: 0.5rem;
+  grid-template-columns: minmax(0, 1fr) minmax(5.5rem, 0.4fr);
+  min-width: 0;
+  padding-top: 0.5rem;
+  border-block-start: 1px solid var(--border-subtle);
+}
+.canva-contribution-description { grid-column: 1 / -1; }
+.canva-contribution-row > .btn { justify-self: start; }
+.canva-contribution-report > ul { list-style: none; margin: 0.5rem 0 0; padding: 0; }
+.canva-contribution-report .canva-contribution-changes { margin: 0.35rem 0; padding-inline-start: 1.25rem; }
+.canva-contribution-report .canva-contribution-changes li { padding-block: 0.15rem; border: 0; }
 .conversation-grade > .slide-grade-report { margin-block: 0.875rem; }
 
 .conversation-grade {

@@ -10,7 +10,7 @@
 
     <div class="task-detail-tabs" role="group" aria-label="AI 評分選項">
       <button type="button" :aria-pressed="!showHistory" @click="showHistory = false">提交評分</button>
-      <button type="button" :aria-pressed="showHistory" @click="showHistory = true">評分紀錄</button>
+      <button type="button" :aria-pressed="showHistory" @click="openHistory">評分紀錄</button>
     </div>
 
     <form v-show="!showHistory" class="conversation-form" @submit.prevent="submit">
@@ -75,6 +75,7 @@
             placeholder="使用者：你的提問&#10;AI：對方的回覆" :aria-describedby="`${id}-help`" />
           <small :id="`${id}-help`">請分行標明「使用者：」和「AI：」，保留提問與回覆。</small>
         </label>
+        <CanvaContributionFields v-if="isCanva && !pastePdf" v-model="canvaContribution" :project="project" :share-url="shareUrl" />
         <button v-if="contentType === 'conversation'" type="button" class="btn btn-subtle btn-sm conversation-text-toggle"
           @click="source = pasteText ? 'link' : 'text'">
           {{ pasteText ? '改為貼上分享連結' : '改為貼上對話文字' }}
@@ -85,7 +86,7 @@
           <AppIcon name="auto_awesome" /> {{ submitting ? '評分中…' : '開始 AI 評分' }}
         </button>
         <p v-if="!isCanva" class="conversation-note">支援 Gemini、ChatGPT 與 Google 簡報公開檢視連結。</p>
-        <p :id="`${id}-disclosure`" class="conversation-note">提交的內容與專題脈絡會傳給 Gemini。評分結果僅提交者和組長可查閱。</p>
+        <p :id="`${id}-disclosure`" class="conversation-note">提交內容、專題脈絡和用來評分的改動說明會傳給 Gemini。評分結果僅提交者和組長可查閱。</p>
       </fieldset>
       <p v-if="statusMessage" class="conversation-note" role="status">{{ statusMessage }}</p>
       <p v-if="submissionError" class="conversation-error" role="alert">{{ submissionError }}</p>
@@ -109,7 +110,7 @@
           </li>
         </ul>
         <p class="conversation-advice"><strong>{{ latest.score === null ? '評估回饋' : 'AI 建議' }}</strong>{{ latest.summary }}</p>
-        <SlideGradeReport :grade="latest" initially-open />
+        <SlideGradeReport :grade="latest" :member-name="memberName" initially-open />
       </template>
       <div v-if="historyError" class="conversation-history-error">
         <p class="conversation-error" role="alert">{{ historyError }}</p>
@@ -118,12 +119,19 @@
     </section>
 
     <section v-show="showHistory" class="conversation-history" aria-label="評分紀錄" :aria-busy="loading">
-      <p v-if="!grades.length && !historyError" class="conversation-note" role="status">{{ loading ? '載入中…' : '還沒有評分紀錄。' }}</p>
+      <div v-if="task" class="task-detail-tabs" role="group" aria-label="評分紀錄範圍">
+        <button type="button" :aria-pressed="!projectHistory" @click="selectHistoryScope(false)">這項任務</button>
+        <button type="button" :aria-pressed="projectHistory" @click="selectHistoryScope(true)">整個專題</button>
+      </div>
+      <p v-if="task && projectHistory" class="conversation-note">以下是提交時選擇「整個專題」的評分。</p>
+      <p v-if="!historyGrades.length && !historyError" class="conversation-note" role="status">
+        {{ loading ? '載入中…' : task && !projectHistory ? '這項任務還沒有評分紀錄。' : '還沒有評分紀錄。' }}
+      </p>
       <div v-if="historyError" class="conversation-history-error">
         <p class="conversation-error" role="alert">{{ historyError }}</p>
-        <button type="button" class="btn btn-secondary btn-sm" @click="loadHistory()">重試</button>
+        <button type="button" class="btn btn-secondary btn-sm" @click="loadHistory(false, projectHistory)">重試</button>
       </div>
-      <details v-for="grade in grades" :key="grade.submissionId" class="conversation-grade">
+      <details v-for="grade in historyGrades" :key="grade.submissionId" class="conversation-grade">
         <summary>
           <strong>{{ grade.score === null ? '證據不足' : `${grade.score} / ${grade.maxScore}` }}</strong>
           <span>{{ kindName(grade.contentType) }} · {{ taskName(grade.taskId) }} · {{ memberName(grade.memberId) }} · {{ formatDate(grade.gradedAt) }}</span>
@@ -137,9 +145,9 @@
             <blockquote v-if="criterion.evidence" class="conversation-grade-text">{{ criterion.evidence }}</blockquote>
           </li>
         </ul>
-        <SlideGradeReport :grade="grade" />
+        <SlideGradeReport :grade="grade" :member-name="memberName" />
       </details>
-      <button v-if="nextCursor" type="button" class="btn btn-secondary btn-sm" :disabled="loading" @click="loadHistory(true)">
+      <button v-if="historyCursor" type="button" class="btn btn-secondary btn-sm" :disabled="loading" @click="loadHistory(true, projectHistory)">
         {{ loading ? '載入中…' : '載入更多紀錄' }}
       </button>
     </section>
@@ -150,10 +158,11 @@
 import { computed, onMounted, ref, useId, watch } from 'vue';
 import AppIcon from '../common/AppIcon.vue';
 import FormDropdown from '../common/FormDropdown.vue';
+import CanvaContributionFields from './CanvaContributionFields.vue';
 import SlideGradeReport from './SlideGradeReport.vue';
 import { api } from '../../api';
 import { useUiStore } from '../../stores/ui';
-import type { ConversationGrade, ConversationSubmission, GradeContentType, Project, Task } from '../../types';
+import type { CanvaContributionInput, ConversationGrade, ConversationSubmission, GradeContentType, Project, Task } from '../../types';
 
 const props = defineProps<{ project: Project; task?: Task }>();
 const uiStore = useUiStore();
@@ -173,6 +182,9 @@ const contentKinds = [
 
 const taskId = ref('');
 const showHistory = ref(false);
+const projectHistory = ref(false);
+const projectGrades = ref<ConversationGrade[]>([]);
+const projectCursor = ref<string | null>(null);
 const contentType = ref<GradeContentType>('conversation');
 const selectedKind = computed(() => contentType.value === 'google-slides' ? contentKinds[1] : contentKinds[0]);
 const isCanva = computed(() => contentType.value === 'canva');
@@ -187,6 +199,7 @@ const pastePdf = computed(() => isCanva.value && canvaSource.value === 'pdf');
 const pdfInput = ref<HTMLInputElement | null>(null);
 const pdfMaxMb = 3;
 const selectedPdf = ref<File | null>(null);
+const canvaContribution = ref<CanvaContributionInput>();
 const links = ref<Record<GradeContentType, string>>({ conversation: '', 'google-slides': '', canva: '' });
 const shareUrl = computed({ get: () => links.value[contentType.value], set: value => { links.value[contentType.value] = value; } });
 const transcriptText = ref('');
@@ -207,6 +220,8 @@ const metrics = computed(() => {
   });
 });
 const nextCursor = ref<string | null>(null);
+const historyGrades = computed(() => projectHistory.value ? projectGrades.value : grades.value);
+const historyCursor = computed(() => projectHistory.value ? projectCursor.value : nextCursor.value);
 const loading = ref(false);
 const historyError = ref('');
 let historyRequest = 0;
@@ -227,13 +242,16 @@ function gradeLabel(score: number | null) {
 
 watch(contentType, () => {
   canvaSource.value = 'link';
+  canvaContribution.value = undefined;
 }, { flush: 'sync' });
 
 watch(pastePdf, uploading => {
   if (!uploading) selectedPdf.value = null;
+  else canvaContribution.value = undefined;
 }, { flush: 'sync' });
 
 watch(() => links.value.canva, () => {
+  canvaContribution.value = undefined;
   previewRequest++;
   canvaPreview.value = null;
   previewLoading.value = false;
@@ -254,7 +272,7 @@ async function loadCanvaPreview() {
   }
 }
 
-watch([taskId, contentType, source, shareUrl, transcriptText, canvaSource, selectedPdf], () => {
+watch([taskId, contentType, source, shareUrl, transcriptText, canvaSource, selectedPdf, canvaContribution], () => {
   submissionId.value = null;
   statusMessage.value = '';
   submissionError.value = '';
@@ -290,22 +308,45 @@ function encodePdf(file: File) {
 
 onMounted(() => loadHistory());
 watch(() => uiStore.savedConversationGrade, saved => {
-  if (!props.task && saved?.projectId === props.project.id
-      && !grades.value.some(grade => grade.submissionId === saved.submissionId)) void loadHistory();
+  if (saved?.projectId !== props.project.id) return;
+  const projectOnly = showHistory.value && projectHistory.value;
+  const matches = projectOnly ? saved.taskId === null : !props.task || saved.taskId === props.task.id;
+  const records = projectOnly ? projectGrades.value : grades.value;
+  if (matches && !records.some(grade => grade.submissionId === saved.submissionId)) void loadHistory(false, projectOnly);
 });
 
-async function loadHistory(more = false) {
-  if (more && (loading.value || !nextCursor.value)) return;
+async function openHistory() {
+  showHistory.value = true;
+  const request = historyRequest + 1;
+  const loaded = await loadHistory(false, projectHistory.value);
+  if (!props.task || !loaded || grades.value.length || projectHistory.value ||
+      !showHistory.value || request !== historyRequest) return;
+  const projectRequest = historyRequest + 1;
+  if (await loadHistory(false, true) && projectGrades.value.length &&
+      showHistory.value && projectRequest === historyRequest) projectHistory.value = true;
+}
+
+function selectHistoryScope(projectOnly: boolean) {
+  projectHistory.value = projectOnly;
+  void loadHistory(false, projectOnly);
+}
+
+async function loadHistory(more = false, projectOnly = false) {
+  const cursor = projectOnly ? projectCursor : nextCursor;
+  const records = projectOnly ? projectGrades : grades;
+  if (more && (loading.value || !cursor.value)) return;
   const request = ++historyRequest;
   loading.value = true;
   historyError.value = '';
   try {
-    const page = await api.getConversationGrades(props.project.id, more ? nextCursor.value : null, props.task?.id);
+    const page = await api.getConversationGrades(props.project.id, more ? cursor.value : null,
+      projectOnly ? undefined : props.task?.id, projectOnly);
     if (request !== historyRequest) return;
-    const existing = more ? grades.value : [];
+    const existing = more ? records.value : [];
     const known = new Set(existing.map(grade => grade.submissionId));
-    grades.value = [...existing, ...page.grades.filter(grade => !known.has(grade.submissionId))];
-    nextCursor.value = page.nextCursor;
+    records.value = [...existing, ...page.grades.filter(grade => !known.has(grade.submissionId))];
+    cursor.value = page.nextCursor;
+    return true;
   } catch (error) {
     if (request === historyRequest) historyError.value = (error as Error).message || '無法載入評分紀錄。';
   } finally {
@@ -327,6 +368,8 @@ async function submit() {
       submission = { ...scope, contentType: type, slidePdf: await encodePdf(selectedPdf.value) };
     } else if (pasteText.value) {
       submission = { ...scope, contentType: 'conversation', transcript: { fileName: 'conversation.txt', text: transcriptText.value } };
+    } else if (type === 'canva') {
+      submission = { ...scope, contentType: type, shareUrl: shareUrl.value, canvaContribution: canvaContribution.value };
     } else {
       submission = { ...scope, contentType: type, shareUrl: shareUrl.value };
     }
@@ -344,8 +387,9 @@ async function submit() {
     }
     submissionId.value = null;
     statusMessage.value = '評分結果已儲存。';
+    if (props.task) projectHistory.value = false;
     grades.value = [grade, ...grades.value.filter(item => item.submissionId !== grade.submissionId)];
-    uiStore.savedConversationGrade = { projectId: grade.projectId, submissionId: grade.submissionId };
+    uiStore.savedConversationGrade = { projectId: grade.projectId, taskId: grade.taskId, submissionId: grade.submissionId };
     void loadHistory();
   } catch (error) {
     statusMessage.value = '';

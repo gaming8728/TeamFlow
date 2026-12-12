@@ -22,13 +22,27 @@
       </ol>
     </details>
   </div>
+  <details v-if="grade.contributionReport" :open="initiallyOpen || undefined" class="slide-grade-pages canva-contribution-report">
+    <summary>組員貢獻評分</summary>
+    <p class="conversation-note">分數代表已提供佐證的成果品質。改動說明來自提交者對照 Canva 版本填寫。</p>
+    <p v-if="!grade.contributionReport.reachedEnd" class="conversation-note">匯入的版本清單可能未讀完。</p>
+    <ul>
+      <li v-for="member in grade.contributionReport.members" :key="member.memberId">
+        <strong>{{ memberName?.(member.memberId) || '組員' }} · {{ member.score === null ? '證據不足' : `${member.score} / 100` }}</strong>
+        <ul v-if="member.changes.length" class="canva-contribution-changes">
+          <li v-for="(change, index) in member.changes" :key="index">第 {{ change.page }} 張 · {{ change.timestamp }}：{{ change.description }}</li>
+        </ul>
+        <p>{{ member.feedback }}</p>
+      </li>
+    </ul>
+  </details>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { ConversationGrade } from '../../types';
 
-const props = defineProps<{ grade: ConversationGrade; initiallyOpen?: boolean }>();
+const props = defineProps<{ grade: ConversationGrade; initiallyOpen?: boolean; memberName?: (id: string) => string }>();
 const axes = [
   { id: 'clarity', label: '內容表達', x: 120, y: 26 },
   { id: 'verification', label: '資料查證', x: 176, y: 123 },

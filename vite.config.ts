@@ -37,7 +37,7 @@ export default defineConfig({
               || /^\/api\/(?:schools|school-classes)(?:\/|$)/.test(url.pathname)
               || /^\/api\/notifications(?:\/|$)/.test(url.pathname)
               || /^\/api\/tasks\/[^/]+\/comments$/.test(url.pathname)
-              || /^\/api\/projects\/[^/]+\/(?:conversation-grades|moru-grades)$/.test(url.pathname),
+              || /^\/api\/projects\/[^/]+\/(?:conversation-grades|moru-grades|canva-history)$/.test(url.pathname),
             handler: 'NetworkOnly'
           },
           {

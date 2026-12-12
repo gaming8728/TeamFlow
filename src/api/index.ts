@@ -163,10 +163,13 @@ class ApiClient {
     );
   }
 
-  getCanvaHistory(projectId: string, before: string | null = null) {
+  getCanvaHistory(projectId: string, before: string | null = null, designId?: string) {
     const endpoint = `/api/projects/${encodeURIComponent(projectId)}/canva-history`;
+    const params = new URLSearchParams();
+    if (before) params.set('before', before);
+    if (designId) params.set('designId', designId);
     return this.request<{ imports: SavedCanvaHistory[]; nextCursor: string | null }>(
-      before ? `${endpoint}?before=${encodeURIComponent(before)}` : endpoint, { cache: 'no-store' }
+      params.size ? `${endpoint}?${params}` : endpoint, { cache: 'no-store' }
     );
   }
 
@@ -176,10 +179,11 @@ class ApiClient {
     });
   }
 
-  getConversationGrades(projectId: string, cursor: string | null = null, taskId?: string) {
+  getConversationGrades(projectId: string, cursor: string | null = null, taskId?: string, projectOnly = false) {
     const params = new URLSearchParams();
     if (cursor !== null) params.set('before', cursor);
     if (taskId !== undefined) params.set('taskId', taskId);
+    if (projectOnly) params.set('scope', 'project');
     const query = params.size ? `?${params}` : '';
     return this.request<ConversationGradePage>(`/api/projects/${encodeURIComponent(projectId)}/conversation-grades${query}`, {
       cache: 'no-store'

@@ -123,7 +123,7 @@ function findCanvaPageImages(value, designId, depth = 0) {
   return [];
 }
 
-async function readCanvaSlideImages(viewUrl, deadline) {
+async function readCanvaSlideImages(viewUrl, deadline, priorityPages = []) {
   const link = parseSlidesLink(viewUrl, 'canva');
   if (!link || link.shortened) throw canvaUnavailable();
   const signal = downloadSignal(deadline);
@@ -141,8 +141,11 @@ async function readCanvaSlideImages(viewUrl, deadline) {
     const images = findCanvaPageImages(JSON.parse(expression.value).page, designId);
     if (!images.length) throw canvaUnavailable();
     const reviewed = Math.min(images.length, MAX_CANVA_SLIDES);
-    const selected = Array.from({ length: reviewed }, (_, index) =>
+    const sample = Array.from({ length: reviewed }, (_, index) =>
       images[reviewed === 1 ? 0 : Math.round(index * (images.length - 1) / (reviewed - 1))]);
+    const priority = new Set(priorityPages);
+    const selected = [...new Map([...images.filter(image => priority.has(image.page)), ...sample]
+      .map(image => [image.page, image])).values()].slice(0, reviewed).sort((a, b) => a.page - b.page);
     const attachments = [];
     for (let offset = 0; offset < selected.length; offset += 5) {
       const batch = await Promise.all(selected.slice(offset, offset + 5).map(async ({ page, url }) => {

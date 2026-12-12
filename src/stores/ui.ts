@@ -42,7 +42,7 @@ export const useUiStore = defineStore('ui', () => {
   const modalPayload = ref<any>(null);
   const projectSearch = ref('');
   const taskSearch = ref('');
-  const savedConversationGrade = ref<{ projectId: string; submissionId: string } | null>(null);
+  const savedConversationGrade = ref<{ projectId: string; taskId: string | null; submissionId: string } | null>(null);
   const pendingProjectInvite = ref(restoreProjectInvite());
 
   function setPendingProjectInvite(code: string) {
