@@ -14,7 +14,9 @@
       <ol>
         <li v-for="page in grade.pageFeedback" :key="page.page">
           <strong>第 {{ page.page }} 張</strong>
-          <p class="conversation-note">擷取文字 {{ page.textLength }} 字 · 點陣圖片估計占 {{ page.imagePercent }}%</p>
+          <p v-if="page.textLength !== undefined && page.imagePercent !== undefined" class="conversation-note">
+            擷取文字 {{ page.textLength }} 字 · 點陣圖片估計占 {{ page.imagePercent }}%
+          </p>
           <p>{{ page.suggestion }}</p>
         </li>
       </ol>

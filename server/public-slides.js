@@ -1,5 +1,12 @@
+const { parseExpressionAt } = require('acorn');
+
 const MAX_DOCUMENT_BYTES = 12 * 1024 * 1024;
 const MAX_PUBLISHED_SLIDES = 12;
+const MAX_CANVA_SLIDES = 20;
+const CANVA_EMBED_HEADERS = {
+  'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+};
+const CANVA_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 const SLIDE_ID = '[a-zA-Z0-9_-]{8,160}';
 const GOOGLE_SLIDES_PATH = new RegExp(`^/presentation/(?:u/\\d+/)?d/(e/)?(${SLIDE_ID})(?:/(?:edit|view|present|preview|pub|embed|htmlpresent))?/?$`);
 const CANVA_HOSTS = new Set(['www.canva.com', 'canva.com']);
@@ -80,6 +87,84 @@ function sameCanvaDesign(expected, retrieved) {
   const actual = parseSlidesLink(retrieved, 'canva');
   return Boolean(requested && actual && !requested.shortened && !actual.shortened &&
     requested.url.pathname.split('/')[2] === actual.url.pathname.split('/')[2]);
+}
+
+function canvaEmbedUrl(viewUrl) {
+  const embed = new URL(viewUrl);
+  embed.search = '?embed';
+  return embed.href;
+}
+
+function canvaPageImage(image, designId) {
+  if (!Number.isSafeInteger(image?.page) || image.page < 1 || typeof image.url !== 'string') return null;
+  let url;
+  try { url = new URL(image.url); } catch { return null; }
+  if (url.origin !== 'https://media.canva.com' || url.username || url.password ||
+      !/^\/v2\/(?:document-image|image)\//.test(url.pathname) ||
+      !url.pathname.split('/').includes('id:' + designId) ||
+      url.searchParams.get('page') !== String(image.page) ||
+      !url.searchParams.has('signed') || !url.searchParams.has('csig') || !url.searchParams.has('osig')) return null;
+  return { page: image.page, url };
+}
+
+function findCanvaPageImages(value, designId, depth = 0) {
+  if (!value || typeof value !== 'object' || depth > 7) return [];
+  if (Array.isArray(value.images) && value.images.length) {
+    const images = value.images.map(image => canvaPageImage(image, designId));
+    if (images.every(Boolean)) {
+      images.sort((left, right) => left.page - right.page);
+      if (images.every((image, index) => image.page === index + 1)) return images;
+    }
+  }
+  for (const child of Object.values(value)) {
+    const images = findCanvaPageImages(child, designId, depth + 1);
+    if (images.length) return images;
+  }
+  return [];
+}
+
+async function readCanvaSlideImages(viewUrl, deadline) {
+  const link = parseSlidesLink(viewUrl, 'canva');
+  if (!link || link.shortened) throw canvaUnavailable();
+  const signal = downloadSignal(deadline);
+  const designId = link.url.pathname.split('/')[2];
+  try {
+    const response = await fetch(canvaEmbedUrl(link.url), {
+      signal, redirect: 'error', headers: { ...CANVA_EMBED_HEADERS, Accept: 'text/html' }
+    });
+    const html = (await readBytes(response, 4 * 1024 * 1024, 'text/html')).toString('utf8');
+    const marker = /window\[['"]bootstrap['"]\]\s*=\s*JSON\.parse\(\s*(?=['"])/.exec(html);
+    if (!marker) throw canvaUnavailable();
+    // Read only the string literal passed to JSON.parse. Canva's scripts are never executed.
+    const expression = parseExpressionAt(html, marker.index + marker[0].length, { ecmaVersion: 'latest' });
+    if (expression.type !== 'Literal' || typeof expression.value !== 'string') throw canvaUnavailable();
+    const images = findCanvaPageImages(JSON.parse(expression.value).page, designId);
+    if (!images.length) throw canvaUnavailable();
+    const reviewed = Math.min(images.length, MAX_CANVA_SLIDES);
+    const selected = Array.from({ length: reviewed }, (_, index) =>
+      images[reviewed === 1 ? 0 : Math.round(index * (images.length - 1) / (reviewed - 1))]);
+    const attachments = [];
+    for (let offset = 0; offset < selected.length; offset += 5) {
+      const batch = await Promise.all(selected.slice(offset, offset + 5).map(async ({ page, url }) => {
+        const image = await fetch(url, {
+          signal, redirect: 'error', headers: { ...CANVA_EMBED_HEADERS, Accept: CANVA_IMAGE_TYPES.join(', ') }
+        });
+        const mimeType = image.headers.get('content-type')?.split(';')[0].trim();
+        if (!CANVA_IMAGE_TYPES.includes(mimeType)) {
+          await image.body?.cancel();
+          throw canvaUnavailable();
+        }
+        const bytes = await readBytes(image, 512 * 1024, mimeType);
+        return [{ text: `第 ${page} 張投影片` }, attachment(mimeType, bytes)];
+      }));
+      attachments.push(...batch.flat());
+    }
+    return { attachments, pages: selected.map(({ page }) => ({ page })), coverage: { reviewed, total: images.length } };
+  } catch (error) {
+    if (signal.aborted) throw downloadTimeout();
+    if (error.code?.startsWith('slides_')) throw error;
+    throw canvaUnavailable();
+  }
 }
 
 const downloadTimeout = () => slideError(504, 'slides_timeout', '讀取投影片逾時，請稍後再試。');
@@ -179,4 +264,6 @@ async function readGoogleSlides(link, deadline) {
   }
 }
 
-module.exports = { parseSlidesLink, resolveCanvaLink, sameCanvaDesign, readGoogleSlides, pdfAttachment };
+module.exports = {
+  parseSlidesLink, resolveCanvaLink, sameCanvaDesign, canvaEmbedUrl, readCanvaSlideImages, readGoogleSlides, pdfAttachment
+};

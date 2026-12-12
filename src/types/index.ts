@@ -271,7 +271,7 @@ export interface ConversationGrade {
   model: string;
   contentType?: GradeContentType;
   coverage?: { reviewed: number; total: number };
-  pageFeedback?: { page: number; textLength: number; imagePercent: number; suggestion: string }[];
+  pageFeedback?: { page: number; textLength?: number; imagePercent?: number; suggestion: string }[];
   maxScore: 100;
   status: 'scored' | 'insufficient_evidence';
   score: number | null;

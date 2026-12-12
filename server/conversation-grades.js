@@ -1,7 +1,7 @@
 const { db, initSchema } = require('./db');
 const { generateJson, geminiModel } = require('./gemini');
 const { parsePublicShare, readPublicConversation } = require('./public-conversation');
-const { parseSlidesLink, resolveCanvaLink, readGoogleSlides } = require('./public-slides');
+const { parseSlidesLink, resolveCanvaLink, canvaEmbedUrl, readCanvaSlideImages, readGoogleSlides } = require('./public-slides');
 const { hasMoruCredentials } = require('./moru-auth');
 
 const BODY_LIMIT = 256 * 1024;
@@ -288,8 +288,12 @@ async function gradeSlides(ids, context, contentType, input, deadline) {
       }
     }
   } : slideSchema;
+  const hasPdfStats = pages?.some(page => page.textLength !== undefined);
+  const pageSources = hasPdfStats
+    ? '附件按頁提供 PDF 擷取文字、字數、圖片佔比估算與實際 PNG。imagePercent 只包含點陣圖片，沒有擷取文字不代表投影片沒有文字。'
+    : '附件為 Canva 公開提供的逐頁畫面。小字若看不清楚，請說明可讀性限制，勿猜測內文。';
   const instruction = pages
-    ? slideInstruction + '\n附件按頁提供 PDF 擷取文字、字數、圖片佔比估算與實際 PNG；圖像與版面以 PNG 為準。imagePercent 只包含點陣圖片，沒有擷取文字不代表投影片沒有文字。pageFeedback 按原始頁碼逐頁提供一個具體的視覺或內容改進建議，每項最多 160 字。若無可讀內容，每頁提供可辨識度建議。'
+    ? slideInstruction + '\n' + pageSources + '圖像與版面以附件為準。pageFeedback 按原始頁碼逐頁提供一個具體的視覺或內容改進建議，每項最多 160 字。若無可讀內容，每頁提供可辨識度建議。'
     : slideInstruction;
   const { result, model } = await generateGrade(context,
     { slideUrl: retrievedUrl, coverage }, instruction, deadline, { schema, attachments, retrievedUrl });
@@ -320,7 +324,8 @@ async function gradeSlides(ids, context, contentType, input, deadline) {
     });
   }
   return {
-    ...ids, contentType, rubricVersion: pages ? 'teamflow-slides-pdf-v1' : 'teamflow-slides-v1', model, maxScore: 100, status: 'scored',
+    ...ids, contentType, rubricVersion: pages ? (hasPdfStats ? 'teamflow-slides-pdf-v1' : 'teamflow-canva-pages-v1') : 'teamflow-slides-v1',
+    model, maxScore: 100, status: 'scored',
     score: criteria.reduce((sum, criterion) => sum + criterion.score, 0), criteria, summary,
     ...(pages || coverage?.reviewed < coverage?.total ? { coverage } : {}),
     ...(pageFeedback ? { pageFeedback } : {})
@@ -373,11 +378,19 @@ async function canvaPreview({ shareUrl }, deadline) {
   if (!link) throw new GradeError(400, 'invalid_share_url', '請貼上 Canva 的嵌入連結或公開檢視連結。');
   try {
     const viewUrl = await resolveCanvaLink(link, deadline);
-    const embedUrl = new URL(viewUrl);
-    embedUrl.search = '?embed';
-    return { viewUrl, embedUrl: embedUrl.href };
+    return { viewUrl, embedUrl: canvaEmbedUrl(viewUrl) };
   } catch (error) {
     throw new GradeError(error.status, error.code, error.message);
+  }
+}
+
+async function prepareCanvaLink(link, deadline) {
+  const viewUrl = await resolveCanvaLink(link, deadline);
+  try {
+    return await readCanvaSlideImages(viewUrl, deadline);
+  } catch (error) {
+    if (error.code !== 'slides_unavailable') throw error;
+    return { retrievedUrl: viewUrl };
   }
 }
 
@@ -532,7 +545,7 @@ async function submitGrade(body, projectId, memberId, deadline, requireMoruLink 
       try {
         slideInput = contentType === 'google-slides'
           ? await readGoogleSlides(slidesLink, deadline)
-          : { retrievedUrl: await resolveCanvaLink(slidesLink, deadline) };
+          : await prepareCanvaLink(slidesLink, deadline);
       } catch (error) {
         throw new GradeError(error.status, error.code, error.message);
       }

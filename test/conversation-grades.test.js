@@ -411,6 +411,8 @@ test('Direct Gemini grading through TeamFlow HTTP routes and libSQL', async t =>
     let readable = true;
     let slideCalls = 0;
     let slideRequest;
+    let embedMode = 'unavailable';
+    const pageImageCalls = [];
     t.mock.method(global, 'fetch', async (input, options) => {
       const url = new URL(input);
       if (url.href === googleUrl + '/export/pdf') return new Response('%PDF-1.7 mock', { headers: { 'Content-Type': 'application/pdf' } });
@@ -424,6 +426,25 @@ test('Direct Gemini grading through TeamFlow HTTP routes and libSQL', async t =>
         assert.equal(url.searchParams.get('showText'), '1');
         return new Response('fixture-image', { headers: { 'Content-Type': 'image/png' } });
       }
+      if (url.href === canvaUrl + '?embed') {
+        assert.equal(options.redirect, 'error');
+        const embed = embedMode === 'unavailable' ? null : {
+          page: { sample: { images: [2, 1].map(page => ({
+            page,
+            url: `https://${embedMode === 'external' ? 'untrusted.example' : 'media.canva.com'}/v2/document-image/hash:example/id:DAExample/type:B/width:596?page=${page}&signed=1&csig=example&osig=example`
+          })) } }
+        };
+        const script = embed
+          ? `<script>window['bootstrap'] = JSON.parse('${JSON.stringify(embed).replace(/"/g, '\\"')}');</script>`
+          : '<title>Unsupported client – Canva</title>';
+        return new Response(script, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+      }
+      if (url.hostname === 'media.canva.com') {
+        assert.equal(options.redirect, 'error');
+        pageImageCalls.push(Number(url.searchParams.get('page')));
+        return new Response('fixture-image', { headers: { 'Content-Type': 'image/png' } });
+      }
+      if (url.hostname === 'untrusted.example') assert.fail('Should never fetch a non-Canva asset');
       if (url.href === 'https://www.canva.com/d/testshort') return Response.redirect(canvaUrl, 302);
       if (url.href === 'https://canva.link/public-deck') {
         assert.equal(options.redirect, 'manual');
@@ -543,6 +564,24 @@ test('Direct Gemini grading through TeamFlow HTTP routes and libSQL', async t =>
       slidePdf: makeSlidePdf(pdfBytes + 1).toString('base64') });
     assert.equal(overLimit.status, 413);
     assert.match((await overLimit.json()).error, /3 MB/);
+
+    embedMode = 'pages';
+    retrieved = false;
+    const renderedCanva = await send('canva', { shareUrl: canvaUrl.replace('/view', '/edit') });
+    assert.equal(renderedCanva.status, 200);
+    const canvaReport = await renderedCanva.json();
+    assert.deepEqual(canvaReport.coverage, { reviewed: 2, total: 2 });
+    assert.deepEqual(canvaReport.pageFeedback, [1, 2].map(page => ({
+      page, suggestion: `第 ${page} 張請補充資料出處。`
+    })));
+    assert.deepEqual(pageImageCalls, [1, 2]);
+    assert.equal(slideRequest.tools, undefined);
+    assert.equal(slideRequest.contents[0].parts.filter(part => part.inlineData?.mimeType === 'image/png').length, 2);
+    assert.doesNotMatch(JSON.stringify(slideRequest), /media\.canva\.com|csig|osig/);
+    embedMode = 'external';
+    const rejectedAsset = await send('canva', { shareUrl: canvaUrl });
+    assert.equal(rejectedAsset.status, 422);
+    assert.deepEqual(pageImageCalls, [1, 2]);
     const history = await (await call(resultPath + '?taskId=' + taskId, leaderId)).json();
     assert.ok(history.grades.some(item => item.submissionId === file.submissionId));
     assert.ok(history.grades.every(item => item.taskId === taskId));
