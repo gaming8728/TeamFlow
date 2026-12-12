@@ -13,11 +13,6 @@
   .chat-widget { --chat-launcher-size: 4rem; }
 }
 
-.chat-widget-above-task {
-  --chat-bottom: calc(0.5rem + env(safe-area-inset-bottom, 0px));
-  z-index: 1001;
-}
-
 .moru-dock {
   --moru-dock-bg: #fff;
   position: relative;

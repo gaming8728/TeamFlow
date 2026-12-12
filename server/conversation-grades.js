@@ -21,7 +21,7 @@ class GradeError extends Error {
 }
 
 const invalidBody = () => new GradeError(400, 'invalid_request', '請提供有效的 JSON 請求及欄位。');
-const tooLarge = () => new GradeError(413, 'too_large', '對話上限為 40,000 個 JavaScript 字元，JSON 請求不得超過 256 KiB。');
+const tooLarge = () => new GradeError(413, 'too_large', '對話太長，請保留與專題相關的片段再試一次。');
 const noAccess = () => new GradeError(403, 'project_access_denied', '你已無權存取此專題，或專題不存在。');
 const noTask = () => new GradeError(404, 'task_not_found', '找不到此任務，或任務不屬於目前專題。');
 const timeout = () => new GradeError(504, 'grading_timeout', 'Gemini 評分逾時。請先查看紀錄，稍後再手動重試。');
@@ -139,7 +139,7 @@ function readTranscript(transcript) {
   if (text.length > TEXT_LIMIT) throw tooLarge();
   const messages = transcriptMessages({ fileName, text }).filter(message => message.content.trim());
   if (!messages.length) {
-    throw new GradeError(400, 'invalid_transcript', '找不到有發言者標記的對話。請使用有標記的 TXT／Markdown，或符合格式的單段 JSON。');
+    throw new GradeError(400, 'invalid_transcript', '找不到有發言者的對話。請分行標明「使用者：」和「AI：」。');
   }
   return messages;
 }
@@ -152,6 +152,7 @@ const gradeInstruction = [
   '分別評估 relevance（專題相關性）、initiative（主動推進）、verification（驗證與修正）、deliverable（可追溯成果）。',
   '每項 0–25 整數，0 代表缺少證據，1–8 代表零散，9–17 代表具體，18–25 代表詳盡且脈絡清楚。',
   '每項附理由。正分必須附可在一則使用者發言中找到的6–240 字的連續逐字引文，不加省略號或發言者標籤。無引文時該項為 0 分且 evidence 為 null。',
+  '摘要請用學生容易理解的 1–2 句話，指出做得好的地方，並提供一個具體可行的下一步。',
   '回傳 summary 與 criteria。criteria 每項 ID 恰出現一次。摘要最多 500 字，理由最多 300 字，引文最多 240 字。'
 ].join('\n');
 const gradeSchema = {
@@ -258,19 +259,26 @@ function storedGrade(row) {
   return { ...JSON.parse(row.result_json), gradedAt: row.graded_at };
 }
 
-async function listGrades(projectId, memberId, cursor) {
+async function listGrades(projectId, memberId, cursor, taskId = null) {
   if (cursor !== null && (!/^[1-9]\d*$/.test(cursor) || !Number.isSafeInteger(Number(cursor)))) throw invalidBody();
+  if (taskId !== null && !isId(taskId)) throw invalidBody();
   await initSchema();
   const before = cursor === null ? null : Number(cursor);
   const rows = await db.prepare(`
-    SELECT s.rowid AS cursor, s.result_json, s.graded_at
-    FROM moru_submissions s
-    JOIN projects p ON p.id = s.project_id
-    JOIN project_members m ON m.project_id = s.project_id AND m.user_id = ?
-    WHERE s.project_id = ? AND (s.member_id = m.user_id OR p.created_by = m.user_id)
-      AND s.result_json IS NOT NULL AND (? IS NULL OR s.rowid < ?)
-    ORDER BY s.rowid DESC LIMIT ?
-  `).all(memberId, projectId, before, before, PAGE_SIZE + 1);
+    WITH visible_grades AS (
+      SELECT s.rowid AS cursor, s.result_json, s.graded_at
+      FROM moru_submissions s
+      JOIN projects p ON p.id = s.project_id
+      JOIN project_members m ON m.project_id = s.project_id AND m.user_id = ?
+      WHERE s.project_id = ? AND (s.member_id = m.user_id OR p.created_by = m.user_id)
+        AND s.result_json IS NOT NULL AND (? IS NULL OR s.task_id = ?)
+    )
+    SELECT cursor, result_json, graded_at FROM visible_grades
+    WHERE ? IS NULL OR (graded_at, cursor) < (
+      SELECT graded_at, cursor FROM visible_grades WHERE cursor = ?
+    )
+    ORDER BY graded_at DESC, cursor DESC LIMIT ?
+  `).all(memberId, projectId, taskId, taskId, before, before, PAGE_SIZE + 1);
   const page = rows.slice(0, PAGE_SIZE);
   return {
     grades: page.map(storedGrade),

@@ -1,233 +1,216 @@
 <template>
-  <details class="card dashboard-panel conversation-panel" @toggle="loadOnOpen">
-    <summary class="conversation-panel-summary">
-      <span class="conversation-panel-title">
-        <span class="conversation-panel-icon"><AppIcon name="chat_bubble_outline" /></span>
-        <span><strong>對話證據評分</strong><small>提交專題對話，取得 AI 評分參考</small></span>
-      </span>
-      <AppIcon name="expand_more" class="conversation-panel-chevron" />
-    </summary>
-    <p class="conversation-note conversation-intro">分析「{{ project.title }}」的 Gemini 或 ChatGPT 對話，作為討論與成果審核的參考。評估實際貢獻時，請一併查看成果、工作內容和同儕回饋。</p>
+  <section class="conversation-panel" :class="{ card: !task }" :aria-labelledby="`${id}-heading`">
+    <header class="conversation-panel-title">
+      <span v-if="!task" class="conversation-panel-icon"><AppIcon name="chat_bubble_outline" /></span>
+      <div v-if="!task">
+        <h2 :id="`${id}-heading`">AI 對話學習證據</h2>
+        <p>看看你的提問、查證和專題有什麼連結。</p>
+      </div>
+      <h3 v-else :id="`${id}-heading`">提交這項任務的 AI 對話</h3>
+    </header>
 
     <form class="conversation-form" @submit.prevent="submit">
-      <fieldset :disabled="reading || submitting">
-        <div class="conversation-settings-grid">
-          <div class="form-group">
-            <label for="conversation-task" class="form-label">評分範圍</label>
-            <FormDropdown>
-              <select id="conversation-task" v-model="taskId" class="form-select" @change="submissionId = null">
-                <option value="">整個專題</option>
-                <option v-for="task in project.tasks" :key="task.id" :value="task.id">{{ task.title }}</option>
-              </select>
-            </FormDropdown>
-          </div>
-          <div class="form-group">
-            <label for="conversation-source" class="form-label">對話來源</label>
-            <FormDropdown>
-              <select id="conversation-source" v-model="source" class="form-select" @change="resetSubmission">
-                <option value="link">公開分享連結</option>
-                <option value="file">上傳檔案</option>
-              </select>
-            </FormDropdown>
-          </div>
+      <fieldset :disabled="submitting">
+        <legend>選擇提交方式</legend>
+        <div class="conversation-source-options">
+          <button type="button" class="btn btn-secondary" :aria-pressed="source === 'link'" @click="source = 'link'">
+            <AppIcon name="link" /> 貼上分享連結
+          </button>
+          <button type="button" class="btn btn-secondary" :aria-pressed="source === 'text'" @click="source = 'text'">
+            <AppIcon name="format_list_bulleted" /> 貼上對話文字
+          </button>
         </div>
-        <div v-if="source === 'link'" class="form-group conversation-source-field">
-          <label for="conversation-share-url" class="form-label">Gemini 或 ChatGPT 分享連結</label>
-          <input id="conversation-share-url" v-model.trim="shareUrl" type="url" maxlength="2048"
-                 class="form-input" placeholder="https://chatgpt.com/share/…" autocomplete="off"
-                 aria-describedby="conversation-link-help conversation-disclosure" @input="resetSubmission" />
-          <p id="conversation-link-help" class="conversation-note">請貼上可在登出時開啟的公開分享連結。每段最多 40,000 個 JavaScript 字元。</p>
+
+        <div v-if="!task" class="conversation-field">
+          <label :for="`${id}-scope`">這段對話對應哪裡？</label>
+          <FormDropdown>
+            <select :id="`${id}-scope`" v-model="taskId" class="form-select">
+              <option value="">整個專題</option>
+              <option v-for="option in project.tasks" :key="option.id" :value="option.id">{{ option.title }}</option>
+            </select>
+          </FormDropdown>
         </div>
-        <div v-else class="form-group conversation-source-field">
-          <label for="conversation-file" class="form-label">單段 UTF-8 對話檔</label>
-          <input id="conversation-file" ref="fileInput" type="file" accept=".txt,.md,.json" class="form-input"
-                 aria-describedby="conversation-format conversation-disclosure" @change="readFile" />
-          <p id="conversation-format" class="conversation-note">
-            TXT／Markdown 請標明「使用者：」「助理：」，也接受 User／Assistant、You said／ChatGPT said。
-            JSON 接受 messages 格式或 ChatGPT 單一對話（可用單元素陣列包裝）。請從整包匯出檔抽出一段。
-            Gemini 等來源可使用有發言者標記的 TXT 或 messages JSON。每段上限為 40,000 個 JavaScript 字元。
-          </p>
-        </div>
-        <p id="conversation-disclosure" class="conversation-note conversation-disclosure">
-          送出後，對話和專題脈絡會傳給 Google Gemini。TeamFlow 僅儲存評分及引用的原文片段，提交者與專題組長可查閱。
-        </p>
-        <div class="conversation-submit-row"><button type="submit" class="btn btn-primary" :disabled="!canSubmit"
-                aria-describedby="conversation-disclosure">
-          {{ submitting ? '評分中…' : '送出評分' }}
-        </button></div>
+
+        <label v-if="source === 'link'" class="conversation-field">
+          <span>Gemini 或 ChatGPT 公開分享連結</span>
+          <input v-model.trim="shareUrl" type="url" maxlength="2048" required class="form-input"
+            placeholder="https://chatgpt.com/share/…" autocomplete="off" :aria-describedby="`${id}-help`" />
+          <small :id="`${id}-help`">請使用登出後也能開啟的分享連結。</small>
+        </label>
+        <label v-else class="conversation-field">
+          <span>與 AI 討論的重點片段</span>
+          <textarea v-model.trim="transcriptText" rows="4" maxlength="40000" required class="form-textarea"
+            placeholder="使用者：你的提問&#10;AI：對方的回覆" :aria-describedby="`${id}-help`" />
+          <small :id="`${id}-help`">請分行標明「使用者：」和「AI：」，保留提問與回覆。</small>
+        </label>
+
+        <button type="submit" class="btn btn-primary conversation-submit" :disabled="!canSubmit"
+          :aria-describedby="`${id}-disclosure`">
+          <AppIcon name="auto_awesome" /> {{ submitting ? '評估中…' : '開始 AI 評估' }}
+        </button>
+        <p :id="`${id}-disclosure`" class="conversation-note">對話與專題脈絡會傳給 Gemini。結果與引用片段僅提交者和組長可查閱。</p>
       </fieldset>
       <p v-if="statusMessage" class="conversation-note" role="status">{{ statusMessage }}</p>
       <p v-if="submissionError" class="conversation-error" role="alert">{{ submissionError }}</p>
     </form>
 
-    <section class="conversation-history" aria-labelledby="conversation-history-heading">
-      <div class="panel-header">
-        <h3 id="conversation-history-heading">評分紀錄</h3>
-        <button type="button" class="btn btn-secondary" :disabled="loading" @click="loadHistory()">
-          重新整理
-        </button>
+    <section class="conversation-result" :aria-labelledby="`${id}-latest`" :aria-busy="loading">
+      <header>
+        <h3 :id="`${id}-latest`">最近一次評估結果</h3>
+        <span v-if="latest" class="badge badge-sage">{{ gradeLabel(latest.score) }}</span>
+        <strong v-if="latest?.score != null" class="conversation-score">{{ latest.score }} <small>/ {{ latest.maxScore }}</small></strong>
+      </header>
+      <p v-if="!latest && !historyError" class="conversation-note" role="status">{{ loading ? '載入評估結果中…' : '送出一段對話後，就能在這裡看到分數和建議。' }}</p>
+      <template v-if="latest">
+        <p v-if="!task" class="conversation-note">{{ taskName(latest.taskId) }} · {{ memberName(latest.memberId) }}</p>
+        <p v-else class="conversation-note">{{ memberName(latest.memberId) }}</p>
+        <ul v-if="!task && latest.score !== null" class="conversation-metrics">
+          <li v-for="metric in metrics" :key="metric.id">
+            <label :for="`${id}-metric-${metric.id}`">{{ metric.label }}</label>
+            <progress :id="`${id}-metric-${metric.id}`" :value="metric.score" max="25"></progress>
+            <span>{{ metric.score * 4 }}</span>
+          </li>
+        </ul>
+        <p class="conversation-advice"><strong>{{ latest.score === null ? '評估回饋' : 'AI 建議' }}</strong>{{ latest.summary }}</p>
+      </template>
+      <div v-if="historyError" class="conversation-history-error">
+        <p class="conversation-error" role="alert">{{ historyError }}</p>
+        <button type="button" class="btn btn-secondary btn-sm" @click="loadHistory()">重試</button>
       </div>
-      <p v-if="loading" class="conversation-note" role="status">載入評分紀錄中…</p>
-      <p v-if="historyError" class="conversation-error" role="alert">{{ historyError }}</p>
-      <p v-else-if="!loading && !grades.length" class="conversation-note">目前沒有評分紀錄。</p>
-      <details v-for="grade in grades" :key="grade.submissionId" class="conversation-grade"
-               :open="grade.submissionId === openedGrade || undefined">
+    </section>
+
+    <details v-if="!task && grades.length" class="conversation-history">
+      <summary>評估紀錄與評分明細</summary>
+      <details v-for="grade in grades" :key="grade.submissionId" class="conversation-grade">
         <summary>
-          <strong>{{ grade.status === 'insufficient_evidence' ? '證據不足' : `${grade.score} / ${grade.maxScore}` }}</strong>
+          <strong>{{ grade.score === null ? '證據不足' : `${grade.score} / ${grade.maxScore}` }}</strong>
           <span>{{ taskName(grade.taskId) }} · {{ memberName(grade.memberId) }} · {{ formatDate(grade.gradedAt) }}</span>
         </summary>
-        <p class="conversation-note">評分規準 {{ grade.rubricVersion }} · 模型 {{ grade.model }}</p>
         <p class="conversation-grade-text">{{ grade.summary }}</p>
         <ul class="conversation-criteria">
           <li v-for="criterion in grade.criteria" :key="criterion.id">
             <strong>{{ criterionNames[criterion.id] }} · {{ criterion.score }} / 25</strong>
             <p class="conversation-grade-text">{{ criterion.reason }}</p>
-            <blockquote v-if="criterion.evidence !== null" class="conversation-grade-text">{{ criterion.evidence }}</blockquote>
+            <blockquote v-if="criterion.evidence" class="conversation-grade-text">{{ criterion.evidence }}</blockquote>
           </li>
         </ul>
       </details>
-      <button v-if="nextCursor" type="button" class="btn btn-secondary" :disabled="loading" @click="loadHistory(true)">
-        載入更多紀錄
+      <button v-if="nextCursor" type="button" class="btn btn-secondary btn-sm" :disabled="loading" @click="loadHistory(true)">
+        {{ loading ? '載入中…' : '載入更多紀錄' }}
       </button>
-    </section>
-  </details>
+    </details>
+  </section>
 </template>
 
 <script setup lang="ts">
+import { computed, onMounted, ref, useId, watch } from 'vue';
 import AppIcon from '../common/AppIcon.vue';
 import FormDropdown from '../common/FormDropdown.vue';
-import { computed, nextTick, ref } from 'vue';
 import { api } from '../../api';
-import type { ConversationCriterionId, ConversationGrade, ConversationSubmission, ConversationTranscript, Project } from '../../types';
+import { useUiStore } from '../../stores/ui';
+import type { ConversationCriterionId, ConversationGrade, ConversationSubmission, Project, Task } from '../../types';
 
-const props = defineProps<{ project: Project }>();
+const props = defineProps<{ project: Project; task?: Task }>();
+const uiStore = useUiStore();
+const id = useId();
 const criterionNames: Record<ConversationCriterionId, string> = {
-  relevance: '專題相關性',
-  initiative: '主動推進',
-  verification: '驗證與修正',
+  initiative: '主動提問與追問',
+  verification: '資料來源查證',
+  relevance: '與專題任務關聯',
   deliverable: '可追溯成果'
 };
+const primaryCriteria = ['initiative', 'verification', 'relevance'] as const;
 
 const taskId = ref('');
-const source = ref<'link' | 'file'>('link');
+const source = ref<'link' | 'text'>('link');
 const shareUrl = ref('');
-const fileInput = ref<HTMLInputElement | null>(null);
-const transcript = ref<ConversationTranscript | null>(null);
+const transcriptText = ref('');
 const submissionId = ref<string | null>(null);
-const reading = ref(false);
 const submitting = ref(false);
-const canSubmit = computed(() => !reading.value && !submitting.value &&
-  (source.value === 'link' ? Boolean(shareUrl.value) : Boolean(transcript.value)));
+const canSubmit = computed(() => !submitting.value && Boolean(source.value === 'link' ? shareUrl.value : transcriptText.value));
 const statusMessage = ref('');
 const submissionError = ref('');
 const grades = ref<ConversationGrade[]>([]);
-const openedGrade = ref<string | null>(null);
+const latest = computed(() => grades.value[0]);
+const metrics = computed(() => primaryCriteria.map(criterion => ({
+  id: criterion,
+  label: criterionNames[criterion],
+  score: latest.value?.criteria.find(item => item.id === criterion)?.score ?? 0
+})));
 const nextCursor = ref<string | null>(null);
 const loading = ref(false);
 const historyError = ref('');
-let opened = false;
+let historyRequest = 0;
 
 const formatDate = (date: string) => new Date(date).toLocaleString('zh-TW');
 const taskName = (id: string | null) => id === null ? '整個專題' : props.project.tasks.find(task => task.id === id)?.title || '已移除的任務';
 const memberName = (id: string) => props.project.members.find(member => member.id === id)?.name || '已離開的成員';
 
-function resetSubmission() {
+function gradeLabel(score: number | null) {
+  if (score === null) return '證據不足';
+  if (score >= 85) return '表現優良';
+  if (score >= 70) return '表現良好';
+  return '可以再加強';
+}
+
+watch([taskId, source, shareUrl, transcriptText], () => {
   submissionId.value = null;
   statusMessage.value = '';
   submissionError.value = '';
-  if (source.value === 'link') transcript.value = null;
-}
+}, { flush: 'sync' });
 
-async function readFile(event: Event) {
-  const input = event.target as HTMLInputElement;
-  const file = input.files?.[0];
-  transcript.value = null;
-  submissionId.value = null;
-  statusMessage.value = '';
-  submissionError.value = '';
-  if (!file) return;
-  reading.value = true;
-  statusMessage.value = '正在讀取對話檔…';
-  try {
-    if (!/\.(txt|md|json)$/i.test(file.name) || file.name.length > 200) {
-      throw new Error('請選擇 .txt、.md 或 .json 檔案，檔名上限為 200 字元。');
-    }
-    // UTF-8 needs at most three bytes per UTF-16 code unit, plus an optional BOM.
-    if (file.size > 120_003) throw new Error('對話已超過 40,000 個 JavaScript 字元。');
-    let text: string;
-    try {
-      text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
-    } catch {
-      throw new Error('無法以 UTF-8 讀取檔案。請重新存成 UTF-8 後再選擇。');
-    }
-    if (text.length > 40_000) throw new Error('對話已超過 40,000 個 JavaScript 字元。');
-    if (!text.trim()) throw new Error('對話檔沒有文字。');
-    transcript.value = { fileName: file.name, text };
-    statusMessage.value = '檔案已讀取，可以送出。';
-  } catch (error) {
-    input.value = '';
-    statusMessage.value = '';
-    submissionError.value = (error as Error).message;
-  } finally {
-    reading.value = false;
-  }
-}
-
-function loadOnOpen(event: Event) {
-  if (opened || !(event.target as HTMLDetailsElement).open) return;
-  opened = true;
-  void loadHistory();
-}
+onMounted(() => loadHistory());
+watch(() => uiStore.savedConversationGrade, saved => {
+  if (!props.task && saved?.projectId === props.project.id
+      && !grades.value.some(grade => grade.submissionId === saved.submissionId)) void loadHistory();
+});
 
 async function loadHistory(more = false) {
-  if (loading.value) return;
+  if (more && (loading.value || !nextCursor.value)) return;
+  const request = ++historyRequest;
   loading.value = true;
   historyError.value = '';
-  if (!more) {
-    grades.value = [];
-    nextCursor.value = null;
-  }
   try {
-    const page = await api.getConversationGrades(props.project.id, more ? nextCursor.value : null);
-    const known = new Set(grades.value.map(grade => grade.submissionId));
-    grades.value.push(...page.grades.filter(grade => !known.has(grade.submissionId)));
+    const page = await api.getConversationGrades(props.project.id, more ? nextCursor.value : null, props.task?.id);
+    if (request !== historyRequest) return;
+    const existing = more ? grades.value : [];
+    const known = new Set(existing.map(grade => grade.submissionId));
+    grades.value = [...existing, ...page.grades.filter(grade => !known.has(grade.submissionId))];
     nextCursor.value = page.nextCursor;
   } catch (error) {
-    historyError.value = (error as Error).message || '無法載入評分紀錄。';
+    if (request === historyRequest) historyError.value = (error as Error).message || '無法載入評估紀錄。';
   } finally {
-    loading.value = false;
+    if (request === historyRequest) loading.value = false;
   }
 }
 
 async function submit() {
-  const input = source.value === 'link'
-    ? (shareUrl.value ? { shareUrl: shareUrl.value } : null)
-    : (transcript.value ? { transcript: transcript.value } : null);
-  if (!input || reading.value || submitting.value) return;
+  if (!canSubmit.value) return;
   submitting.value = true;
   submissionError.value = '';
-  statusMessage.value = '正在送出對話…';
+  statusMessage.value = '正在等待 AI 評估…';
   try {
     submissionId.value ||= crypto.randomUUID();
-    const submission: ConversationSubmission = { submissionId: submissionId.value, taskId: taskId.value || null, ...input };
+    const input = source.value === 'link'
+      ? { shareUrl: shareUrl.value }
+      : { transcript: { fileName: 'conversation.txt', text: transcriptText.value } };
+    const submission: ConversationSubmission = {
+      submissionId: submissionId.value, taskId: props.task?.id ?? (taskId.value || null), ...input
+    };
     if (new TextEncoder().encode(JSON.stringify(submission)).length > 256 * 1024) {
-      throw new Error('JSON 請求超過 256 KiB。請縮短對話後再送出。');
+      throw new Error('對話太長，請保留與專題相關的片段再試一次。');
     }
-    await nextTick();
-    const pending = api.submitConversationGrade(props.project.id, submission);
-    statusMessage.value = source.value === 'link' ? '正在讀取公開對話並等待 Gemini 評分…' : '正在等待 Gemini 評分…';
-    const grade = await pending;
-    const existing = grades.value.findIndex(item => item.submissionId === grade.submissionId);
-    if (existing < 0) grades.value.unshift(grade);
-    openedGrade.value = grade.submissionId;
-    statusMessage.value = grade.status === 'insufficient_evidence' ? '證據不足，結果已保存。' : '評分完成，結果已保存。';
-    submissionId.value = null;
-    transcript.value = null;
+    const grade = await api.submitConversationGrade(props.project.id, submission);
     shareUrl.value = '';
-    if (fileInput.value) fileInput.value.value = '';
+    transcriptText.value = '';
+    submissionId.value = null;
+    statusMessage.value = '評估結果已儲存。';
+    grades.value = [grade, ...grades.value.filter(item => item.submissionId !== grade.submissionId)];
+    uiStore.savedConversationGrade = { projectId: grade.projectId, submissionId: grade.submissionId };
+    void loadHistory();
   } catch (error) {
     statusMessage.value = '';
-    submissionError.value = (error as Error).message || '送出評分失敗，請稍後手動重試。';
+    submissionError.value = (error as Error).message || '評估失敗，請再試一次。';
   } finally {
     submitting.value = false;
   }

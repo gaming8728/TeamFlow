@@ -40,8 +40,7 @@
       v-if="authStore.isLoggedIn && route.name !== 'Auth'"
       id="moru-chat-widget"
       :reminders-paused="!!uiStore.activeModal"
-      :class="{ 'chat-widget-above-task': isTaskDetailOpen }"
-      :inert="!!uiStore.activeModal && !isTaskDetailOpen"
+      :inert="!!uiStore.activeModal"
     />
   </div>
 </template>
@@ -75,7 +74,6 @@ const isWorkspacePage = computed(() => ['Dashboard', 'Tasks', 'MyTasks', 'Kanban
 const authStore = useAuthStore();
 const projectStore = useProjectStore();
 const uiStore = useUiStore();
-const isTaskDetailOpen = computed(() => uiStore.activeModal === 'modal-task-detail');
 const showNavigation = computed(() => authStore.isLoggedIn && route.name !== 'Auth');
 
 function removeLeavingView(_view: Element, done: () => void) {

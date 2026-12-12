@@ -1,15 +1,14 @@
 <template>
-  <ModalWrapper name="modal-task-detail" maxWidth="640px" inspector focus-alongside="moru-chat-widget">
+  <ModalWrapper name="modal-task-detail" maxWidth="720px">
     <template #title>
-      <div style="display: flex; align-items: center; gap: 0.5rem; overflow: hidden; min-width: 0;">
+      <div v-if="task" class="task-detail-heading">
+        <p>檢視完整任務</p>
+        <span class="detail-title-text">{{ task.title }}</span>
         <span
-          v-if="task"
           :class="['badge', statusConfig.badgeClass]"
-          style="white-space: nowrap !important; flex-shrink: 0 !important;"
         >
-          {{ statusConfig.label }}
+          {{ task.status === 'todo' ? '待開始' : statusConfig.label }}
         </span>
-        <span class="detail-title-text" v-if="task">{{ task.title }}</span>
       </div>
     </template>
 
@@ -18,7 +17,6 @@
         v-if="task && !projectStore.observation"
         type="button"
         class="btn btn-sm btn-subtle"
-        style="white-space: nowrap; flex-shrink: 0;"
         @click="handleEditTask"
       >
         <AppIcon name="edit" /> 編輯
@@ -46,14 +44,14 @@
       </dl>
 
       <!-- Lifecycle Action Bar -->
-      <div class="task-detail-claim" v-if="task.status === 'backlog' && !task.assigneeId">
+      <div class="task-detail-claim" v-if="!task.assigneeId && task.status === 'backlog'">
         <p><AppIcon name="push_pin" /> 這項工作還沒人認領，要接手嗎？</p>
         <div v-if="!projectStore.observation" class="task-detail-claim-actions">
-          <FormDropdown v-if="projectStore.isLeader">
+          <FormDropdown>
             <select v-model="assignmentSelection" class="form-select" aria-label="請組員幫忙"
-              :disabled="isAssigning || !projectStore.activeProject?.members.length" @change="handleAssignTask">
+              :disabled="isAssigning || !otherMembers.length" @change="handleAskMember">
               <option value="" disabled>請組員幫忙</option>
-              <option v-for="member in projectStore.activeProject?.members || []" :key="member.id" :value="member.id">
+              <option v-for="member in otherMembers" :key="member.id" :value="member.id">
                 {{ member.name }}
               </option>
             </select>
@@ -339,6 +337,11 @@
           aria-labelledby="task-detail-tab-time" tabindex="0">
           <TaskWorklogs :key="task.id" :task="task" />
         </div>
+        <div v-if="!projectStore.observation" v-show="detailTab === 'evidence'" id="task-detail-panel-evidence"
+          role="tabpanel" aria-labelledby="task-detail-tab-evidence" tabindex="0">
+          <ConversationGradePanel v-if="evidenceOpened && projectStore.activeProject" :key="task.id"
+            :project="projectStore.activeProject" :task="task" />
+        </div>
       </section>
     </div>
 
@@ -362,6 +365,7 @@
 import AppIcon from '../common/AppIcon.vue';
 import FormDropdown from '../common/FormDropdown.vue';
 import UserAvatar from '../common/UserAvatar.vue';
+import ConversationGradePanel from '../dashboard/ConversationGradePanel.vue';
 import TaskChecklist from '../tasks/TaskChecklist.vue';
 import TaskWorklogs from '../tasks/TaskWorklogs.vue';
 import { ref, computed, nextTick, watch } from 'vue';
@@ -418,14 +422,24 @@ async function handleClaimTask() {
   await projectStore.moveTask(task.value.id, 'todo');
 }
 
-async function handleAssignTask() {
-  const selectedAssignee = assignmentSelection.value;
-  if (!task.value || !selectedAssignee || isAssigning.value) return;
+async function handleAskMember() {
+  const member = otherMembers.value.find(item => item.id === assignmentSelection.value);
+  if (!task.value || !member || isAssigning.value) return;
+  if (!projectStore.isLeader) {
+    detailTab.value = 'discussion';
+    const prompt = `@${member.name} 可以幫忙看看這項任務嗎？`;
+    commentTextInput.value = [commentTextInput.value.trim(), prompt].filter(Boolean).join('\n');
+    if (!mentionedMemberIds.value.includes(member.id)) mentionedMemberIds.value.push(member.id);
+    assignmentSelection.value = '';
+    await nextTick();
+    commentTextareaRef.value?.focus();
+    return;
+  }
   isAssigning.value = true;
   try {
     await projectStore.saveTask({
       ...task.value,
-      assigneeId: selectedAssignee,
+      assigneeId: member.id,
       status: 'todo',
       expectedAssigneeId: task.value.assigneeId ?? null
     });
@@ -486,24 +500,32 @@ async function handleReviewAction(result: 'approved' | 'rejected') {
 }
 
 // --- Comments & Activity Stream ---
-const detailTabs = [
+const interactionTabs = [
   { id: 'discussion', label: '組員討論' },
-  { id: 'time', label: '時間紀錄（選填）' }
+  { id: 'time', label: '時間紀錄（選填）' },
+  { id: 'evidence', label: 'AI 對話證據' }
 ] as const;
-const detailTab = ref<(typeof detailTabs)[number]['id']>('discussion');
+const detailTabs = computed(() => interactionTabs.filter(tab => !projectStore.observation || tab.id !== 'evidence'));
+const detailTab = ref<(typeof interactionTabs)[number]['id']>('discussion');
+const evidenceOpened = ref(false);
 const showActivity = ref(false);
 watch(() => task.value?.id, () => {
   detailTab.value = 'discussion';
+  evidenceOpened.value = false;
   showActivity.value = false;
+});
+watch(detailTab, tab => {
+  if (tab === 'evidence') evidenceOpened.value = true;
 });
 
 function handleDetailTabKeydown(event: KeyboardEvent) {
   if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
   event.preventDefault();
-  const index = detailTabs.findIndex(tab => tab.id === detailTab.value);
-  const target = event.key === 'Home' ? 0 : event.key === 'End' ? detailTabs.length - 1
-    : (index + (event.key === 'ArrowLeft' ? -1 : 1) + detailTabs.length) % detailTabs.length;
-  detailTab.value = detailTabs[target].id;
+  const tabs = detailTabs.value;
+  const index = tabs.findIndex(tab => tab.id === detailTab.value);
+  const target = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1
+    : (index + (event.key === 'ArrowLeft' ? -1 : 1) + tabs.length) % tabs.length;
+  detailTab.value = tabs[target].id;
   if (event.currentTarget instanceof HTMLElement) {
     event.currentTarget.querySelectorAll('button')[target]?.focus();
   }
@@ -520,6 +542,7 @@ const mentionActiveIndex = ref(0);
 const mentionedMemberIds = ref<string[]>([]);
 
 const projectMembers = computed(() => projectStore.activeProject?.members || []);
+const otherMembers = computed(() => projectMembers.value.filter(member => member.id !== authStore.currentUser?.id));
 
 const mentionCandidates = computed(() => {
   const q = mentionQuery.value.trim().toLowerCase();
@@ -708,6 +731,7 @@ async function handleDeleteTask() {
 }
 
 .detail-title-text {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

@@ -61,6 +61,7 @@ const outlines: Partial<Record<string, string>> = {
   badge: 'M9 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-4M9 3h6v4H9zM10 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0Zm-5 6a3 3 0 0 1 6 0m3-6h4m-4 4h4',
   bar_chart: 'M4 20h16M7 16v-4m5 4V8m5 8V4',
   directions_walk: 'M16 4a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM6 12l3-3 4-1 3 4 3 1m-6-5-2 7 4 3v4m-4-7-2 4-4 3',
+  event: 'M6 4h12a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM8 2v4m8-4v4M4 9h16',
   expand_less: upChevron,
   favorite: 'M20 5a5 5 0 0 0-7 0l-1 1-1-1a5 5 0 0 0-7 7l8 8 8-8a5 5 0 0 0 0-7Z',
   groups: 'M15 6a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM6 9a2 2 0 1 1-4 0 2 2 0 0 1 4 0Zm16 0a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM6 20v-2a6 6 0 0 1 12 0v2H6Zm-5-3v-1a3 3 0 0 1 4-3m18 4v-1a3 3 0 0 0-4-3',

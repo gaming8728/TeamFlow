@@ -391,13 +391,78 @@
 
 .app-main > .project-workspace ~ .view-container { max-width: none; padding-top: 0; }
 .view-container > :is(.my-tasks-container, .members-view-content, .dashboard-content, .dashboard-skeleton) { margin-inline: auto; }
-.my-tasks-container, .members-view-content { max-width: 64rem; }
+.members-view-content { max-width: 64rem; }
 .my-tasks-container {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
   align-items: start;
-  gap: 1rem;
+  gap: clamp(1rem, 2vw, 1.75rem);
+  max-width: 82rem;
 }
+
+.personal-task-column,
+.personal-task-section,
+.personal-task-list { display: grid; gap: 0.875rem; min-width: 0; }
+.personal-task-column { gap: 1.25rem; }
+.personal-task-list, .personal-task-metadata, .personal-review-list { list-style: none; padding: 0; margin: 0; }
+.personal-task-heading, .personal-task-heading h2, .personal-review-heading h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.personal-task-heading { justify-content: space-between; flex-wrap: wrap; }
+.personal-task-heading h2, .personal-review-heading h2 { font-size: 1.125rem; margin: 0; }
+.personal-task-heading > span, .personal-task-context, .personal-task-metadata, .personal-task-empty {
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+}
+.personal-task-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  padding: clamp(0.875rem, 1.4vw, 1.125rem);
+  margin: 0;
+}
+.personal-task-info { flex: 1 1 13rem; min-width: 0; overflow-wrap: anywhere; }
+.personal-task-info h3 { font-size: 1rem; margin: 0.35rem 0; }
+.personal-task-context, .personal-task-metadata, .personal-task-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.375rem 0.75rem;
+}
+.personal-task-metadata li { display: flex; align-items: center; gap: 0.25rem; }
+.personal-task-metadata .app-icon { font-size: 1rem; }
+.personal-task-actions { gap: 0.5rem; margin-inline-start: auto; }
+.personal-task-actions .btn, .personal-review-list .btn { min-height: 40px; white-space: nowrap; }
+.personal-task-empty { margin: 0; }
+.personal-task-empty.card, .personal-review-section { padding: 1rem; margin: 0; }
+.personal-review-heading { display: flex; align-items: center; gap: 0.625rem; }
+.personal-review-heading h2 { font-size: 1rem; }
+.personal-review-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-top: 0.625rem;
+  margin-top: 0.625rem;
+  border-top: 1px solid var(--border-subtle);
+}
+.personal-review-list li > div { display: grid; overflow-wrap: anywhere; }
+.personal-review-list li span { font-size: 0.8125rem; color: var(--text-secondary); }
+
+@media (max-width: 900px) {
+  .my-tasks-container { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 600px) {
+  .personal-task-info { flex-basis: 100%; }
+  .personal-task-actions { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; width: 100%; }
+  .personal-task-actions .btn, .personal-review-list .btn { min-height: 44px; }
+}
+
 .dashboard-content, .dashboard-skeleton { max-width: 72rem; }
 .kanban-wrapper .kanban-board-container { --kanban-column-min-width: 178px; gap: 12px; }
 .kanban-wrapper .kanban-col { min-width: 0; box-shadow: none; }
@@ -576,28 +641,7 @@
 .member-details { margin-top: 16px; }
 .member-details summary { padding-block: 8px; color: var(--teal); cursor: pointer; }
 .member-details[open] summary { margin-bottom: 12px; }
-.personal-task-section { margin: 0; padding: 16px 24px; }
-.personal-task-section h2 { margin-bottom: 12px; font: 600 1.125rem/1.4 var(--font-body); }
-.personal-task-section ul { list-style: none; }
-.personal-task-section li + li { border-top: 1px solid var(--border-subtle); }
-.personal-task-row {
-  display: grid;
-  grid-template-columns: minmax(70px, 100px) minmax(0, 1fr) auto;
-  gap: 12px;
-  align-items: center;
-  width: 100%;
-  padding: 12px 0;
-  border: 0;
-  background: transparent;
-  color: var(--text-main);
-  font-size: 0.875rem;
-  text-align: start;
-  cursor: pointer;
-  overflow-wrap: anywhere;
-}
-.personal-task-row:hover { background: var(--bg-subtle); }
-.personal-task-timing { white-space: nowrap; }
-.personal-task-empty { color: var(--text-muted); font-size: 0.875rem; }
+
 
 .student-form-options {
   padding-inline: 12px;
@@ -871,7 +915,6 @@
 }
 
 @media (max-width: 700px) {
-  .my-tasks-container { grid-template-columns: minmax(0, 1fr); }
   .overview-heading > div:first-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .overview-actions { width: 100%; }
   .overview-actions .btn { flex: 1; min-width: 0; padding-inline: 8px; }
@@ -919,9 +962,6 @@
   .profile-details-grid { gap: 8px; }
   .profile-footer-actions .btn { width: 100%; }
   .member-directory th, .member-directory td { padding-inline: 7px; }
-  .personal-task-section { padding: 12px 16px; }
-  .personal-task-row { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; }
-  .personal-task-code { grid-column: 1 / -1; }
 }
 
 .settings-action-description {

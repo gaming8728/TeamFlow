@@ -151,8 +151,11 @@ class ApiClient {
     });
   }
 
-  getConversationGrades(projectId: string, cursor: string | null = null) {
-    const query = cursor === null ? '' : `?before=${encodeURIComponent(cursor)}`;
+  getConversationGrades(projectId: string, cursor: string | null = null, taskId?: string) {
+    const params = new URLSearchParams();
+    if (cursor !== null) params.set('before', cursor);
+    if (taskId !== undefined) params.set('taskId', taskId);
+    const query = params.size ? `?${params}` : '';
     return this.request<ConversationGradePage>(`/api/projects/${encodeURIComponent(projectId)}/conversation-grades${query}`, {
       cache: 'no-store'
     });
