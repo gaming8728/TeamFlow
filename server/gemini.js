@@ -1,4 +1,5 @@
 const { setTimeout: delay } = require('node:timers/promises');
+const { sameCanvaDesign } = require('./public-slides');
 
 const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
 const retryableStatuses = new Set([500, 502, 503, 504]);
@@ -63,7 +64,7 @@ async function generateJson(prompt, systemInstruction, {
     const result = await response.json();
     const candidate = result.candidates?.[0];
     if (retrievedUrl && !candidate?.urlContextMetadata?.urlMetadata?.some(item =>
-      item.retrievedUrl === retrievedUrl && item.urlRetrievalStatus === 'URL_RETRIEVAL_STATUS_SUCCESS'
+      item?.urlRetrievalStatus === 'URL_RETRIEVAL_STATUS_SUCCESS' && sameCanvaDesign(retrievedUrl, item.retrievedUrl)
     )) {
       throw generationError('無法讀取 Canva 的投影片。請確認連結已公開，或改用簡報 PDF。', 422);
     }

@@ -372,6 +372,7 @@ test('Direct Gemini grading through TeamFlow HTTP routes and libSQL', async t =>
     const googleUrl = 'https://docs.google.com/presentation/d/google_example_id';
     const publishedUrl = 'https://docs.google.com/presentation/d/e/2PACX-demo_example_id';
     let retrieved = true;
+    let providerUrl = canvaUrl;
     let readable = true;
     let slideCalls = 0;
     let slideRequest;
@@ -389,13 +390,19 @@ test('Direct Gemini grading through TeamFlow HTTP routes and libSQL', async t =>
         return new Response('fixture-image', { headers: { 'Content-Type': 'image/png' } });
       }
       if (url.href === 'https://www.canva.com/d/testshort') return Response.redirect(canvaUrl, 302);
+      if (url.href === 'https://canva.link/public-deck') {
+        assert.equal(options.redirect, 'manual');
+        return Response.redirect(canvaUrl + '?utm_source=publishsharelink&mode=preview', 301);
+      }
+      if (url.href === 'https://canva.link/shared-deck') return Response.redirect('https://www.canva.com/d/testshort', 302);
+      if (url.href === 'https://canva.link/redirect-loop') return Response.redirect(url.href, 302);
       if (url.href === 'https://www.canva.com/d/unknownredirect') return Response.redirect('https://untrusted.example/file', 302);
       if (url.hostname !== 'generativelanguage.googleapis.com') return otherFetch(input, options);
       slideCalls++;
       slideRequest = JSON.parse(options.body);
       const urlContextMetadata = slideRequest.tools ? {
         urlMetadata: [{
-          retrievedUrl: canvaUrl,
+          retrievedUrl: providerUrl,
           urlRetrievalStatus: retrieved ? 'URL_RETRIEVAL_STATUS_SUCCESS' : 'URL_RETRIEVAL_STATUS_ERROR'
         }]
       } : undefined;
@@ -429,10 +436,20 @@ test('Direct Gemini grading through TeamFlow HTTP routes and libSQL', async t =>
     assert.deepEqual(slideRequest.tools, [{ urlContext: {} }]);
     assert.equal(JSON.parse(slideRequest.contents[0].parts[0].text).slideUrl, canvaUrl);
     assert.equal((await send('canva', { shareUrl: canvaUrl.replace('/view', '/watch') })).status, 200);
+    assert.equal((await send('canva', { shareUrl: canvaUrl.replace('/view', '/edit') + '?utm_source=share' })).status, 200);
+    assert.equal(JSON.parse(slideRequest.contents[0].parts[0].text).slideUrl, canvaUrl);
+    providerUrl = 'https://canva.com/design/DAExample/view/';
+    assert.equal((await send('canva', { shareUrl: 'https://canva.link/public-deck' })).status, 200);
+    assert.equal(JSON.parse(slideRequest.contents[0].parts[0].text).slideUrl, canvaUrl + '?mode=preview');
+    assert.equal((await send('canva', { shareUrl: 'https://canva.link/shared-deck' })).status, 200);
+    providerUrl = 'https://www.canva.com/design/DAAnother/view';
+    assert.equal((await send('canva', { shareUrl: 'https://canva.link/public-deck' })).status, 422);
+    providerUrl = canvaUrl;
     const calls = slideCalls;
-    for (const url of [googleUrl + '/edit', 'https://www.canva.com.evil.test/design/DAExample/view', canvaUrl.replace('/view', '/edit')]) {
+    for (const url of [googleUrl + '/edit', 'https://www.canva.com.evil.test/design/DAExample/view', 'http://canva.link/public-deck', 'https://canva.link.evil.test/public-deck']) {
       assert.equal((await send('canva', { shareUrl: url })).status, 400);
     }
+    assert.equal((await send('canva', { shareUrl: 'https://canva.link/redirect-loop' })).status, 422);
     assert.equal((await send('canva', { shareUrl: 'https://www.canva.com/d/unknownredirect' })).status, 422);
     assert.equal(slideCalls, calls);
     retrieved = false;

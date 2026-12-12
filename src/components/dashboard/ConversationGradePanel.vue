@@ -40,7 +40,11 @@
         <label v-else-if="!pasteText" class="conversation-field">
           <span>{{ selectedKind.linkLabel }}</span>
           <input v-model.trim="shareUrl" type="url" maxlength="2048" required class="form-input"
-            :placeholder="selectedKind.placeholder" autocomplete="off" />
+            :placeholder="selectedKind.placeholder" autocomplete="off"
+            :aria-describedby="contentType === 'canva' ? `${id}-canva-help` : undefined" />
+          <small v-if="contentType === 'canva'" :id="`${id}-canva-help`">
+            在 Canva 選「分享 → 公開檢視連結」並複製。支援 canva.link 短網址。
+          </small>
         </label>
         <label v-else class="conversation-field">
           <span>與 AI 討論的重點片段</span>
@@ -141,7 +145,7 @@ const criterionNames: Record<ConversationGrade['criteria'][number]['id'], string
 const contentKinds = [
   { id: 'conversation', label: 'AI 對話', linkLabel: 'Gemini 或 ChatGPT 公開分享連結', placeholder: 'https://chatgpt.com/share/…' },
   { id: 'google-slides', label: 'Google 簡報', linkLabel: 'Google 簡報公開檢視連結', placeholder: 'https://docs.google.com/presentation/…' },
-  { id: 'canva', label: 'Canva 簡報', linkLabel: 'Canva 簡報公開分享連結', placeholder: 'https://www.canva.com/design/…' }
+  { id: 'canva', label: 'Canva 簡報', linkLabel: 'Canva 簡報公開分享連結', placeholder: 'https://canva.link/…' }
 ] as const;
 
 const taskId = ref('');

@@ -2,13 +2,18 @@ const MAX_DOCUMENT_BYTES = 12 * 1024 * 1024;
 const MAX_PUBLISHED_SLIDES = 12;
 const SLIDE_ID = '[a-zA-Z0-9_-]{8,160}';
 const GOOGLE_SLIDES_PATH = new RegExp(`^/presentation/(?:u/\\d+/)?d/(e/)?(${SLIDE_ID})(?:/(?:edit|view|present|preview|pub|embed|htmlpresent))?/?$`);
-const CANVA_VIEW_PATH = /^\/(?:design\/[a-zA-Z0-9_-]{6,80}(?:\/[a-zA-Z0-9_-]{6,160})?\/(?:view|watch)|d\/[a-zA-Z0-9_-]{5,160})\/?$/;
+const CANVA_HOSTS = new Set(['www.canva.com', 'canva.com']);
+const CANVA_SHORT_HOSTS = new Set(['canva.link', 'www.canva.link']);
+const CANVA_SHORT_SLUG = /^[a-zA-Z0-9_-]{1,160}$/;
+const CANVA_DESIGN_PATH = /^\/(design\/[a-zA-Z0-9_-]{6,80}(?:\/[a-zA-Z0-9_-]{6,160})?)\/(?:view|watch|edit)\/?$/;
 
 function slideError(status, code, message) {
   return Object.assign(new Error(message), { status, code });
 }
 
 const inaccessible = () => slideError(422, 'slides_unavailable', '無法讀取投影片。請確認連結已開放公開檢視，或改用簡報 PDF。');
+const canvaUnavailable = () => slideError(422, 'slides_unavailable',
+  '無法開啟這個 Canva 分享連結。請在 Canva 建立新的「公開檢視連結」，或改用簡報 PDF。');
 
 function parseSlidesLink(value, contentType) {
   if (typeof value !== 'string' || value.length > 2048) return null;
@@ -26,28 +31,55 @@ function parseSlidesLink(value, contentType) {
     return { root, published: Boolean(published) };
   }
 
-  if (contentType === 'canva' && ['www.canva.com', 'canva.com'].includes(url.hostname) && CANVA_VIEW_PATH.test(url.pathname)) {
-    const path = url.pathname.replace(/\/$/, '').replace(/^(\/design\/.*)\/watch$/, '$1/view');
-    return { url: new URL(path, 'https://www.canva.com') };
+  if (contentType !== 'canva') return null;
+  const path = url.pathname.replace(/\/$/, '');
+  if (CANVA_SHORT_HOSTS.has(url.hostname) && CANVA_SHORT_SLUG.test(path.slice(1))) {
+    return { url: new URL(path, 'https://canva.link'), shortened: true };
+  }
+  if (!CANVA_HOSTS.has(url.hostname)) return null;
+  if (path.startsWith('/d/') && CANVA_SHORT_SLUG.test(path.slice(3))) {
+    return { url: new URL(path, 'https://www.canva.com'), shortened: true };
+  }
+  const design = CANVA_DESIGN_PATH.exec(path)?.[1];
+  if (design) {
+    const viewUrl = new URL(`/${design}/view`, 'https://www.canva.com');
+    if (url.searchParams.get('mode') === 'preview') viewUrl.searchParams.set('mode', 'preview');
+    return { url: viewUrl };
   }
   return null;
 }
 
 async function resolveCanvaLink(link, deadline) {
-  if (!link.url.pathname.startsWith('/d/')) return link.url.href;
+  if (!link.shortened) return link.url.href;
   const signal = downloadSignal(deadline);
+  const visited = new Set();
   try {
-    const response = await fetch(link.url, { signal, redirect: 'manual' });
-    await response.body?.cancel();
-    if (response.ok) return link.url.href;
-    if (response.status >= 300 && response.status < 400 && response.headers.has('location')) {
-      const target = parseSlidesLink(new URL(response.headers.get('location'), link.url).href, 'canva');
-      if (target && target.url.pathname.startsWith('/design/')) return target.url.href;
+    for (let hop = 0; hop < 4 && !visited.has(link.url.href); hop++) {
+      visited.add(link.url.href);
+      const response = await fetch(link.url, { signal, redirect: 'manual' });
+      await response.body?.cancel();
+      if (response.status === 429) {
+        throw slideError(429, 'slides_rate_limited', 'Canva 暫時限制讀取，請稍後再試或改用簡報 PDF。');
+      }
+      const location = response.headers.get('location');
+      if (![301, 302, 303, 307, 308].includes(response.status) || !location) break;
+      const target = parseSlidesLink(new URL(location, link.url).href, 'canva');
+      if (!target) break;
+      if (!target.shortened) return target.url.href;
+      link = target;
     }
-  } catch {
+  } catch (error) {
     if (signal.aborted) throw downloadTimeout();
+    if (error.code === 'slides_rate_limited') throw error;
   }
-  throw inaccessible();
+  throw canvaUnavailable();
+}
+
+function sameCanvaDesign(expected, retrieved) {
+  const requested = parseSlidesLink(expected, 'canva');
+  const actual = parseSlidesLink(retrieved, 'canva');
+  return Boolean(requested && actual && !requested.shortened && !actual.shortened &&
+    requested.url.pathname.split('/')[2] === actual.url.pathname.split('/')[2]);
 }
 
 const downloadTimeout = () => slideError(504, 'slides_timeout', '讀取投影片逾時，請稍後再試。');
@@ -147,4 +179,4 @@ async function readGoogleSlides(link, deadline) {
   }
 }
 
-module.exports = { parseSlidesLink, resolveCanvaLink, readGoogleSlides, pdfAttachment };
+module.exports = { parseSlidesLink, resolveCanvaLink, sameCanvaDesign, readGoogleSlides, pdfAttachment };

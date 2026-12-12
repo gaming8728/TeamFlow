@@ -65,6 +65,14 @@ WHERE email = 'teacher@example.test';
 
 TeamFlow 保存評分、建議及評分所引用的內容片段。提交者及專題組長可查閱。逾時時先查看紀錄，待同一提交的處理期限過後再重試。
 
+#### 如何評分 Canva 簡報
+
+1. 在 Canva 簡報中選「分享 → 公開檢視連結」，建立並複製連結。TeamFlow 接受 `canva.link` 短網址。也可將分享權限設為「知道連結的任何人 → 可檢視」再複製。
+2. 在 TeamFlow 開啟「我的任務 → AI 評分」，選「Canva 簡報」和評分範圍，貼上連結後按「開始 AI 評分」。從「檢視完整任務 → AI 評分」送出時會直接套用目前任務。
+3. 結果會顯示內容與表達清楚（35 分）、資料來源查證（35 分）、與專題任務關聯（30 分），以及 AI 改進建議。
+
+若連結在無痕視窗會要求登入，請先檢查 Canva 分享權限。若無痕視窗能開啟但 TeamFlow 仍無法讀取，可以在 Canva 選「分享 → 下載 → PDF 標準」，再到 TeamFlow 點「改用簡報 PDF」，上傳 2 MB 以內的檔案。
+
 執行 `node --test test/conversation-grades.test.js`，以記憶體 libSQL 和模擬 Gemini 驗證端點。
 
 ### Moru 服務串接

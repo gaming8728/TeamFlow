@@ -421,7 +421,10 @@ async function submitGrade(body, projectId, memberId, deadline, requireMoruLink 
   const slidesLink = isSlides && hasLink ? parseSlidesLink(body.shareUrl, contentType) : null;
   const share = !isSlides && hasLink ? parsePublicShare(body.shareUrl) : null;
   if (hasLink && !slidesLink && !share) {
-    const label = contentType === 'canva' ? 'Canva 簡報' : contentType === 'google-slides' ? 'Google 簡報' : 'Gemini 或 ChatGPT';
+    if (contentType === 'canva') {
+      throw new GradeError(400, 'invalid_share_url', '這個網址不是 Canva 簡報分享連結。請在 Canva 選「分享 → 公開檢視連結」，再複製完整的 HTTPS 網址。');
+    }
+    const label = contentType === 'google-slides' ? 'Google 簡報' : 'Gemini 或 ChatGPT';
     throw new GradeError(400, 'invalid_share_url', `請貼上 ${label}的 HTTPS 公開分享連結。`);
   }
   const uploadedMessages = !isSlides && !hasLink ? readTranscript(body.transcript) : undefined;
