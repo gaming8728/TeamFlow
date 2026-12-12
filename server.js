@@ -2666,10 +2666,11 @@ async function handleRequest(req, res) {
   const filePath = path.join(staticRoot, reqPath);
   const ext = path.extname(filePath).toLowerCase();
   const contentType = MIME_TYPES[ext] || 'application/octet-stream';
+  const isAssetRequest = ext || reqPath === '/assets' || reqPath.startsWith('/assets/');
 
   fs.readFile(filePath, (err, content) => {
     if (err) {
-      if (err.code === 'ENOENT') {
+      if (err.code === 'ENOENT' && !isAssetRequest) {
         // Fallback to index.html for SPA client-side routes
         fs.readFile(path.join(staticRoot, 'index.html'), (spaErr, spaContent) => {
           if (spaErr) {
@@ -2680,6 +2681,9 @@ async function handleRequest(req, res) {
             res.end(spaContent);
           }
         });
+      } else if (err.code === 'ENOENT' || err.code === 'EISDIR') {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('404 Not Found');
       } else {
         res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
         res.end('500 Internal Server Error: ' + err.code);

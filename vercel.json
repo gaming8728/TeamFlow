@@ -16,7 +16,7 @@
       "destination": "/api/[...all].js"
     },
     {
-      "source": "/((?!api/).*)",
+      "source": "/((?!(?:api|assets)(?:/|$)|.*\\.[^/]+/?$).*)",
       "destination": "/index.html"
     }
   ]
