@@ -100,6 +100,7 @@ export interface CanvaHistoryRecord {
   author: string;
   minute: number | null;
   highlights?: { page: number | null; label: string; visual?: true }[];
+  visualScan?: { inspected: number[]; changed: number[]; reachedEnd: boolean };
 }
 
 export interface CanvaHistoryDraft {

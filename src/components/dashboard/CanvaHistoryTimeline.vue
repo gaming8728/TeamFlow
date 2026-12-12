@@ -1,4 +1,14 @@
 <template>
+  <section v-if="pageScans.length" class="canva-history-highlight-summary">
+    <h4>逐頁掃描結果</h4>
+    <p class="conversation-note">已檢查 {{ pageScans.reduce((total, item) => total + item.scan.inspected.length, 0) }} 頁。未確認的頁面不列入已檢查頁數。</p>
+    <details v-for="(item, index) in pageScans" :key="index">
+      <summary>{{ memberLabel(item.author) }} · {{ item.timestamp }} · {{ item.scan.changed.length }} 頁有疑似亮點</summary>
+      <p>已檢查頁次 {{ item.scan.inspected.join('、') || '尚無' }}</p>
+      <p>疑似有亮點 {{ item.scan.changed.join('、') || '尚無' }}</p>
+      <small v-if="!item.scan.reachedEnd" class="conversation-note">這筆版本尚未確認所有投影片。</small>
+    </details>
+  </section>
   <section v-if="hasHighlightScan" class="canva-history-highlight-summary">
     <h4>依編輯者整理的變更亮點</h4>
     <p v-if="recordsWithHighlights" class="conversation-note">{{ recordsWithHighlights }} / {{ records.length }} 筆版本取得亮點。其餘版本尚無可讀的亮點證據。</p>
@@ -41,6 +51,8 @@ const props = defineProps<{
 }>();
 
 const hasHighlightScan = computed(() => props.records.some(record => record.highlights !== undefined));
+const pageScans = computed(() => props.records.flatMap(record => record.visualScan
+  ? [{ author: record.author, timestamp: record.timestamp, scan: record.visualScan }] : []));
 const recordsWithHighlights = computed(() => props.records.filter(record => record.highlights?.length).length);
 const highlightsByAuthor = computed(() => {
   const authors = new Map<string, { page: number | null; label: string; timestamp: string }[]>();

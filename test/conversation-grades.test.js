@@ -140,7 +140,8 @@ test('Direct Gemini grading through TeamFlow HTTP routes and libSQL', async t =>
     const otherEndpoint = '/api/projects/other-project/canva-history';
     const row = { author: 'Canva 編輯者', timestamp: '12月8日 下午11:06', minute: 27_000_000,
       highlights: [{ page: 2, label: '訪談圖表' }, { page: null, label: '頁次不明' },
-        { page: 2, label: '疑似紫色亮點', visual: true }] };
+        { page: 2, label: '疑似紫色亮點', visual: true }],
+      visualScan: { inspected: [1, 2, 3], changed: [2, 3], reachedEnd: true } };
     const previous = { ...row, timestamp: '12月8日 下午11:01', minute: row.minute - 5, highlights: [] };
     const snapshot = {
       version: 1, importId: randomUUID(), designId: 'DAExample', reachedEnd: true,
@@ -152,6 +153,8 @@ test('Direct Gemini grading through TeamFlow HTTP routes and libSQL', async t =>
       ...snapshot, mappings: [{ author: row.author, memberId: 'outside-project' }]
     })).status, 400);
     assert.equal((await call(endpoint, memberId, { ...snapshot, records: [{ ...row, highlights: [{ page: -1, label: '無效' }] }] })).status, 400);
+    assert.equal((await call(endpoint, memberId, { ...snapshot,
+      records: [{ ...row, visualScan: { inspected: [1, 2], changed: [3], reachedEnd: false } }] })).status, 400);
     assert.equal((await call(endpoint, memberId, snapshot)).status, 200);
     assert.equal((await call(endpoint, memberId, snapshot)).status, 200);
     assert.equal((await call(endpoint, peerId, snapshot)).status, 409);

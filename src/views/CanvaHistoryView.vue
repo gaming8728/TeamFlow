@@ -11,7 +11,7 @@
           <ol class="canva-history-instructions">
             <li>把「同步 Canva 版本紀錄」拖到桌面瀏覽器的書籤列。</li>
             <li>在 Canva 開啟設計的「檔案 → 版本紀錄」，點書籤，等清單讀取完成。</li>
-            <li>點「逐筆讀取變更亮點」，讓書籤依序預覽並整理可辨識的改動。</li>
+            <li>點「逐頁掃描變更」，分享目前的 Canva 分頁，再框選整張投影片。掃描時保留下方縮圖列。</li>
             <li>點「送到 TeamFlow 核對」，對應編輯者後再儲存。</li>
           </ol>
           <div class="canva-history-actions">
@@ -116,6 +116,7 @@ function readDraft(input: unknown): CanvaHistoryDraft {
         typeof record.timestamp !== 'string' || !record.timestamp.trim() || record.timestamp.length > 120 ||
         /[\u0000-\u001f]/.test(record.author + record.timestamp) ||
         (record.minute !== null && (!Number.isSafeInteger(record.minute) || Math.abs(record.minute) > 200_000_000)) ||
+        (record.visualScan !== undefined && !validVisualScan(record.visualScan)) ||
         (record.highlights !== undefined && (!Array.isArray(record.highlights) || record.highlights.length > 12 ||
           record.highlights.some(item => !item || typeof item.label !== 'string' || item.label.length > 120 ||
             /[\u0000-\u001f]/.test(item.label) ||
@@ -125,11 +126,20 @@ function readDraft(input: unknown): CanvaHistoryDraft {
   }
   return {
     version: 1, importId: value.importId, designId: value.designId, reachedEnd: value.reachedEnd,
-    records: value.records.map(({ timestamp, author, minute, highlights }) => ({
+    records: value.records.map(({ timestamp, author, minute, highlights, visualScan }) => ({
       timestamp, author, minute,
+      ...(visualScan ? { visualScan: { inspected: visualScan.inspected, changed: visualScan.changed, reachedEnd: visualScan.reachedEnd } } : {}),
       ...(highlights ? { highlights: highlights.map(({ page, label, visual }) => ({ page, label, ...(visual ? { visual } : {}) })) } : {})
     }))
   };
+}
+
+function validVisualScan(value: NonNullable<CanvaHistoryDraft['records'][number]['visualScan']>) {
+  if (!value || typeof value.reachedEnd !== 'boolean' || !Array.isArray(value.inspected) ||
+      !Array.isArray(value.changed) || value.inspected.length > 1000 || value.changed.length > value.inspected.length ||
+      value.inspected.some(page => !Number.isInteger(page) || page < 1 || page > 1000)) return false;
+  const pages = new Set(value.inspected);
+  return value.changed.every(page => pages.has(page));
 }
 
 function setDraft(value: CanvaHistoryDraft) {

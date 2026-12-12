@@ -10,6 +10,8 @@ async function createCanvaVisualReader() {
   const context = canvas.getContext('2d', { willReadFrequently: true });
   let area;
   let previousTime = -1;
+  let probeFrame = -1;
+  let probeResult;
   let result;
   let frames = 0;
   let presentedFrame = 0;
@@ -74,6 +76,21 @@ async function createCanvaVisualReader() {
     area = { ...box, viewportWidth: innerWidth, viewportHeight: innerHeight };
     previousTime = -1;
     result = undefined;
+    probeFrame = -1;
+  }
+
+  function probe() {
+    if (!active()) return null;
+    const frame = frameRequest === undefined ? video.currentTime : presentedFrame;
+    if (probeFrame === frame) return probeResult;
+    probeFrame = frame;
+    const pixels = readPixels(area.x, area.y, area.width, area.height, 96, 54);
+    let fingerprint = 2166136261;
+    for (let index = 0; index < pixels.length; index += 4) {
+      fingerprint = Math.imul(fingerprint ^ ((pixels[index] >> 4) << 8 | (pixels[index + 1] >> 4) << 4 | pixels[index + 2] >> 4), 16777619);
+    }
+    probeResult = { frame, fingerprint };
+    return probeResult;
   }
 
   function read() {
@@ -93,8 +110,8 @@ async function createCanvaVisualReader() {
       const green = pixels[offset + 1];
       const blue = pixels[offset + 2];
       // Canva's lavender fills and violet strokes have blue above red, with both above green.
-      if (blue >= 179 && green >= 32 && green <= 220 && red >= 95 &&
-          blue - red >= 12 && red - green >= 13 && blue - green >= 36) mask[index] = 1;
+      if (blue >= 179 && green >= 32 && green <= 232 && red >= 95 &&
+          blue - red >= 9 && red - green >= 12 && blue - green >= 31) mask[index] = 1;
       if (index % 11 === 0) {
         fingerprint = Math.imul(fingerprint ^ ((red >> 4) << 8 | (green >> 4) << 4 | blue >> 4), 16777619);
       }
@@ -126,8 +143,11 @@ async function createCanvaVisualReader() {
       }
       const regionWidth = right - left + 1;
       const regionHeight = bottom - top + 1;
-      if (regionWidth < 9 || regionHeight < 5 || size < 38 || size / (regionWidth * regionHeight) < 0.19 ||
-          regionWidth * regionHeight > width * height * 0.82) continue;
+      const density = size / (regionWidth * regionHeight);
+      const outline = regionWidth >= 14 && regionHeight >= 9 &&
+        size >= (regionWidth + regionHeight) * 1.25 && density >= 0.035;
+      if (regionWidth < 7 || regionHeight < 4 || size < 27 ||
+          (density < 0.19 && !outline) || regionWidth * regionHeight > width * height * 0.96) continue;
       regions.push({ size, left: Math.round(left * 100 / width), top: Math.round(top * 100 / height),
         width: Math.round(regionWidth * 100 / width), height: Math.round(regionHeight * 100 / height) });
     }
@@ -138,5 +158,5 @@ async function createCanvaVisualReader() {
 
   const active = () => Boolean(area && track.readyState === 'live' && video.videoWidth &&
     area.viewportWidth === innerWidth && area.viewportHeight === innerHeight);
-  return { setArea, read, stop, active, track };
+  return { setArea, probe, read, stop, active, track };
 }

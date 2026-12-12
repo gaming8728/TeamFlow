@@ -15,6 +15,18 @@ const RECENT_LIMIT = 8;
 const MAX_SCREENSHOT_BYTES = 120 * 1024;
 const MAX_COMPARISONS = 8;
 
+function readVisualScan(value) {
+  if (value === undefined) return undefined;
+  if (!value || typeof value.reachedEnd !== 'boolean' || !Array.isArray(value.inspected) ||
+      !Array.isArray(value.changed) || value.inspected.length > 1000 || value.changed.length > value.inspected.length ||
+      value.inspected.some(page => !Number.isInteger(page) || page < 1 || page > 1000)) throw invalidImport();
+  const inspected = new Set(value.inspected);
+  if (value.changed.some(page => !inspected.has(page))) throw invalidImport();
+  const pages = [...inspected].sort((a, b) => a - b);
+  return { inspected: pages, changed: [...new Set(value.changed)].sort((a, b) => a - b),
+    reachedEnd: value.reachedEnd && pages.length > 0 && pages.every((page, index) => page === index + 1) };
+}
+
 function field(value, limit) {
   if (typeof value !== 'string' || value.length > limit || /[\u0000-\u001f]/.test(value)) throw invalidImport();
   return value.trim();
@@ -64,7 +76,8 @@ function readSnapshot(body) {
         unique.add(id);
       }
     }
-    records.push({ timestamp, author, minute, ...(highlights ? { highlights } : {}) });
+    const visualScan = readVisualScan(row.visualScan);
+    records.push({ timestamp, author, minute, ...(highlights ? { highlights } : {}), ...(visualScan ? { visualScan } : {}) });
   }
   const authors = new Set(records.map(record => record.author));
   const mappings = new Map();
