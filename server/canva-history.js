@@ -51,6 +51,7 @@ function readScreenshot(value) {
 
 function readSnapshot(body) {
   if (!body || body.version !== 1 || typeof body.importId !== 'string' || !IMPORT_ID.test(body.importId) ||
+      (body.collectorRevision !== undefined && (!Number.isSafeInteger(body.collectorRevision) || body.collectorRevision < 1)) ||
       typeof body.designId !== 'string' || !DESIGN_ID.test(body.designId) ||
       typeof body.reachedEnd !== 'boolean' || !Array.isArray(body.records) ||
       !body.records.length || body.records.length > 1000 || !Array.isArray(body.mappings) ||
@@ -129,6 +130,7 @@ function readSnapshot(body) {
   }
   return {
     version: 1, importId: body.importId, designId: body.designId, reachedEnd: body.reachedEnd, records,
+    ...(body.collectorRevision ? { collectorRevision: body.collectorRevision } : {}),
     mappings: Array.from(mappings, ([author, memberId]) => ({ author, memberId }))
   };
 }

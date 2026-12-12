@@ -33,6 +33,7 @@
           <h3>{{ editingMappings ? '補填這批紀錄的組員對應' : '核對這批紀錄' }}</h3>
           <p>Canva 設計 {{ draft.designId }} · {{ draft.records.length }} 筆{{ draft.reachedEnd ? '' : ' · 未讀到清單末尾' }}</p>
           <p class="conversation-note">版本時間、編輯者與已取得的亮點會分享給此專題組員，可用於 Canva 簡報評分。</p>
+          <p v-if="jointVersionCount" class="conversation-note">已辨識 {{ jointVersionCount }} 筆多人共編版本。各編輯者可依姓名分別對應。</p>
           <div v-if="authors.length && !editingMappings" class="canva-history-mappings">
             <label v-for="author in authors" :key="author" class="conversation-field">
               <span>{{ author }}</span>
@@ -43,7 +44,10 @@
             </label>
           </div>
           <template v-if="unknownVersions.length">
-            <h4>逐筆對應未辨識編輯者</h4>
+            <h4>逐筆對應未辨識編輯者（{{ unknownVersions.length }} 筆）</h4>
+            <p v-if="(draft.collectorRevision ?? 0) < 2" class="conversation-note">
+              這批紀錄使用較舊的書籤。若 Canva 有顯示編輯者姓名，請換成上方的新書籤後重新同步。
+            </p>
             <p class="conversation-note">依 Canva 的版本時間和頁次確認是誰編輯。每筆可選不同組員。下次評分會採用儲存後的對應。</p>
             <div class="canva-history-mappings">
               <label v-for="{ record, index } in unknownVersions" :key="index" class="conversation-field">
@@ -124,6 +128,7 @@ let projectRequest = 0;
 let historyRequest = 0;
 let acknowledgedId: string | null = null;
 const authors = computed(() => Array.from(new Set(draft.value?.records.flatMap(record => record.authors || [record.author]).filter(Boolean))));
+const jointVersionCount = computed(() => draft.value?.records.filter(record => record.authors?.length).length ?? 0);
 const selectedMappings = computed(() => authors.value
   .filter(author => mapping.value[author]).map(author => ({ author, memberId: mapping.value[author] })));
 const unknownVersions = computed(() => draft.value?.records.flatMap((record, index) => record.author.trim() || record.authors?.length ? [] : [{ record, index }]) ?? []);
@@ -153,6 +158,7 @@ const bookmarklet = computed(() => {
 function readDraft(input: unknown): CanvaHistoryDraft {
   const value = input as Partial<CanvaHistoryDraft> | null;
   if (!value || value.version !== 1 || typeof value.importId !== 'string' ||
+      (value.collectorRevision !== undefined && (!Number.isSafeInteger(value.collectorRevision) || value.collectorRevision < 1)) ||
       !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value.importId) ||
       typeof value.designId !== 'string' || !/^[A-Za-z0-9_-]{6,80}$/.test(value.designId) ||
       typeof value.reachedEnd !== 'boolean' || !Array.isArray(value.records) || value.records.length < 1 ||
@@ -190,6 +196,7 @@ function readDraft(input: unknown): CanvaHistoryDraft {
   }
   return {
     version: 1, importId: value.importId, designId: value.designId, reachedEnd: value.reachedEnd,
+    ...(value.collectorRevision ? { collectorRevision: value.collectorRevision } : {}),
     records: value.records.map(({ timestamp, author, authors, minute, highlights, visualScan, changedPreview, changedPages }) => ({
       timestamp, author, minute, ...(authors ? { authors: authors.map(name => name.trim()) } : {}),
       ...(changedPages ? { changedPages: changedPages.map(({ page, regions }) => ({ page,

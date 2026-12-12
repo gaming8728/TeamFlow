@@ -78,27 +78,31 @@ function syncCanvaHistory(importPage) {
     return Math.floor(Date.UTC(Number(year || 2000), Number(month) - 1, Number(day), hour, Number(minutes)) / 60_000);
   }
 
-  const avatarSelector = 'img,[role="img"],[data-testid*="avatar" i],[aria-label$="的頭像"],[aria-label$=" avatar" i]';
-  const authorAction = /^(?:現在|版本紀錄|版本記錄|version history|命名版本|重新命名|更多(?:選項|操作)?|還原(?:此版本)?|建立副本|more(?: options)?|restore(?: this version)?|named version|rename(?: version)?|make a copy)$/i;
+  const avatarSelector = 'img,[role="img"],[data-avatar],[data-testid*="avatar" i],[aria-label$="的頭像"],[aria-label$=" avatar" i]';
+  const authorAction = /^(?:現在|版本紀錄|版本記錄|version history|命名版本|重新命名|選項|更多(?:選項|操作)?|還原(?:此版本)?|建立副本|more(?: options| actions)?|restore(?: this version)?|named version|rename(?: version)?|make a copy)$/i;
 
   function authorName(value) {
     const name = normalize(value).replace(/(?:的頭像|['’]s avatar)$/i, '').trim();
     return name.length >= 2 && name.length <= 160 && /\p{L}/u.test(name) &&
       !datePattern.test(name) && !currentLabel.test(name) && !authorAction.test(name) &&
-      !/^(?:頭像|avatar|user|使用者|Canva)$/i.test(name) ? name : '';
+      !/^(?:頭像|(?:(?:account|profile|member|user)\s+)?avatar|user|使用者|Canva)$/i.test(name) ? name : '';
   }
 
   function readAuthors(row, rawTimestamp) {
     const explicit = new Set([row, ...row.querySelectorAll('[data-author]')]
       .filter(visible).map(node => authorName(node.getAttribute('data-author'))).filter(Boolean));
 
-    const avatars = [...row.querySelectorAll(avatarSelector)].filter(visible);
+    // Canva avatar graphics may be hidden from assistive technology while still drawn next to a name.
+    const avatars = [...row.querySelectorAll(avatarSelector)].filter(node => node.getClientRects().length &&
+      getComputedStyle(node).visibility !== 'hidden' && !node.closest('[inert]'));
     const names = new Set();
     for (const avatar of avatars) {
       for (let node = avatar; node && node !== row; node = node.parentElement) {
-        const sibling = node.nextElementSibling;
-        if (!sibling || !visible(sibling) || sibling.matches('button,[role="button"],[aria-haspopup]') ||
-            sibling.matches(avatarSelector) || sibling.querySelector(avatarSelector)) continue;
+        let sibling = node.nextSibling;
+        while (sibling?.nodeType === Node.TEXT_NODE && !normalize(sibling.textContent)) sibling = sibling.nextSibling;
+        if (!sibling) continue;
+        if (sibling instanceof Element && (!visible(sibling) || sibling.matches('[aria-haspopup],'+avatarSelector) ||
+            sibling.querySelector(avatarSelector))) continue;
         const name = authorName(sibling.innerText || sibling.textContent);
         if (name) {
           names.add(name);
@@ -106,7 +110,7 @@ function syncCanvaHistory(importPage) {
         }
       }
     }
-    if (names.size) return [...names];
+    if (names.size >= explicit.size && names.size) return [...names];
     if (explicit.size) return [...explicit];
 
     const labels = new Set(textOf(row).replace(rawTimestamp, '').split(/[\n·]/)
@@ -117,6 +121,20 @@ function syncCanvaHistory(importPage) {
     if (labels.size === 1 || (labels.size > 1 && labels.size <= avatars.length)) return [...labels];
     if (matchingLabels.length) return matchingLabels;
     return !labels.size ? [...avatarNames] : [];
+  }
+
+  function readRowAuthors(row, scope, timestamp) {
+    let authors = readAuthors(row, timestamp);
+    // Some rows put the author list beside the dated button, inside a plain wrapper.
+    for (let parent = row.parentElement, depth = 0; parent && parent !== scope && depth < 3; parent = parent.parentElement, depth++) {
+      const text = textOf(parent);
+      const dates = [...text.matchAll(new RegExp(datePattern.source, 'gi'))];
+      const hasCurrent = /目前(?:的)?版本|現在的版本|current version/i.test(text);
+      if (timestamp === '目前版本' ? dates.length : dates.length !== 1 || hasCurrent) break;
+      const surrounding = readAuthors(parent, timestamp);
+      if (surrounding.length > authors.length && authors.every(author => surrounding.includes(author))) authors = surrounding;
+    }
+    return authors.slice(0, 50);
   }
 
   function collect(scope) {
@@ -132,7 +150,7 @@ function syncCanvaHistory(importPage) {
       const timestamp = current ? '目前版本' : normalize(textOf(time || row).match(datePattern)?.[0] || rowText.match(datePattern)?.[0]);
       if (!timestamp || timestamp.length > 120) continue;
       const rawTimestamp = current ? currentHeading?.textContent || rowText.split('\n')[0] : rowText.match(datePattern)?.[0] || timestamp;
-      const authors = readAuthors(row, rawTimestamp).slice(0, 50);
+      const authors = readRowAuthors(row, scope, current ? timestamp : rawTimestamp);
       candidates.set(row, { timestamp, author: authors.length === 1 ? authors[0] : '',
         ...(authors.length > 1 ? { authors } : {}),
         minute: current ? null : toMinute(timestamp, time?.getAttribute('datetime')) });
@@ -146,6 +164,12 @@ function syncCanvaHistory(importPage) {
   }
 
   const recordKey = record => JSON.stringify([record.timestamp, record.authors ? [...record.authors].sort() : record.author, record.minute]);
+  const recordAuthors = record => record.authors || (record.author ? [record.author] : []);
+  function authorsMatchOrIncomplete(first, second) {
+    const a = recordAuthors(first);
+    const b = recordAuthors(second);
+    return a.every(name => b.includes(name)) || b.every(name => a.includes(name));
+  }
 
   const pageSelector = '[data-page-number],[data-slide-number],[data-page-index],[data-slide-index],[aria-posinset],[aria-label],[aria-labelledby],[title],[alt]';
   const pageInLabel = /^(?:第\s*(\d+)\s*[頁页張张]|(?:投影片|頁面|slide|page)\s*#?\s*(\d+))(?:$|\s+(?:of|共)\s*\d+)/i;
@@ -257,14 +281,21 @@ function syncCanvaHistory(importPage) {
   }
 
   function markedThumbnails(root, versionList) {
-    const thumbnails = [...root.querySelectorAll(thumbnailSelector)].filter(node =>
-      !versionList.contains(node) && !panel.contains(node) && node.offsetWidth >= 38 &&
-      node.offsetHeight >= 20 && visible(node) && pageNumber(node));
     const pages = new Map();
+    const mounted = new Map();
+    const checkedStripParents = new Set();
+    const cards = new Map();
     let strip;
-    for (const thumbnail of thumbnails) {
+    for (const thumbnail of root.querySelectorAll(thumbnailSelector)) {
+      if (versionList.contains(thumbnail) || panel.contains(thumbnail) ||
+          thumbnail.offsetWidth < 38 || thumbnail.offsetHeight < 20 || !visible(thumbnail)) continue;
+      const page = pageNumber(thumbnail);
+      if (!page) continue;
+      mounted.set(page, thumbnail);
       if (!strip) {
         for (let parent = thumbnail.parentElement; parent && parent !== root; parent = parent.parentElement) {
+          if (checkedStripParents.has(parent)) break;
+          checkedStripParents.add(parent);
           if (parent.scrollWidth > parent.clientWidth + 3 && /auto|scroll|overlay/.test(getComputedStyle(parent).overflowX)) {
             strip = parent;
             break;
@@ -273,7 +304,8 @@ function syncCanvaHistory(importPage) {
       }
       const thumb = thumbnail.getBoundingClientRect();
       const parent = thumbnail.parentElement;
-      const card = parent?.querySelectorAll(thumbnailSelector).length === 1 ? parent : thumbnail;
+      if (!cards.has(parent)) cards.set(parent, parent?.querySelectorAll(thumbnailSelector).length === 1);
+      const card = cards.get(parent) ? parent : thumbnail;
       const hasMarker = [...card.querySelectorAll('svg,[data-icon],[data-testid],[aria-label],[title]')].some(node => {
         const rect = node.getBoundingClientRect();
         if (!rect.width || !rect.height || rect.width > 36 || rect.height > 36 ||
@@ -296,9 +328,8 @@ function syncCanvaHistory(importPage) {
         const fill = circle && color(getComputedStyle(circle).fill);
         return Boolean(fill && (fill[3] ?? 1) >= 0.8 && Math.min(...fill.slice(0, 3)) >= 225 && diagonalPen(node));
       });
-      if (hasMarker) pages.set(pageNumber(thumbnail), { node: thumbnail, scrollLeft: strip?.scrollLeft });
+      if (hasMarker) pages.set(page, { node: thumbnail, scrollLeft: strip?.scrollLeft });
     }
-    const mounted = new Map(thumbnails.map(node => [pageNumber(node), node]));
     const last = mounted.get(mounted.size);
     const allMounted = strip && last && [...mounted.keys()].every(page => page <= mounted.size) &&
       strip.scrollWidth - (last.getBoundingClientRect().right - strip.getBoundingClientRect().left + strip.scrollLeft) < last.offsetWidth;
@@ -472,6 +503,23 @@ function syncCanvaHistory(importPage) {
     }
     const strip = marked.strip;
     const original = strip?.scrollLeft;
+    const results = new Map();
+    const pending = new Map();
+
+    async function readMounted(thumbnails) {
+      for (const [page, entry] of [...thumbnails].sort(([a], [b]) => a - b)) {
+        if (interrupted()) break;
+        if (results.has(page)) continue;
+        pending.set(page, entry);
+        if (page === preview.page) {
+          results.set(page, { page });
+        } else if (entry.node.isConnected && pageNumber(entry.node) === page) {
+          const result = await readChangedPreview(scope, entry.node, versionList, previewReader, interrupted, page);
+          results.set(page, { page, ...(result?.regions.length ? { regions: result.regions } : {}) });
+        }
+      }
+    }
+
     try {
       if (strip && !marked.allMounted) {
         const end = strip.scrollWidth - strip.clientWidth;
@@ -481,30 +529,24 @@ function syncCanvaHistory(importPage) {
             strip.scrollLeft = left;
             await nextFrame();
           }
-          for (const [page, entry] of previewReader.marked().pages) {
-            if (!marked.pages.has(page) || !marked.pages.get(page).node.isConnected) marked.pages.set(page, entry);
-          }
+          // Read mounted marked pages before the virtual strip recycles their controls.
+          await readMounted(previewReader.marked().pages);
           if (left === end) break;
         }
+      } else {
+        await readMounted(marked.pages);
       }
-      const pages = [];
-      for (const [page, entry] of [...marked.pages].sort(([a], [b]) => a - b)) {
-        if (interrupted()) break;
-        if (page === preview.page) {
-          pages.push({ page });
-          continue;
-        }
-        let thumbnail = entry.node;
-        if (strip && entry.scrollLeft !== undefined && strip.scrollLeft !== entry.scrollLeft) {
+      for (const [page, entry] of pending) {
+        if (results.has(page)) continue;
+        if (strip && entry.scrollLeft !== undefined && !interrupted()) {
           strip.scrollLeft = entry.scrollLeft;
           await nextFrame();
-          thumbnail = previewReader.marked().pages.get(page)?.node;
+          const mounted = previewReader.marked().pages.get(page);
+          if (mounted) await readMounted([[page, mounted]]);
         }
-        const result = thumbnail?.isConnected && pageNumber(thumbnail) === page
-          ? await readChangedPreview(scope, thumbnail, versionList, previewReader, interrupted, page) : null;
-        pages.push({ page, ...(result?.regions.length ? { regions: result.regions } : {}) });
+        if (!results.has(page)) results.set(page, { page });
       }
-      return pages;
+      return [...results.values()].sort((a, b) => a.page - b.page);
     } finally {
       if (strip) strip.scrollLeft = original;
     }
@@ -582,6 +624,7 @@ function syncCanvaHistory(importPage) {
     const positions = scroller && versionPositions.get(scroller);
     const original = scroller?.scrollTop;
     const records = new Map(prior?.records.map(record => [recordKey(record), record]));
+    const positionsByTime = new Map();
     let checkedVersions = prior?.records.filter(record => record.changedPreview).length || 0;
     let changedVersions = prior?.records.filter(record => record.changedPreview?.hasHighlight || record.changedPages?.length).length || 0;
     const pending = prior?.records.filter(record => !record.changedPreview).reverse() || [];
@@ -595,17 +638,37 @@ function syncCanvaHistory(importPage) {
     const versionList = scroller || scope;
     const interrupted = () => closed || finish;
     const previewReader = includeHighlights ? createPreviewReader(scope, versionList) : null;
+    function updateAuthors(saved, observed) {
+      if (recordAuthors(observed).length <= recordAuthors(saved).length || !authorsMatchOrIncomplete(saved, observed)) return;
+      const oldBytes = encoder.encode(JSON.stringify(saved)).length;
+      const oldPosition = positions?.get(recordKey(saved));
+      saved.author = observed.author;
+      if (observed.authors) saved.authors = observed.authors;
+      if (oldPosition !== undefined) positions.set(recordKey(saved), oldPosition);
+      payloadBytes += encoder.encode(JSON.stringify(saved)).length - oldBytes;
+    }
     const capture = async () => {
       const rows = collect(versionList);
       if (!includeHighlights) {
-        const scrollTop = scroller?.scrollTop;
-        for (const [, record] of rows) {
+        const scrollTop = scroller?.scrollTop ?? 0;
+        const listTop = versionList.getBoundingClientRect().top;
+        for (const [row, record] of rows) {
           const key = recordKey(record);
+          const time = JSON.stringify([record.timestamp, record.minute]);
+          const top = row.getBoundingClientRect().top - listTop + scrollTop;
+          const slots = positionsByTime.get(time) || [];
+          const seen = slots.find(item => Math.abs(item.top - top) <= 3 && authorsMatchOrIncomplete(item.record, record));
+          if (seen) {
+            updateAuthors(seen.record, record);
+            continue;
+          }
           if (records.has(key)) continue;
           const bytes = encoder.encode(JSON.stringify(record)).length + 1;
           if (records.size >= 1000 || payloadBytes + bytes >= 210 * 1024) break;
           records.set(key, record);
           positions?.set(key, scrollTop);
+          slots.push({ top, record });
+          positionsByTime.set(time, slots);
           payloadBytes += bytes;
         }
         status.textContent = `正在整理版本清單，已辨識 ${records.size} 筆…`;
@@ -617,7 +680,8 @@ function syncCanvaHistory(importPage) {
       let byKey = new Map(rows.map(entry => [recordKey(entry[1]), entry]));
       let listChanged = false;
       const observer = new MutationObserver(() => { listChanged = true; });
-      observer.observe(versionList, { childList: true, characterData: true, subtree: true });
+      observer.observe(versionList, { childList: true, characterData: true, subtree: true, attributes: true,
+        attributeFilter: ['aria-label', 'alt', 'title', 'data-author'] });
       try {
         while (next < pending.length && !interrupted()) {
           if (listChanged) {
@@ -630,22 +694,24 @@ function syncCanvaHistory(importPage) {
           if (!entry && timeCounts.get(saved.timestamp) === 1) {
             const sameTime = mountedRows.filter(([, record]) => record.timestamp === saved.timestamp);
             const liveRecord = sameTime[0]?.[1];
-            if (sameTime.length === 1 && ((!saved.author && !saved.authors) || (!liveRecord.author && !liveRecord.authors))) entry = sameTime[0];
+            if (sameTime.length === 1 && saved.minute === liveRecord.minute && authorsMatchOrIncomplete(saved, liveRecord)) entry = sameTime[0];
           }
           const [row, liveRecord] = entry || [];
           if (!row?.isConnected) break;
-          if (!saved.author && !saved.authors) {
-            const oldBytes = encoder.encode(JSON.stringify(saved)).length;
-            saved.author = liveRecord.author;
-            if (liveRecord.authors) saved.authors = liveRecord.authors;
-            payloadBytes += encoder.encode(JSON.stringify(saved)).length - oldBytes;
-          }
+          updateAuthors(saved, liveRecord);
           next++;
           status.textContent = `正在讀取 ${saved.timestamp} 的差異頁。已確認 ${checkedVersions} / ${records.size} 筆版本。`;
           const started = performance.now();
           let preview = await readChangedPreview(scope, row, versionList, previewReader, interrupted);
           const action = previewAction(scope, row);
           if (!preview && (!action || !versionIsSelected(action, versionList) || interrupted())) continue;
+          if (listChanged && timeCounts.get(saved.timestamp) === 1) {
+            mountedRows = collect(versionList);
+            byKey = new Map(mountedRows.map(entry => [recordKey(entry[1]), entry]));
+            listChanged = false;
+            const matches = mountedRows.filter(([, record]) => record.timestamp === saved.timestamp && record.minute === saved.minute);
+            if (matches.length === 1) updateAuthors(saved, matches[0][1]);
+          }
           const changedPages = await readMarkedPreviews(scope, versionList, previewReader, preview || {}, interrupted, Boolean(saved.authors), started);
           if (!preview && !changedPages.length) continue;
           preview ||= { page: null, hasHighlight: false, regions: [] };
@@ -718,7 +784,7 @@ function syncCanvaHistory(importPage) {
       return;
     }
     const snapshot = {
-      version: 1, importId: crypto.randomUUID(), designId: design[1],
+      version: 1, collectorRevision: 2, importId: crypto.randomUUID(), designId: design[1],
       reachedEnd: prior ? prior.reachedEnd : reachedEnd, records: Array.from(records.values())
     };
     status.textContent = `讀到 ${records.size} 筆版本。${snapshot.reachedEnd ? '' : '清單尚未讀到末尾。'}`;

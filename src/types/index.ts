@@ -121,6 +121,7 @@ export interface CanvaMarkedPage {
 
 export interface CanvaHistoryDraft {
   version: 1;
+  collectorRevision?: number;
   importId: string;
   designId: string;
   reachedEnd: boolean;
