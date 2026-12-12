@@ -74,6 +74,7 @@ import { api } from '../api';
 import AppIcon from '../components/common/AppIcon.vue';
 import CanvaHistoryTimeline from '../components/dashboard/CanvaHistoryTimeline.vue';
 import collector from '../utils/canva-history-bookmarklet.js?raw';
+import visualReader from '../utils/canva-visual-highlights.js?raw';
 import type { CanvaHistoryDraft, Project, SavedCanvaHistory } from '../types';
 
 defineOptions({ name: 'CanvaHistoryView' });
@@ -101,7 +102,7 @@ const selectedMappings = computed(() => authors.value
 const bookmarklet = computed(() => {
   const path = router.resolve({ name: 'CanvaHistory', params: { projectId: projectId.value } }).href;
   const destination = new URL(path, window.location.origin);
-  return 'javascript:' + encodeURIComponent(`void (${collector.trim()})(${JSON.stringify(destination.href)});`);
+  return 'javascript:' + encodeURIComponent(`void (${collector.trim()})(${JSON.stringify(destination.href)}, ${visualReader.trim()});`);
 });
 
 function readDraft(input: unknown): CanvaHistoryDraft {
@@ -118,13 +119,15 @@ function readDraft(input: unknown): CanvaHistoryDraft {
         (record.highlights !== undefined && (!Array.isArray(record.highlights) || record.highlights.length > 12 ||
           record.highlights.some(item => !item || typeof item.label !== 'string' || item.label.length > 120 ||
             /[\u0000-\u001f]/.test(item.label) ||
+            (item.visual !== undefined && item.visual !== true) ||
             (item.page === null ? !item.label.trim() : !Number.isInteger(item.page) || item.page < 1 || item.page > 1000)))))) {
     throw new Error('無法讀取版本紀錄，請重新使用 Canva 同步書籤。');
   }
   return {
     version: 1, importId: value.importId, designId: value.designId, reachedEnd: value.reachedEnd,
     records: value.records.map(({ timestamp, author, minute, highlights }) => ({
-      timestamp, author, minute, ...(highlights ? { highlights: highlights.map(({ page, label }) => ({ page, label })) } : {})
+      timestamp, author, minute,
+      ...(highlights ? { highlights: highlights.map(({ page, label, visual }) => ({ page, label, ...(visual ? { visual } : {}) })) } : {})
     }))
   };
 }

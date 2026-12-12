@@ -139,7 +139,8 @@ test('Direct Gemini grading through TeamFlow HTTP routes and libSQL', async t =>
     const endpoint = '/api/projects/' + projectId + '/canva-history';
     const otherEndpoint = '/api/projects/other-project/canva-history';
     const row = { author: 'Canva 編輯者', timestamp: '12月8日 下午11:06', minute: 27_000_000,
-      highlights: [{ page: 2, label: '訪談圖表' }, { page: null, label: '頁次不明' }] };
+      highlights: [{ page: 2, label: '訪談圖表' }, { page: null, label: '頁次不明' },
+        { page: 2, label: '疑似紫色亮點', visual: true }] };
     const previous = { ...row, timestamp: '12月8日 下午11:01', minute: row.minute - 5, highlights: [] };
     const snapshot = {
       version: 1, importId: randomUUID(), designId: 'DAExample', reachedEnd: true,

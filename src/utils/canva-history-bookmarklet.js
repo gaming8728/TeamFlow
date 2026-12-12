@@ -1,4 +1,4 @@
-function syncCanvaHistory(importPage) {
+function syncCanvaHistory(importPage, createVisualReader) {
   const design = /^\/design\/([\w-]{6,80})\//.exec(location.pathname);
   if (!['https://www.canva.com', 'https://canva.com'].includes(location.origin) || !design) {
     alert('請在 Canva 開啟設計與「版本紀錄」，再點擊書籤。');
@@ -12,8 +12,12 @@ function syncCanvaHistory(importPage) {
   const markerAttributes = ['data-change-highlight', 'data-highlighted-change', 'data-version-change', 'data-change-type'];
   const changeMarkers = markerAttributes.map(attribute => `[${attribute}]`).join(',') + ',[aria-label],[title],svg title';
   const changeLabel = /^(?:(?:changed|edited|added|removed|modified) (?:object|element|text|image|page|slide)|change highlight|修改物件|修改的物件|(?:已)?(?:新增|移除|刪除|修改|變更)的?(?:物件|元素|文字|圖片|頁面)|變更亮點)(?:$|[:：，,\s])/i;
-  const toggleLabel = /^(?:highlight changes|show changes|顯示變更(?:亮點)?|亮點變更|變更亮點|修改物件亮點|醒目提示變更|突出顯示變更)$/i;
+  const toggleLabel = /^(?:highlight changes|show changes|(?:影片|投影片)?亮點變更|顯示變更(?:亮點)?|變更亮點|修改物件亮點|醒目提示變更|突出顯示變更)$/i;
   const delay = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
+  const nextPaint = () => new Promise(resolve => {
+    const timeout = setTimeout(resolve, 120);
+    requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(timeout); resolve(); }));
+  });
   const normalize = value => (value || '').replace(/\s+/g, ' ').trim();
   const visible = element => Boolean(element?.getClientRects().length)
     && getComputedStyle(element).visibility !== 'hidden' && !element.closest('[aria-hidden="true"]');
@@ -172,14 +176,20 @@ function syncCanvaHistory(importPage) {
     return true;
   }
 
-  async function readVersion(scope, row, interrupted, versionList) {
+  function previewAction(scope, row) {
     const action = row.matches('button,[role="option"],[role="button"]') ? row
       : [...row.querySelectorAll('button,[role="button"],[role="option"]')].find(control =>
         datePattern.test(control.getAttribute('aria-label') || textOf(control)));
     if (!(action instanceof HTMLElement) || !action.isConnected || !scope.contains(action) ||
         action.matches('[disabled],[aria-disabled="true"],[aria-haspopup],button[type="submit"]') ||
         (action instanceof HTMLButtonElement && action.form && action.type === 'submit') ||
-        /restore|恢復|還原|復原|make a copy|建立副本/i.test(action.getAttribute('aria-label') || action.getAttribute('title') || '')) return [];
+        /restore|恢復|還原|復原|make a copy|建立副本/i.test(action.getAttribute('aria-label') || action.getAttribute('title') || '')) return null;
+    return action;
+  }
+
+  async function readVersion(scope, row, interrupted, versionList) {
+    const action = previewAction(scope, row);
+    if (!action) return [];
     const wasSelected = row.matches(selectedVersion) || action.matches(selectedVersion);
     const baseline = highlightedObjects(versionList);
     const signatureOf = matches => JSON.stringify(matches.map(match => match.item));
@@ -202,7 +212,7 @@ function syncCanvaHistory(importPage) {
     try {
       if (!wasSelected) action.click();
       while (!interrupted() && scope.isConnected && performance.now() - started < 900) {
-        await delay(55);
+        await delay(22);
         if (interrupted() || !scope.isConnected) break;
         if (revision !== observedRevision) {
           latest = highlightedObjects(versionList);
@@ -214,7 +224,7 @@ function syncCanvaHistory(importPage) {
         const freshNodes = latest.some(match => !previousNodes.has(match.node));
         // Some versions redraw the preview without setting aria-selected on the list entry.
         if (latest.length && (wasSelected || (selected && (changed || freshNodes)) || (changed && revision > 0))) {
-          if (signature === settled && performance.now() - settledAt >= 75) return latest.map(match => match.item);
+          if (signature === settled && performance.now() - settledAt >= 30) return latest.map(match => match.item);
           if (signature !== settled) {
             settled = signature;
             settledAt = performance.now();
@@ -225,6 +235,32 @@ function syncCanvaHistory(importPage) {
       }
     } finally {
       watcher.disconnect();
+    }
+    return [];
+  }
+
+  async function readVisualVersion(scope, row, interrupted, reader) {
+    const action = previewAction(scope, row);
+    const baseline = reader.read();
+    if (!action || !baseline) return [];
+    const selected = row.matches(selectedVersion) || action.matches(selectedVersion);
+    if (!selected) action.click();
+    let stable;
+    const started = performance.now();
+    while (!interrupted() && scope.isConnected && performance.now() - started < 550) {
+      await delay(18);
+      const image = reader.read();
+      if (!image || interrupted()) break;
+      if (!selected && image.fingerprint === baseline.fingerprint) continue;
+      if (image.fingerprint === stable?.fingerprint && (image.frame !== stable.frame || performance.now() - stable.at > 50)) {
+        const activePage = document.querySelector('[data-page-number][aria-current="page"],[data-slide-index][aria-selected="true"],[aria-current="page"][aria-label*="page" i]');
+        const page = activePage ? pageNumber(activePage) : null;
+        return image.regions.map(region => ({
+          page, visual: true,
+          label: `疑似紫色亮點 · 左 ${region.left}%、上 ${region.top}%，寬 ${region.width}%、高 ${region.height}%`
+        }));
+      }
+      if (image.fingerprint !== stable?.fingerprint) stable = { ...image, at: performance.now() };
     }
     return [];
   }
@@ -320,7 +356,77 @@ function syncCanvaHistory(importPage) {
     };
   }
 
-  async function scan(scope, prior = null, stopIfUnsupported = true) {
+  async function chooseVisualArea(scope, snapshot) {
+    cancelSelection?.();
+    actions.replaceChildren();
+    button('取消', stop);
+    status.textContent = '請在分享視窗選擇目前的 Canva 分頁。畫面只在瀏覽器內辨識。';
+    let reader;
+    try {
+      reader = await createVisualReader();
+      if (closed) { reader.stop(); return; }
+    } catch (error) {
+      if (closed) return;
+      status.textContent = error.name === 'NotAllowedError' ? '未取得分頁畫面。請重新選擇 Canva 分頁，或改用原本的亮點讀取。'
+        : (error.message || '瀏覽器無法讀取分頁畫面。');
+      button('重試辨識紫色亮點', () => void chooseVisualArea(scope, snapshot));
+      button('回到版本清單', () => void scan(scope));
+      return;
+    }
+    Object.assign(panel.style, { top: 'auto', left: 'auto', right: '12px', bottom: '12px', width: 'min(305px, calc(100vw - 24px))' });
+    status.textContent = '請用滑鼠框選整張投影片。框選範圍請避開版本側欄、縮圖列和這個工具。';
+    const overlay = document.createElement('div');
+    Object.assign(overlay.style, { position: 'fixed', inset: '0', zIndex: '2147483646', cursor: 'crosshair', touchAction: 'none' });
+    const outline = document.createElement('div');
+    Object.assign(outline.style, { position: 'absolute', border: '2px solid #1bab8e', pointerEvents: 'none' });
+    overlay.append(outline);
+    document.body.append(overlay);
+    let start;
+    const rectangle = event => ({
+      x: Math.min(start.x, event.clientX), y: Math.min(start.y, event.clientY),
+      width: Math.abs(event.clientX - start.x), height: Math.abs(event.clientY - start.y)
+    });
+    const cleanup = () => {
+      overlay.remove();
+      reader.track.removeEventListener('ended', stop);
+      cancelSelection = null;
+    };
+    reader.track.addEventListener('ended', stop, { once: true });
+    cancelSelection = () => { cleanup(); reader.stop(); };
+    overlay.addEventListener('pointerdown', event => {
+      if (!event.isPrimary || event.button !== 0) return;
+      start = { x: event.clientX, y: event.clientY };
+      overlay.setPointerCapture(event.pointerId);
+    });
+    overlay.addEventListener('pointermove', event => {
+      if (!start) return;
+      const { x, y, width, height } = rectangle(event);
+      Object.assign(outline.style, { left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px` });
+    });
+    overlay.addEventListener('pointerup', async event => {
+      if (!start) return;
+      const box = rectangle(event);
+      start = null;
+      if (box.width < 120 || box.height < 70) {
+        status.textContent = '框選範圍太小，請重新框選整張投影片。';
+        return;
+      }
+      const panelBox = panel.getBoundingClientRect();
+      if (box.x + box.width > panelBox.left && box.y + box.height > panelBox.top &&
+          box.x < panelBox.right && box.y < panelBox.bottom) {
+        status.textContent = '框選範圍碰到工具視窗，請縮小到投影片畫面。';
+        return;
+      }
+      cleanup();
+      cancelSelection = reader.stop;
+      reader.setArea(box);
+      await nextPaint();
+      if (closed) { reader.stop(); return; }
+      void scan(scope, snapshot, true, reader);
+    });
+  }
+
+  async function scan(scope, prior = null, stopIfUnsupported = true, reader = null) {
     const includeHighlights = Boolean(prior);
     actions.replaceChildren();
     let finish = false;
@@ -334,7 +440,7 @@ function syncCanvaHistory(importPage) {
     const encoder = new TextEncoder();
     let payloadBytes = encoder.encode(JSON.stringify(prior?.records || [])).length;
     const versionList = scroller || scope;
-    const interrupted = () => closed || finish;
+    const interrupted = () => closed || finish || Boolean(reader && !reader.active());
     const toggleDetected = includeHighlights && enableHighlights(scope);
     const capture = async () => {
       for (const [row, record] of collect(scroller || scope)) {
@@ -348,7 +454,9 @@ function syncCanvaHistory(importPage) {
         const saved = records.get(key);
         if (includeHighlights && saved.highlights === undefined && row.isConnected && !interrupted()) {
           status.textContent = `正在預覽 ${saved.timestamp}，已取得 ${highlighted} 筆版本的亮點…`;
-          const items = await readVersion(scope, row, interrupted, versionList);
+          const items = reader
+            ? await readVisualVersion(scope, row, interrupted, reader)
+            : await readVersion(scope, row, interrupted, versionList);
           attempts++;
           const bytes = encoder.encode(JSON.stringify(items)).length + 14;
           if (!interrupted() && payloadBytes + bytes < 210 * 1024) {
@@ -369,7 +477,7 @@ function syncCanvaHistory(importPage) {
     try {
       if (scroller) {
         scroller.scrollTo({ top: 0, behavior: 'instant' });
-        await delay(120);
+        await nextPaint();
         let stable = 0;
         const started = performance.now();
         while (!interrupted() && scope.isConnected && (includeHighlights || records.size < 1000) &&
@@ -379,9 +487,10 @@ function syncCanvaHistory(importPage) {
           const oldHeight = scroller.scrollHeight;
           const atEnd = scroller.scrollTop + scroller.clientHeight >= oldHeight - 3;
           if (!atEnd) scroller.scrollTo({ top: scroller.scrollTop + Math.max(1, scroller.clientHeight * 0.7), behavior: 'instant' });
-          await delay(atEnd ? 240 : 100);
+          if (atEnd) await delay(150);
+          else await nextPaint();
           stable = atEnd && scroller.scrollHeight === oldHeight ? stable + 1 : 0;
-          if (stable >= 3) {
+          if (stable >= 2) {
             await capture();
             reachedEnd = true;
             break;
@@ -392,6 +501,10 @@ function syncCanvaHistory(importPage) {
       }
     } finally {
       if (scroller) scroller.scrollTo({ top: original, behavior: 'instant' });
+      if (reader) {
+        reader.stop();
+        cancelSelection = null;
+      }
     }
     if (closed) return;
     if (!records.size) {
@@ -407,12 +520,19 @@ function syncCanvaHistory(importPage) {
     };
     status.textContent = `讀到 ${records.size} 筆版本。${snapshot.reachedEnd ? '' : '清單尚未讀到末尾。'}`;
     if (includeHighlights && !highlighted) {
-      status.textContent += `已試讀 ${attempts} 筆，但 Canva 畫面沒有提供可辨識的亮點。${unsupported ? '已停止逐筆等待。' : ''}${toggleDetected ? '' : '請確認已開啟「顯示變更」。'}也可以手動指定亮點外框。`;
+      status.textContent += `已試讀 ${attempts} 筆，這次未取得可辨識的亮點。${unsupported ? '已停止逐筆等待。' : ''}${toggleDetected ? '' : '請確認已開啟「影片亮點變更」。'}`;
     } else if (includeHighlights) {
       status.textContent += `其中 ${highlighted} 筆取得亮點，其餘尚無亮點證據。`;
     }
     actions.replaceChildren();
     if (!includeHighlights) button('逐筆讀取變更亮點', () => void scan(scope, snapshot));
+    if (createVisualReader && navigator.mediaDevices?.getDisplayMedia) {
+      button('從分頁畫面辨識紫色亮點', () => void chooseVisualArea(scope, {
+        ...snapshot, records: snapshot.records.map(({ timestamp, author, minute, highlights }) => ({
+          timestamp, author, minute, ...(highlights?.some(item => !item.visual) ? { highlights } : {})
+        }))
+      }));
+    }
     if (includeHighlights && !highlighted) {
       const retry = () => ({ ...snapshot, records: snapshot.records.map(({ timestamp, author, minute }) => ({ timestamp, author, minute })) });
       button('重新試讀', () => { cancelSelection?.(); void scan(scope, retry()); });

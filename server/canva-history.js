@@ -56,9 +56,11 @@ function readSnapshot(body) {
       for (const highlight of row.highlights) {
         const label = field(highlight?.label, 120);
         const page = highlight?.page;
-        if ((page !== null && (!Number.isInteger(page) || page < 1 || page > 1000)) || (page === null && !label)) throw invalidImport();
-        const id = JSON.stringify([page, label]);
-        if (!unique.has(id)) highlights.push({ page, label });
+        const visual = highlight?.visual;
+        if ((page !== null && (!Number.isInteger(page) || page < 1 || page > 1000)) || (page === null && !label) ||
+            (visual !== undefined && visual !== true)) throw invalidImport();
+        const id = JSON.stringify([page, label, visual]);
+        if (!unique.has(id)) highlights.push({ page, label, ...(visual ? { visual } : {}) });
         unique.add(id);
       }
     }
@@ -153,8 +155,8 @@ async function readContributionEvidence(projectId, designId, { importId, changes
         items = new Map();
         byUser.set(member, items);
       }
-      for (const { page, label } of highlights) {
-        if (!page || !label || items.size >= 12) continue;
+      for (const { page, label, visual } of highlights) {
+        if (visual || !page || !label || items.size >= 12) continue;
         const key = JSON.stringify([page, label]);
         if (!items.has(key)) items.set(key, { page, description: label, timestamp, source: 'highlight' });
       }

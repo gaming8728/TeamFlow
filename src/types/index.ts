@@ -99,7 +99,7 @@ export interface CanvaHistoryRecord {
   timestamp: string;
   author: string;
   minute: number | null;
-  highlights?: { page: number | null; label: string }[];
+  highlights?: { page: number | null; label: string; visual?: true }[];
 }
 
 export interface CanvaHistoryDraft {

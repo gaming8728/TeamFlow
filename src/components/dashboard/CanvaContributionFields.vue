@@ -127,7 +127,7 @@ const versions = computed(() => {
   });
 });
 const availableHighlights = computed(() => versions.value.reduce((count, item) =>
-  count + (selected.value?.records[item.recordIndex]?.highlights?.filter(highlight => highlight.page && highlight.label).length || 0), 0));
+  count + (selected.value?.records[item.recordIndex]?.highlights?.filter(highlight => !highlight.visual && highlight.page && highlight.label).length || 0), 0));
 
 watch(importId, () => { rows.value = []; includeHighlights.value = true; }, { flush: 'sync' });
 watch([importId, rows, includeHighlights, availableHighlights], () => {
