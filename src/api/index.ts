@@ -181,11 +181,12 @@ class ApiClient {
     });
   }
 
-  getConversationGrades(projectId: string, cursor: string | null = null, taskId?: string, projectOnly = false) {
+  getConversationGrades(projectId: string, cursor: string | null = null, taskId?: string, projectOnly = false, canvaImportId?: string) {
     const params = new URLSearchParams();
     if (cursor !== null) params.set('before', cursor);
     if (taskId !== undefined) params.set('taskId', taskId);
     if (projectOnly) params.set('scope', 'project');
+    if (canvaImportId) params.set('canvaImportId', canvaImportId);
     const query = params.size ? `?${params}` : '';
     return this.request<ConversationGradePage>(`/api/projects/${encodeURIComponent(projectId)}/conversation-grades${query}`, {
       cache: 'no-store'

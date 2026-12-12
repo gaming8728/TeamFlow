@@ -1,5 +1,5 @@
 <template>
-  <div v-if="grade.pageFeedback?.length" class="slide-grade-report">
+  <div v-if="!contributionsOnly && grade.pageFeedback?.length" class="slide-grade-report">
     <svg class="slide-grade-radar" viewBox="0 0 240 158" role="img" :aria-label="chartLabel">
       <polygon points="120,26 176,123 64,123" class="slide-grade-radar-grid" />
       <polygon points="120,58 148,106 92,106" class="slide-grade-radar-grid" />
@@ -32,6 +32,7 @@
         <ul v-if="member.changes.length" class="canva-contribution-changes">
           <li v-for="(change, index) in member.changes" :key="index">
             第 {{ change.page }} 張 · {{ change.timestamp }}
+            <p v-if="change.observed"><strong>可核對的成果</strong> {{ change.observed }}</p>
             <small v-if="change.source === 'highlight'" class="conversation-note">Canva 變更亮點</small>
             <template v-if="change.location">
               <small class="conversation-note">{{ change.location.scope === 'single' ? '此頁只辨識到這位組員的編輯紀錄'
@@ -57,7 +58,7 @@
 import { computed } from 'vue';
 import type { ConversationGrade } from '../../types';
 
-const props = defineProps<{ grade: ConversationGrade; initiallyOpen?: boolean; memberName?: (id: string) => string }>();
+const props = defineProps<{ grade: ConversationGrade; initiallyOpen?: boolean; contributionsOnly?: boolean; memberName?: (id: string) => string }>();
 const axes = [
   { id: 'clarity', label: '內容表達', x: 120, y: 26 },
   { id: 'verification', label: '資料查證', x: 176, y: 123 },

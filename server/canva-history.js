@@ -81,6 +81,7 @@ function readSnapshot(body) {
     if (row.changedPreview !== undefined) {
       const preview = row.changedPreview;
       if (!preview || typeof preview.hasHighlight !== 'boolean' ||
+          (preview.matchedThumbnail !== undefined && (preview.matchedThumbnail !== true || preview.page === null)) ||
           (preview.page !== null && (!Number.isInteger(preview.page) || preview.page < 1 || preview.page > 1000))) throw invalidImport();
       const { regions } = preview;
       if (regions !== undefined && (!Array.isArray(regions) || regions.length > 12 ||
@@ -88,6 +89,7 @@ function readSnapshot(body) {
             ![region.left, region.top, region.right, region.bottom].every(value => Number.isInteger(value) && value >= 0 && value <= 100) ||
             region.left >= region.right || region.top >= region.bottom))) throw invalidImport();
       changedPreview = { page: preview.page, hasHighlight: preview.hasHighlight,
+        ...(preview.matchedThumbnail ? { matchedThumbnail: true } : {}),
         ...(regions ? { regions: regions.map(({ left, top, right, bottom }) => ({ left, top, right, bottom })) } : {}) };
     }
     records.push({ timestamp, author, minute, ...(highlights ? { highlights } : {}), ...(visualScan ? { visualScan } : {}),

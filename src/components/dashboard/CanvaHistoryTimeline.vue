@@ -23,10 +23,14 @@
   <section v-if="changedPreviews.length" class="canva-history-highlight-summary">
     <h4>版本差異頁</h4>
     <p class="conversation-note">已確認 {{ changedPreviews.length }} / {{ records.length }} 筆版本的預覽畫面，{{ changedPreviews.filter(item => item.preview.hasHighlight).length }} 筆看到疑似亮點。</p>
+    <p v-if="changedPreviews.some(item => item.preview.hasHighlight && item.preview.page === null)" class="conversation-note">
+      {{ changedPreviews.filter(item => item.preview.hasHighlight && item.preview.page === null).length }} 筆亮點尚無可核對的頁次。
+    </p>
     <ol class="canva-history-timeline">
       <li v-for="(item, index) in changedPreviews" :key="index">
         <strong>{{ memberLabel(item.author) }}</strong>
         <span class="conversation-note">{{ item.timestamp }} · {{ item.preview.page === null ? '頁次未辨識' : `第 ${item.preview.page} 頁` }} · {{ item.preview.hasHighlight ? '有疑似亮點' : '未辨識到亮點' }}</span>
+        <span v-if="item.preview.matchedThumbnail" class="conversation-note">縮圖比對</span>
       </li>
     </ol>
   </section>

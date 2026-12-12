@@ -108,7 +108,7 @@ export interface CanvaHistoryRecord {
   minute: number | null;
   highlights?: { page: number | null; label: string; visual?: true }[];
   visualScan?: { inspected: number[]; changed: number[]; reachedEnd: boolean };
-  changedPreview?: { page: number | null; hasHighlight: boolean; regions?: CanvaSlideRegion[] };
+  changedPreview?: { page: number | null; hasHighlight: boolean; regions?: CanvaSlideRegion[]; matchedThumbnail?: true };
 }
 
 export interface CanvaHistoryDraft {
@@ -325,6 +325,7 @@ export interface ConversationGrade {
       changes: {
         timestamp: string; page: number; description: string;
         source?: 'highlight' | 'scan';
+        observed?: string;
         location?: { scope: 'single' | 'shared' | 'unconfirmed'; regions: CanvaSlideRegion[] };
         comparison?: { beforeTimestamp: string; observed: string | null };
       }[];

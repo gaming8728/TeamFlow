@@ -557,7 +557,8 @@ async function handleRequest(req, res) {
         ? await grades.submitGrade(await grades.readBody(req, req.headers['x-teamflow-canva-comparison'] === '1'
           ? 'canva-comparison' : req.headers['x-teamflow-slides-pdf'] === '1'), projectId, user.id, deadline)
         : await grades.listGrades(projectId, user.id, parsedUrl.searchParams.get('before'),
-          parsedUrl.searchParams.get('taskId'), parsedUrl.searchParams.get('scope') === 'project');
+          parsedUrl.searchParams.get('taskId'), parsedUrl.searchParams.get('scope') === 'project',
+          parsedUrl.searchParams.get('canvaImportId'));
       sendJson(res, 200, result, headers);
     } catch (err) {
       if (err instanceof canvaHistory.CanvaHistoryError) {

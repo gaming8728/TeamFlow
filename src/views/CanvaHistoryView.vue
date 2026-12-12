@@ -11,7 +11,7 @@
           <ol class="canva-history-instructions">
             <li>把「同步 Canva 版本紀錄」拖到桌面瀏覽器的書籤列。</li>
             <li>在 Canva 開啟設計的「檔案 → 版本紀錄」，點書籤，等清單讀取完成。</li>
-            <li>點「掃描差異頁」，分享目前的 Canva 分頁，再框選整張投影片。工具會從最舊版本往最新版本讀取 Canva 跳到的頁面。</li>
+            <li>開啟「影片亮點變更」並點「掃描差異頁」。工具會從最舊版本往最新版本，讀取 Canva 跳到的頁碼與亮點位置。</li>
             <li>點「送到 TeamFlow 核對」，對應編輯者後再儲存。</li>
           </ol>
           <div class="canva-history-actions">
@@ -53,9 +53,15 @@
           <h3>已匯入的版本紀錄</h3>
           <p v-if="historyError" class="conversation-error" role="alert">{{ historyError }}</p>
           <p v-else-if="!imports.length" class="conversation-note" role="status">{{ loading ? '載入中…' : '還沒有匯入紀錄。' }}</p>
-          <details v-for="snapshot in imports" :key="snapshot.importId" class="canva-history-entry">
+          <details v-for="snapshot in imports" :key="snapshot.importId" class="canva-history-entry"
+            @toggle="($event.target as HTMLDetailsElement).open && loadContribution(snapshot.importId)">
             <summary>{{ new Date(snapshot.importedAt).toLocaleString('zh-TW') }} · {{ snapshot.importedByName || '原匯入者' }} · {{ snapshot.records.length }} 筆</summary>
             <p class="conversation-note">Canva 設計 {{ snapshot.designId }}{{ snapshot.reachedEnd ? '' : ' · 未讀到清單末尾' }}</p>
+            <SlideGradeReport v-if="contributions[snapshot.importId]?.grade" :grade="contributions[snapshot.importId].grade!"
+              :member-name="memberName" initially-open contributions-only />
+            <p v-else-if="contributions[snapshot.importId]?.loading" class="conversation-note" role="status">正在載入組員成果。</p>
+            <p v-else-if="contributions[snapshot.importId]?.error" class="conversation-error" role="alert">目前無法載入組員成果。</p>
+            <p v-else class="conversation-note">完成 Canva 簡報評分後，這裡會顯示這批紀錄中可查閱的組員成果。</p>
             <CanvaHistoryTimeline :records="snapshot.records" :members="project.members" :mappings="snapshot.mappings" />
           </details>
           <button v-if="nextCursor || historyError" type="button" class="btn btn-secondary btn-sm" :disabled="loading" @click="loadHistory(!historyError)">
@@ -73,9 +79,9 @@ import { useRoute, useRouter } from 'vue-router';
 import { api } from '../api';
 import AppIcon from '../components/common/AppIcon.vue';
 import CanvaHistoryTimeline from '../components/dashboard/CanvaHistoryTimeline.vue';
+import SlideGradeReport from '../components/dashboard/SlideGradeReport.vue';
 import collector from '../utils/canva-history-bookmarklet.js?raw';
-import visualReader from '../utils/canva-visual-highlights.js?raw';
-import type { CanvaHistoryDraft, Project, SavedCanvaHistory } from '../types';
+import type { CanvaHistoryDraft, ConversationGrade, Project, SavedCanvaHistory } from '../types';
 
 defineOptions({ name: 'CanvaHistoryView' });
 const route = useRoute();
@@ -93,16 +99,32 @@ const imports = ref<SavedCanvaHistory[]>([]);
 const loading = ref(false);
 const historyError = ref('');
 const nextCursor = ref<string | null>(null);
+const contributions = ref<Record<string, { loading?: boolean; error?: boolean; grade?: ConversationGrade }>>({});
 let projectRequest = 0;
 let historyRequest = 0;
 let acknowledgedId: string | null = null;
 const authors = computed(() => Array.from(new Set(draft.value?.records.map(record => record.author).filter(Boolean))));
 const selectedMappings = computed(() => authors.value
   .filter(author => mapping.value[author]).map(author => ({ author, memberId: mapping.value[author] })));
+const memberName = (id: string) => project.value?.members.find(member => member.id === id)?.name || '已離開的成員';
+
+async function loadContribution(importId: string) {
+  const target = projectId.value;
+  if (contributions.value[importId]?.loading) return;
+  contributions.value[importId] = { loading: true };
+  try {
+    const { grades } = await api.getConversationGrades(target, null, undefined, false, importId);
+    if (projectId.value === target) contributions.value[importId] = {
+      grade: grades.find(grade => grade.contributionReport?.members.some(member => member.changes.some(change => change.observed))) || grades[0]
+    };
+  } catch {
+    if (projectId.value === target) contributions.value[importId] = { error: true };
+  }
+}
 const bookmarklet = computed(() => {
   const path = router.resolve({ name: 'CanvaHistory', params: { projectId: projectId.value } }).href;
   const destination = new URL(path, window.location.origin);
-  return 'javascript:' + encodeURIComponent(`void (${collector.trim()})(${JSON.stringify(destination.href)}, ${visualReader.trim()});`);
+  return 'javascript:' + encodeURIComponent(`void (${collector.trim()})(${JSON.stringify(destination.href)});`);
 });
 
 function readDraft(input: unknown): CanvaHistoryDraft {
@@ -118,6 +140,8 @@ function readDraft(input: unknown): CanvaHistoryDraft {
         (record.minute !== null && (!Number.isSafeInteger(record.minute) || Math.abs(record.minute) > 200_000_000)) ||
         (record.visualScan !== undefined && !validVisualScan(record.visualScan)) ||
         (record.changedPreview !== undefined && (!record.changedPreview || typeof record.changedPreview.hasHighlight !== 'boolean' ||
+          (record.changedPreview.matchedThumbnail !== undefined &&
+            (record.changedPreview.matchedThumbnail !== true || record.changedPreview.page === null)) ||
           (record.changedPreview.page !== null && (!Number.isInteger(record.changedPreview.page) ||
             record.changedPreview.page < 1 || record.changedPreview.page > 1000)) ||
           (record.changedPreview.regions !== undefined && (!Array.isArray(record.changedPreview.regions) ||
@@ -138,6 +162,7 @@ function readDraft(input: unknown): CanvaHistoryDraft {
     records: value.records.map(({ timestamp, author, minute, highlights, visualScan, changedPreview }) => ({
       timestamp, author, minute,
       ...(changedPreview ? { changedPreview: { page: changedPreview.page, hasHighlight: changedPreview.hasHighlight,
+        ...(changedPreview.matchedThumbnail ? { matchedThumbnail: true } : {}),
         ...(changedPreview.regions ? { regions: changedPreview.regions.map(({ left, top, right, bottom }) => ({ left, top, right, bottom })) } : {}) } } : {}),
       ...(visualScan ? { visualScan: { inspected: visualScan.inspected, changed: visualScan.changed, reachedEnd: visualScan.reachedEnd } } : {}),
       ...(highlights ? { highlights: highlights.map(({ page, label, visual }) => ({ page, label, ...(visual ? { visual } : {}) })) } : {})
@@ -246,6 +271,7 @@ async function save() {
 }
 
 watch(projectId, async id => {
+  contributions.value = {};
   const request = ++projectRequest;
   historyRequest++;
   project.value = null;

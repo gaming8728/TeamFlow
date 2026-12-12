@@ -513,8 +513,11 @@ test('Direct Gemini grading through TeamFlow HTTP routes and libSQL', async t =>
       }
       if (slideRequest.generationConfig.responseJsonSchema.properties.memberReviews) {
         const { contributionEvidence } = JSON.parse(slideRequest.contents[0].parts[0].text);
-        result.memberReviews = contributionEvidence.map(({ member }) => ({
-          member, score: 87, feedback: '第 2 張的訪談數據可再補上出處。'
+        result.memberReviews = contributionEvidence.map(({ member, changes }) => ({
+          member, score: 87, feedback: '第 2 張的訪談數據可再補上出處。',
+          pageObservations: changes.filter(change => change.source === 'scan').map(change => ({
+            page: change.page, description: `第 ${change.page} 張的訪談統計長條圖。`
+          }))
         }));
       }
       if (slideRequest.generationConfig.responseJsonSchema.properties.changeObservations) {
@@ -694,6 +697,7 @@ test('Direct Gemini grading through TeamFlow HTTP routes and libSQL', async t =>
     const peer = attributedGrade.contributionReport.members.find(member => member.memberId === peerId);
     assert.equal(main.score, 87);
     assert.equal(peer.score, 87);
+    assert.equal(main.changes[0].observed, '第 1 張的訪談統計長條圖。');
     assert.deepEqual(main.changes.map(({ page, location }) => [page, location]),
       [[1, { scope: 'single', regions: [left] }], [2, { scope: 'shared', regions: [left] }]]);
     assert.deepEqual(peer.changes.map(({ page, location }) => [page, location]),
@@ -701,6 +705,9 @@ test('Direct Gemini grading through TeamFlow HTTP routes and libSQL', async t =>
     assert.equal(locationInput.length, 2);
     assert.ok(locationInput.some(item => item.changes.some(change => change.location?.regions[0].left === 48)));
     assert.doesNotMatch(JSON.stringify(locationInput), /Canva 編輯者|user_/);
+    const filtered = await call(resultPath + '?canvaImportId=' + scanned.importId, leaderId);
+    assert.deepEqual((await filtered.json()).grades.map(item => item.submissionId), [attributedGrade.submissionId]);
+    assert.deepEqual((await (await call(resultPath + '?canvaImportId=' + scanned.importId, peerId)).json()).grades, []);
     const { createCanvas } = require('@napi-rs/canvas');
     const screenshot = color => {
       const canvas = createCanvas(24, 24);

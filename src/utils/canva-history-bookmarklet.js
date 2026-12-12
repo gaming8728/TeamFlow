@@ -1,4 +1,4 @@
-function syncCanvaHistory(importPage, createVisualReader) {
+function syncCanvaHistory(importPage) {
   const design = /^\/design\/([\w-]{6,80})\//.exec(location.pathname);
   if (!['https://www.canva.com', 'https://canva.com'].includes(location.origin) || !design) {
     alert('請在 Canva 開啟設計與「版本紀錄」，再點擊書籤。');
@@ -16,9 +16,9 @@ function syncCanvaHistory(importPage, createVisualReader) {
     const timeout = setTimeout(resolve, 120);
     requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(timeout); resolve(); }));
   });
-  const normalize = value => (value || '').replace(/\s+/g, ' ').trim();
+  const normalize = value => (value || '').replace(/[\u200b\u2060\ufeff]/g, '').replace(/\s+/g, ' ').trim();
   const visible = element => Boolean(element?.getClientRects().length)
-    && getComputedStyle(element).visibility !== 'hidden' && !element.closest('[aria-hidden="true"]');
+    && getComputedStyle(element).visibility !== 'hidden' && !element.closest('[aria-hidden="true"],[inert]');
   const textOf = element => element.innerText || element.getAttribute('aria-label') || '';
   const panel = document.createElement('section');
   panel.id = 'teamflow-canva-sync';
@@ -110,14 +110,19 @@ function syncCanvaHistory(importPage, createVisualReader) {
 
   const recordKey = record => JSON.stringify([record.timestamp, record.author, record.minute]);
 
-  const pageSelector = '[data-page-number],[data-slide-number],[data-page-index],[data-slide-index],[aria-posinset],[aria-label*="page" i],[aria-label*="slide" i],[aria-label*="第"],[aria-label*="投影片"],[aria-label*="頁面"],[title],[alt]';
-  const pageInLabel = /(?:第\s*(\d+)\s*[頁页張张]|(?:投影片|頁面|slide|page)\s*#?\s*(\d+))/i;
+  const pageSelector = '[data-page-number],[data-slide-number],[data-page-index],[data-slide-index],[aria-posinset],[aria-label],[aria-labelledby],[title],[alt]';
+  const pageInLabel = /^(?:第\s*(\d+)\s*[頁页張张]|(?:投影片|頁面|slide|page)\s*#?\s*(\d+))(?:$|\s+(?:of|共)\s*\d+)/i;
+
+  function linkedLabel(node) {
+    return normalize(node.getAttribute('aria-labelledby')?.split(/\s+/)
+      .map(id => document.getElementById(id)?.textContent || '').join(' '));
+  }
 
   function pageNumber(node) {
     for (let pageNode = node.closest(pageSelector); pageNode; pageNode = pageNode.parentElement?.closest(pageSelector)) {
       const direct = pageNode.getAttribute('data-page-number') || pageNode.getAttribute('data-slide-number') ||
         pageNode.getAttribute('aria-posinset') ||
-        (pageNode.getAttribute('aria-label') || pageNode.getAttribute('title') || pageNode.getAttribute('alt'))
+        (linkedLabel(pageNode) || pageNode.getAttribute('aria-label') || pageNode.getAttribute('title') || pageNode.getAttribute('alt'))
           ?.match(pageInLabel)?.slice(1).find(Boolean);
       const index = pageNode.getAttribute('data-page-index') ?? pageNode.getAttribute('data-slide-index');
       const number = direct ? Number(direct) : index !== null && /^\d+$/.test(index) ? Number(index) + 1 : 0;
@@ -152,52 +157,122 @@ function syncCanvaHistory(importPage, createVisualReader) {
     return action;
   }
 
-  function activeSlide(versionList, area) {
-    const pages = new Set();
-    for (const node of document.querySelectorAll(selectedVersion)) {
-      if (versionList.contains(node) || panel.contains(node) || !visible(node)) continue;
-      const box = node.getBoundingClientRect();
-      if (box.top < area.y + area.height - 16 || box.bottom > innerHeight + 3 ||
-          box.left >= area.x + area.width || box.right <= area.x) continue;
-      const page = pageNumber(node) || [...node.querySelectorAll('[alt],[title]')].map(pageNumber).find(Boolean);
-      if (page) pages.add(page);
-    }
-    if (pages.size === 1) return pages.values().next().value;
-    if (pages.size > 1) return null;
-
-    // Some Canva layouts label the visible canvas instead of the selected thumbnail.
-    const centre = document.elementFromPoint(area.x + area.width / 2, area.y + area.height / 2);
-    const labelledCanvas = centre?.closest('[data-page-number],[data-slide-number],[data-page-index],[data-slide-index]');
-    return (labelledCanvas && pageNumber(labelledCanvas)) || null;
+  function color(value) {
+    const parts = value.match(/[\d.]+/g)?.map(Number);
+    return value.startsWith('rgb') && parts?.length >= 3 ? parts : null;
   }
 
-  async function readChangedPreview(scope, row, versionList, reader, area, interrupted) {
-    const action = previewAction(scope, row);
-    if (!action || !reader.active()) return null;
-    const selected = () => row.matches(selectedVersion) || action.matches(selectedVersion);
-    const priorPage = activeSlide(versionList, area);
-    const confirmed = () => {
-      const frame = reader.read();
-      if (!frame || interrupted()) return null;
-      return { page: activeSlide(versionList, area), hasHighlight: frame.regions.length > 0, regions: frame.regions };
+  function violet(values) {
+    return values && values[0] > values[1] + 9 && values[2] > values[0] + 9;
+  }
+
+  function activeSlide(root, versionList, slide) {
+    const selectors = `button[aria-labelledby][tabindex="0"],[role="tab"][aria-labelledby][tabindex="0"],${selectedVersion}`;
+    const labelled = [];
+    for (const node of root.querySelectorAll(selectors)) {
+      if (versionList.contains(node) || panel.contains(node) || !visible(node)) continue;
+      const linked = pageInLabel.test(linkedLabel(node));
+      if (!linked && !node.matches(selectedVersion)) continue;
+      const page = pageNumber(node);
+      if (page) labelled.push({ page, node, linked });
+    }
+    const matches = labelled.some(item => item.linked) ? labelled.filter(item => item.linked) : labelled;
+    if (matches.length && matches.every(item => item.page === matches[0].page)) return matches[0];
+    if (matches.length) return null;
+    const page = slide && pageNumber(slide);
+    return page ? { page, node: slide } : null;
+  }
+
+  function createPreviewReader(scope, versionList) {
+    let previousOverlay;
+    let previewRoot = document;
+    for (let node = scope; node && node !== document.body; node = node.parentElement) {
+      if (node.querySelector('#page-navigator-description')) {
+        previewRoot = node;
+        break;
+      }
+    }
+    const boxSelector = 'div[style*="top:"][style*="left:"][style*="width:"][style*="height:"]';
+
+    function findRegions(root) {
+      const overlays = new Map();
+      for (const node of root.querySelectorAll(boxSelector)) {
+        if (!node.style.top || !node.style.left || !node.style.width || !node.style.height ||
+            versionList.contains(node) || panel.contains(node) || !visible(node)) continue;
+        const parent = node.parentElement;
+        const box = parent?.getBoundingClientRect();
+        if (!box || box.width < 260 || box.height < 135 || box.width * box.height < 55_000) continue;
+        const style = getComputedStyle(node);
+        if (style.position !== 'absolute' || style.borderTopStyle !== 'solid' || parseFloat(style.borderTopWidth) < 1) continue;
+        const border = color(style.borderTopColor);
+        const fill = color(style.backgroundColor);
+        // Canva draws a translucent fill and a solid outline in the same violet.
+        if (!violet(border) || !fill || !(fill[3] > 0.1 && fill[3] < 0.95) ||
+            border.slice(0, 3).some((value, index) => Math.abs(value - fill[index]) > 5)) continue;
+        const regionBox = node.getBoundingClientRect();
+        const left = Math.max(0, Math.floor((regionBox.left - box.left) * 100 / box.width));
+        const top = Math.max(0, Math.floor((regionBox.top - box.top) * 100 / box.height));
+        const right = Math.min(100, Math.ceil((regionBox.right - box.left) * 100 / box.width));
+        const bottom = Math.min(100, Math.ceil((regionBox.bottom - box.top) * 100 / box.height));
+        if (left >= right || top >= bottom) continue;
+        const overlay = overlays.get(parent) || { parent, area: box.width * box.height, regions: [], boxes: [] };
+        overlay.regions.push({ left, top, right, bottom });
+        overlay.boxes.push(node);
+        overlays.set(parent, overlay);
+      }
+      return [...overlays.values()].sort((a, b) => b.area - a.area)[0];
+    }
+
+    return () => {
+      const root = previewRoot.isConnected ? previewRoot : document;
+      const overlay = (previousOverlay?.isConnected && findRegions(previousOverlay)) || findRegions(root);
+      if (overlay) previousOverlay = overlay.parent;
+      const active = activeSlide(root, versionList, overlay?.parent);
+      const regions = overlay?.regions.slice(0, 12) || [];
+      return {
+        page: active?.page ?? null, thumbnail: active?.node, boxes: overlay?.boxes || [],
+        regions, key: JSON.stringify([active?.page ?? null, regions])
+      };
     };
-    const baseline = reader.probe();
-    let stable;
+  }
+
+  function versionIsSelected(action, list) {
+    for (let node = action, depth = 0; node && node !== list && depth < 4; node = node.parentElement, depth++) {
+      if (node.matches(selectedVersion) || node.getAttribute('aria-checked') === 'true') return true;
+      const background = color(getComputedStyle(node).backgroundColor);
+      if (background && background[0] >= 205 && background[1] >= 175 &&
+          background[0] > background[1] + 2 && background[2] > background[0] + 5) return true;
+    }
+    return false;
+  }
+
+  async function readChangedPreview(scope, row, versionList, readPreview, interrupted) {
+    const action = previewAction(scope, row);
+    if (!action) return null;
+    const before = readPreview();
+    const alreadySelected = versionIsSelected(action, versionList);
     action.click();
-    const started = performance.now();
-    while (!interrupted() && scope.isConnected && performance.now() - started < 900) {
-      await delay(16);
-      const frame = reader.probe();
-      if (!frame || interrupted()) break;
+    let stable;
+    const start = performance.now();
+    while (!interrupted() && scope.isConnected && performance.now() - start < 850) {
+      await delay(24);
       const now = performance.now();
-      const seenNewContent = frame.fingerprint !== baseline?.fingerprint;
-      const page = activeSlide(versionList, area);
-      const changedPage = page !== null && page !== priorPage;
-      // Keep the original slide out of the result while Canva changes both the version and the active page.
-      if (!seenNewContent && !(selected() && now - started >= 225)) continue;
-      if (frame.fingerprint !== stable?.fingerprint || page !== stable.page) stable = { ...frame, page, at: now };
-      const wait = changedPage ? 24 : 48;
-      if (now - stable.at >= wait) return confirmed();
+      if (interrupted()) break;
+      const current = readPreview();
+      if (current.page === null) continue;
+      const newSlide = current.page !== before.page || (current.thumbnail && current.thumbnail !== before.thumbnail);
+      const newOverlay = current.boxes.some(node => !before.boxes.includes(node));
+      const selected = versionIsSelected(action, versionList);
+      if (!newSlide && !newOverlay && current.key === before.key &&
+          !(selected && (alreadySelected || now - start >= 180))) continue;
+      // The new page label can arrive before the old page's overlay is removed.
+      if (current.page !== before.page && current.boxes.length && !newOverlay &&
+          JSON.stringify(current.regions) === JSON.stringify(before.regions) && now - start < 220) continue;
+      if (stable?.key !== current.key) stable = { key: current.key, at: now };
+      const settleTime = current.regions.length ? 32 : 90;
+      if (now - stable.at >= settleTime) {
+        return { page: current.page, hasHighlight: current.regions.length > 0, regions: current.regions };
+      }
     }
     return null;
   }
@@ -255,79 +330,8 @@ function syncCanvaHistory(importPage, createVisualReader) {
     };
   }
 
-  async function chooseVisualArea(scope, snapshot) {
-    cancelSelection?.();
-    actions.replaceChildren();
-    button('取消', stop);
-    status.textContent = '請在分享視窗選擇目前的 Canva 分頁。畫面只在瀏覽器內辨識。';
-    let reader;
-    try {
-      reader = await createVisualReader();
-      if (closed) { reader.stop(); return; }
-    } catch (error) {
-      if (closed) return;
-      status.textContent = error.name === 'NotAllowedError' ? '未取得分頁畫面。請重新選擇目前的 Canva 分頁。'
-        : (error.message || '瀏覽器無法讀取分頁畫面。');
-      button('重試掃描差異頁', () => void chooseVisualArea(scope, snapshot));
-      button('回到版本清單', () => void scan(scope));
-      return;
-    }
-    Object.assign(panel.style, { top: 'auto', left: 'auto', right: '12px', bottom: '12px', width: 'min(305px, calc(100vw - 24px))' });
-    status.textContent = '請用滑鼠框選整張投影片。框選範圍請避開版本側欄、縮圖列和這個工具。';
-    const overlay = document.createElement('div');
-    Object.assign(overlay.style, { position: 'fixed', inset: '0', zIndex: '2147483646', cursor: 'crosshair', touchAction: 'none' });
-    const outline = document.createElement('div');
-    Object.assign(outline.style, { position: 'absolute', border: '2px solid #1bab8e', pointerEvents: 'none' });
-    overlay.append(outline);
-    document.body.append(overlay);
-    let start;
-    const rectangle = event => ({
-      x: Math.min(start.x, event.clientX), y: Math.min(start.y, event.clientY),
-      width: Math.abs(event.clientX - start.x), height: Math.abs(event.clientY - start.y)
-    });
-    const cleanup = () => {
-      overlay.remove();
-      reader.track.removeEventListener('ended', stop);
-      cancelSelection = null;
-    };
-    reader.track.addEventListener('ended', stop, { once: true });
-    cancelSelection = () => { cleanup(); reader.stop(); };
-    overlay.addEventListener('pointerdown', event => {
-      if (!event.isPrimary || event.button !== 0) return;
-      start = { x: event.clientX, y: event.clientY };
-      overlay.setPointerCapture(event.pointerId);
-    });
-    overlay.addEventListener('pointermove', event => {
-      if (!start) return;
-      const { x, y, width, height } = rectangle(event);
-      Object.assign(outline.style, { left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px` });
-    });
-    overlay.addEventListener('pointerup', async event => {
-      if (!start) return;
-      const box = rectangle(event);
-      start = null;
-      if (box.width < 120 || box.height < 70) {
-        status.textContent = '框選範圍太小，請重新框選整張投影片。';
-        return;
-      }
-      const panelBox = panel.getBoundingClientRect();
-      if (box.x + box.width > panelBox.left && box.y + box.height > panelBox.top &&
-          box.x < panelBox.right && box.y < panelBox.bottom) {
-        status.textContent = '框選範圍碰到工具視窗，請縮小到投影片畫面。';
-        return;
-      }
-      cleanup();
-      cancelSelection = reader.stop;
-      reader.setArea(box);
-      await nextPaint();
-      if (closed) { reader.stop(); return; }
-      void scan(scope, snapshot, { reader, area: box });
-    });
-  }
-
-  async function scan(scope, prior = null, captureInput = null) {
-    const reader = captureInput?.reader;
-    const includeHighlights = Boolean(reader);
+  async function scan(scope, prior = null) {
+    const includeHighlights = Boolean(prior);
     actions.replaceChildren();
     let finish = false;
     button(includeHighlights ? '停止並保留目前結果' : '取消', includeHighlights ? () => { finish = true; } : stop);
@@ -340,8 +344,8 @@ function syncCanvaHistory(importPage, createVisualReader) {
     const encoder = new TextEncoder();
     let payloadBytes = encoder.encode(JSON.stringify(prior?.records || [])).length;
     const versionList = scroller || scope;
-    const interrupted = () => closed || finish || Boolean(reader && !reader.active());
-    if (includeHighlights) enableHighlights(scope);
+    const interrupted = () => closed || finish;
+    const readPreview = includeHighlights ? createPreviewReader(scope, versionList) : null;
     const capture = async () => {
       const rows = collect(versionList);
       if (includeHighlights) rows.reverse();
@@ -357,7 +361,7 @@ function syncCanvaHistory(importPage, createVisualReader) {
         if (includeHighlights && !saved.changedPreview && !attempted.has(key) && row.isConnected && !interrupted()) {
           attempted.add(key);
           status.textContent = `正在讀取 ${saved.timestamp} 的差異頁。已確認 ${checkedVersions} / ${records.size} 筆版本。`;
-          const preview = await readChangedPreview(scope, row, versionList, reader, captureInput.area, interrupted);
+          const preview = await readChangedPreview(scope, row, versionList, readPreview, interrupted);
           if (!preview) continue;
           const bytes = encoder.encode(JSON.stringify(preview)).length + 19;
           if (payloadBytes + bytes < 210 * 1024) {
@@ -375,6 +379,11 @@ function syncCanvaHistory(importPage, createVisualReader) {
     };
     let reachedEnd = !scroller;
     try {
+      if (includeHighlights) {
+        status.textContent = '正在從 Canva 網頁讀取差異頁與亮點。';
+        enableHighlights(scope);
+        await nextPaint();
+      }
       if (scroller) {
         scroller.scrollTo({ top: includeHighlights ? scroller.scrollHeight : 0, behavior: 'instant' });
         await nextPaint();
@@ -403,10 +412,6 @@ function syncCanvaHistory(importPage, createVisualReader) {
       }
     } finally {
       if (scroller) scroller.scrollTo({ top: original, behavior: 'instant' });
-      if (reader) {
-        reader.stop();
-        cancelSelection = null;
-      }
     }
     if (closed) return;
     if (!records.size) {
@@ -422,16 +427,12 @@ function syncCanvaHistory(importPage, createVisualReader) {
     };
     status.textContent = `讀到 ${records.size} 筆版本。${snapshot.reachedEnd ? '' : '清單尚未讀到末尾。'}`;
     if (includeHighlights) {
-      status.textContent += `已確認 ${checkedVersions} 筆差異頁，${changedVersions} 筆看到疑似亮點。`;
+      status.textContent += `已確認 ${checkedVersions} 筆差異頁，${changedVersions} 筆讀到 Canva 亮點。`;
       if (checkedVersions < records.size) status.textContent += `有 ${records.size - checkedVersions} 筆預覽未確認，可繼續掃描。`;
     }
     actions.replaceChildren();
-    if (createVisualReader && navigator.mediaDevices?.getDisplayMedia) {
-      if (snapshot.records.some(record => !record.changedPreview)) {
-        button(checkedVersions ? '繼續掃描差異頁' : '掃描差異頁', () => void chooseVisualArea(scope, snapshot));
-      }
-    } else if (!includeHighlights) {
-      status.textContent += '掃描差異頁需要使用桌面 Chrome 或 Edge 的分頁分享。';
+    if (snapshot.records.some(record => !record.changedPreview)) {
+      button(checkedVersions ? '繼續掃描差異頁' : '掃描差異頁', () => void scan(scope, snapshot));
     }
     button('送到 TeamFlow 核對', () => relay(snapshot));
     button('下載 JSON', () => {
