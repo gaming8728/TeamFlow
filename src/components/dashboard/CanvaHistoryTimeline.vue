@@ -1,4 +1,25 @@
 <template>
+  <section v-if="pageAttributions.length" class="canva-history-highlight-summary">
+    <h4>各頁的組員變更</h4>
+    <p class="conversation-note">依已確認的版本亮點整理。同一頁或區域可以有多位編輯者。</p>
+    <details v-for="item in pageAttributions" :key="item.page">
+      <summary>
+        第 {{ item.page }} 頁 · {{ item.scope === 'single' ? `${memberLabel(item.editors[0].author)} 有編輯紀錄`
+          : item.scope === 'shared' ? '多位組員有編輯紀錄' : '部分編輯者尚未對應' }}
+      </summary>
+      <ul>
+        <li v-for="(editor, index) in item.editors" :key="index">
+          <strong>{{ memberLabel(editor.author) }}</strong>
+          <ul v-if="editor.regions.length">
+            <li v-for="(region, regionIndex) in editor.regions" :key="regionIndex">
+              左至右 {{ region.left }}–{{ region.right }}% · 上至下 {{ region.top }}–{{ region.bottom }}%
+            </li>
+          </ul>
+          <small v-else class="conversation-note">這筆舊紀錄沒有區域座標。</small>
+        </li>
+      </ul>
+    </details>
+  </section>
   <section v-if="changedPreviews.length" class="canva-history-highlight-summary">
     <h4>版本差異頁</h4>
     <p class="conversation-note">已確認 {{ changedPreviews.length }} / {{ records.length }} 筆版本的預覽畫面，{{ changedPreviews.filter(item => item.preview.hasHighlight).length }} 筆看到疑似亮點。</p>
@@ -52,6 +73,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
+import { canvaPageAttributions } from '../../utils/canva-attribution.mjs';
 import type { CanvaHistoryImport, CanvaHistoryRecord, Member } from '../../types';
 
 const props = defineProps<{
@@ -63,6 +85,9 @@ const props = defineProps<{
 const hasHighlightScan = computed(() => props.records.some(record => record.highlights !== undefined));
 const changedPreviews = computed(() => props.records.flatMap(record => record.changedPreview
   ? [{ author: record.author, timestamp: record.timestamp, preview: record.changedPreview }] : []).reverse());
+const pageAttributions = computed(() => canvaPageAttributions(props.records,
+  new Map(props.mappings.filter(item => props.members.some(member => member.id === item.memberId))
+    .map(item => [item.author, item.memberId]))));
 const pageScans = computed(() => props.records.flatMap(record => record.visualScan
   ? [{ author: record.author, timestamp: record.timestamp, scan: record.visualScan }] : []));
 const recordsWithHighlights = computed(() => props.records.filter(record => record.highlights?.length).length);

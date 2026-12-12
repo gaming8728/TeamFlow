@@ -82,7 +82,13 @@ function readSnapshot(body) {
       const preview = row.changedPreview;
       if (!preview || typeof preview.hasHighlight !== 'boolean' ||
           (preview.page !== null && (!Number.isInteger(preview.page) || preview.page < 1 || preview.page > 1000))) throw invalidImport();
-      changedPreview = { page: preview.page, hasHighlight: preview.hasHighlight };
+      const { regions } = preview;
+      if (regions !== undefined && (!Array.isArray(regions) || regions.length > 12 ||
+          preview.hasHighlight !== (regions.length > 0) || regions.some(region => !region ||
+            ![region.left, region.top, region.right, region.bottom].every(value => Number.isInteger(value) && value >= 0 && value <= 100) ||
+            region.left >= region.right || region.top >= region.bottom))) throw invalidImport();
+      changedPreview = { page: preview.page, hasHighlight: preview.hasHighlight,
+        ...(regions ? { regions: regions.map(({ left, top, right, bottom }) => ({ left, top, right, bottom })) } : {}) };
     }
     records.push({ timestamp, author, minute, ...(highlights ? { highlights } : {}), ...(visualScan ? { visualScan } : {}),
       ...(changedPreview ? { changedPreview } : {}) });
@@ -168,6 +174,21 @@ async function readContributionEvidence(projectId, designId, { importId, changes
   }
   if (includeHighlights) {
     const byUser = new Map();
+    const { canvaPageAttributions } = await import('../src/utils/canva-attribution.mjs');
+    const memberIds = new Map([...mappings].flatMap(([author, member]) => member ? [[author, member.memberId]] : []));
+    for (const { page, scope, editors } of canvaPageAttributions(snapshot.records, memberIds)) {
+      for (const editor of editors) {
+        const member = byMember.get(editor.memberId);
+        if (!member || !editor.regions.length) continue;
+        const items = byUser.get(member) || new Map();
+        if (items.size >= 12) continue;
+        items.set(`page:${page}`, {
+          page, timestamp: editor.timestamp, description: '', source: 'scan',
+          location: { scope, regions: editor.regions.slice(0, 12) }
+        });
+        byUser.set(member, items);
+      }
+    }
     for (const { author, timestamp, highlights } of snapshot.records) {
       const member = mappings.get(author);
       if (!member || !highlights?.length) continue;

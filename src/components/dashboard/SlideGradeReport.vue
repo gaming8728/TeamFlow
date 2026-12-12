@@ -24,7 +24,7 @@
   </div>
   <details v-if="grade.contributionReport" :open="initiallyOpen || undefined" class="slide-grade-pages canva-contribution-report">
     <summary>組員貢獻評分</summary>
-    <p class="conversation-note">分數代表已提供佐證的成果品質。版本與編輯者來自匯入紀錄，改動可由提交者補述或由 AI 比較截圖。</p>
+    <p class="conversation-note">分數代表可核對成果的品質。AI 依匯入的版本亮點區域、改動說明或前後截圖評閱。</p>
     <p v-if="!grade.contributionReport.reachedEnd" class="conversation-note">匯入的版本清單可能未讀完。</p>
     <ul>
       <li v-for="member in grade.contributionReport.members" :key="member.memberId">
@@ -33,6 +33,13 @@
           <li v-for="(change, index) in member.changes" :key="index">
             第 {{ change.page }} 張 · {{ change.timestamp }}
             <small v-if="change.source === 'highlight'" class="conversation-note">Canva 變更亮點</small>
+            <template v-if="change.location">
+              <small class="conversation-note">{{ change.location.scope === 'single' ? '此頁只辨識到這位組員的編輯紀錄'
+                : change.location.scope === 'shared' ? '共同編輯頁面中的區域' : '已對應到這位組員的區域' }}</small>
+              <p v-for="(region, regionIndex) in change.location.regions" :key="regionIndex">
+                左至右 {{ region.left }}–{{ region.right }}% · 上至下 {{ region.top }}–{{ region.bottom }}%
+              </p>
+            </template>
             <p v-if="change.description">{{ change.description }}</p>
             <template v-if="change.comparison">
               <small class="conversation-note">與上一筆已匯入版本 {{ change.comparison.beforeTimestamp }} 比較</small>

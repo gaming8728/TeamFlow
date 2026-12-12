@@ -95,13 +95,20 @@ export interface Member {
   learningGoals?: string[];
 }
 
+export interface CanvaSlideRegion {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
 export interface CanvaHistoryRecord {
   timestamp: string;
   author: string;
   minute: number | null;
   highlights?: { page: number | null; label: string; visual?: true }[];
   visualScan?: { inspected: number[]; changed: number[]; reachedEnd: boolean };
-  changedPreview?: { page: number | null; hasHighlight: boolean };
+  changedPreview?: { page: number | null; hasHighlight: boolean; regions?: CanvaSlideRegion[] };
 }
 
 export interface CanvaHistoryDraft {
@@ -317,7 +324,8 @@ export interface ConversationGrade {
       feedback: string;
       changes: {
         timestamp: string; page: number; description: string;
-        source?: 'highlight';
+        source?: 'highlight' | 'scan';
+        location?: { scope: 'single' | 'shared' | 'unconfirmed'; regions: CanvaSlideRegion[] };
         comparison?: { beforeTimestamp: string; observed: string | null };
       }[];
     }[];

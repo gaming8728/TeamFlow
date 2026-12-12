@@ -24,9 +24,9 @@
       <p class="conversation-note">{{ versions.length }} 筆版本已對應目前專題組員。{{ selected?.reachedEnd ? '' : ' 版本清單可能未讀完。' }}</p>
       <label v-if="availableHighlights" class="canva-history-actions">
         <input v-model="includeHighlights" type="checkbox" />
-        帶入組員的 Canva 變更亮點（{{ availableHighlights }} 項有頁次與物件資訊）
+        帶入組員的 Canva 變更證據（{{ availableHighlights }} 項有頁次及範圍或物件資訊）
       </label>
-      <small v-if="availableHighlights" class="conversation-note">同頁重複標籤會合併，每位組員最多帶入 12 項，並以本次評閱的頁面核對。</small>
+      <small v-if="availableHighlights" class="conversation-note">同頁的掃描區域會依組員彙整，每位組員最多帶入 12 項，並以本次評閱的頁面核對。</small>
       <p v-if="!versions.length" class="conversation-note">請在 Canva 版本同步頁重新匯入並核對組員，再按一次「讀取已同步版本」。</p>
       <div v-for="(row, index) in rows" :key="row.key" class="canva-contribution-row">
         <div class="task-detail-tabs canva-contribution-description" role="group" :aria-label="`第 ${index + 1} 筆改動的證據方式`">
@@ -86,6 +86,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { api } from '../../api';
+import { canvaPageAttributions } from '../../utils/canva-attribution.mjs';
 import type { CanvaContributionInput, Project, SavedCanvaHistory } from '../../types';
 
 const props = defineProps<{ project: Project; shareUrl: string }>();
@@ -126,8 +127,16 @@ const versions = computed(() => {
     return memberName ? [{ recordIndex, timestamp: record.timestamp, memberName, previous: previousVersion(recordIndex) }] : [];
   });
 });
-const availableHighlights = computed(() => versions.value.reduce((count, item) =>
-  count + (selected.value?.records[item.recordIndex]?.highlights?.filter(highlight => !highlight.visual && highlight.page && highlight.label).length || 0), 0));
+const availableHighlights = computed(() => {
+  const snapshot = selected.value;
+  if (!snapshot) return 0;
+  const activeMembers = new Set(props.project.members.map(member => member.id));
+  const mapped = new Map(snapshot.mappings.filter(item => activeMembers.has(item.memberId)).map(item => [item.author, item.memberId]));
+  const locations = canvaPageAttributions(snapshot.records, mapped).reduce((count, item) =>
+    count + item.editors.filter(editor => editor.memberId && editor.regions.length).length, 0);
+  return locations + versions.value.reduce((count, item) => count +
+    (snapshot.records[item.recordIndex]?.highlights?.filter(highlight => !highlight.visual && highlight.page && highlight.label).length || 0), 0);
+});
 
 watch(importId, () => { rows.value = []; includeHighlights.value = true; }, { flush: 'sync' });
 watch([importId, rows, includeHighlights, availableHighlights], () => {

@@ -179,7 +179,7 @@ function syncCanvaHistory(importPage, createVisualReader) {
     const confirmed = () => {
       const frame = reader.read();
       if (!frame || interrupted()) return null;
-      return { page: activeSlide(versionList, area), hasHighlight: frame.regions.length > 0 };
+      return { page: activeSlide(versionList, area), hasHighlight: frame.regions.length > 0, regions: frame.regions };
     };
     const baseline = reader.probe();
     let stable;

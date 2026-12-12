@@ -513,7 +513,9 @@ test('Direct Gemini grading through TeamFlow HTTP routes and libSQL', async t =>
       }
       if (slideRequest.generationConfig.responseJsonSchema.properties.memberReviews) {
         const { contributionEvidence } = JSON.parse(slideRequest.contents[0].parts[0].text);
-        result.memberReviews = [{ member: contributionEvidence[0].member, score: 87, feedback: '第 2 張的訪談數據可再補上出處。' }];
+        result.memberReviews = contributionEvidence.map(({ member }) => ({
+          member, score: 87, feedback: '第 2 張的訪談數據可再補上出處。'
+        }));
       }
       if (slideRequest.generationConfig.responseJsonSchema.properties.changeObservations) {
         result.changeObservations = observedChange ? [{ ref: 1, difference: '新增訪談圖表並調整標題位置。' }] : [];
@@ -664,6 +666,41 @@ test('Direct Gemini grading through TeamFlow HTTP routes and libSQL', async t =>
     assert.deepEqual(highlightGrade.contributionReport.members.find(member => member.memberId === memberId).changes, [
       { timestamp: matching[0].records[0].timestamp, description: '訪談圖表', page: 2, source: 'highlight' }
     ]);
+    const left = { left: 5, top: 10, right: 50, bottom: 78 };
+    const right = { left: 48, top: 18, right: 95, bottom: 75 };
+    const scanRow = (author, minute, page, region) => ({
+      author, timestamp: `版本 ${minute}`, minute,
+      changedPreview: { page, hasHighlight: true, regions: [region] }
+    });
+    const scanned = {
+      version: 1, importId: randomUUID(), designId: 'DAExample', reachedEnd: true,
+      records: [
+        scanRow('第一位 Canva 編輯者', 5, 2, left),
+        scanRow('第二位 Canva 編輯者', 4, 2, right),
+        scanRow('第一位 Canva 編輯者', 3, 2, left),
+        scanRow('第一位 Canva 編輯者', 2, 1, left)
+      ],
+      mappings: [{ author: '第一位 Canva 編輯者', memberId }, { author: '第二位 Canva 編輯者', memberId: peerId }]
+    };
+    assert.equal((await call(importsPath, leaderId, scanned)).status, 200);
+    assert.equal((await call(importsPath, leaderId, { ...scanned, importId: randomUUID(),
+      records: [scanRow('第一位 Canva 編輯者', 1, 1, { ...left, right: 105 })], mappings: [scanned.mappings[0]] })).status, 400);
+    const attributed = await send('canva', { shareUrl: canvaUrl,
+      canvaContribution: { importId: scanned.importId, includeHighlights: true, changes: [] } });
+    const attributedGrade = await attributed.json();
+    assert.equal(attributed.status, 200, attributedGrade.error);
+    const { contributionEvidence: locationInput } = JSON.parse(slideRequest.contents[0].parts[0].text);
+    const main = attributedGrade.contributionReport.members.find(member => member.memberId === memberId);
+    const peer = attributedGrade.contributionReport.members.find(member => member.memberId === peerId);
+    assert.equal(main.score, 87);
+    assert.equal(peer.score, 87);
+    assert.deepEqual(main.changes.map(({ page, location }) => [page, location]),
+      [[1, { scope: 'single', regions: [left] }], [2, { scope: 'shared', regions: [left] }]]);
+    assert.deepEqual(peer.changes.map(({ page, location }) => [page, location]),
+      [[2, { scope: 'shared', regions: [right] }]]);
+    assert.equal(locationInput.length, 2);
+    assert.ok(locationInput.some(item => item.changes.some(change => change.location?.regions[0].left === 48)));
+    assert.doesNotMatch(JSON.stringify(locationInput), /Canva 編輯者|user_/);
     const { createCanvas } = require('@napi-rs/canvas');
     const screenshot = color => {
       const canvas = createCanvas(24, 24);

@@ -119,7 +119,13 @@ function readDraft(input: unknown): CanvaHistoryDraft {
         (record.visualScan !== undefined && !validVisualScan(record.visualScan)) ||
         (record.changedPreview !== undefined && (!record.changedPreview || typeof record.changedPreview.hasHighlight !== 'boolean' ||
           (record.changedPreview.page !== null && (!Number.isInteger(record.changedPreview.page) ||
-            record.changedPreview.page < 1 || record.changedPreview.page > 1000)))) ||
+            record.changedPreview.page < 1 || record.changedPreview.page > 1000)) ||
+          (record.changedPreview.regions !== undefined && (!Array.isArray(record.changedPreview.regions) ||
+            record.changedPreview.regions.length > 12 ||
+            record.changedPreview.hasHighlight !== (record.changedPreview.regions.length > 0) ||
+            record.changedPreview.regions.some(region => !region ||
+              ![region.left, region.top, region.right, region.bottom].every(point => Number.isInteger(point) && point >= 0 && point <= 100) ||
+              region.left >= region.right || region.top >= region.bottom))))) ||
         (record.highlights !== undefined && (!Array.isArray(record.highlights) || record.highlights.length > 12 ||
           record.highlights.some(item => !item || typeof item.label !== 'string' || item.label.length > 120 ||
             /[\u0000-\u001f]/.test(item.label) ||
@@ -131,7 +137,8 @@ function readDraft(input: unknown): CanvaHistoryDraft {
     version: 1, importId: value.importId, designId: value.designId, reachedEnd: value.reachedEnd,
     records: value.records.map(({ timestamp, author, minute, highlights, visualScan, changedPreview }) => ({
       timestamp, author, minute,
-      ...(changedPreview ? { changedPreview: { page: changedPreview.page, hasHighlight: changedPreview.hasHighlight } } : {}),
+      ...(changedPreview ? { changedPreview: { page: changedPreview.page, hasHighlight: changedPreview.hasHighlight,
+        ...(changedPreview.regions ? { regions: changedPreview.regions.map(({ left, top, right, bottom }) => ({ left, top, right, bottom })) } : {}) } } : {}),
       ...(visualScan ? { visualScan: { inspected: visualScan.inspected, changed: visualScan.changed, reachedEnd: visualScan.reachedEnd } } : {}),
       ...(highlights ? { highlights: highlights.map(({ page, label, visual }) => ({ page, label, ...(visual ? { visual } : {}) })) } : {})
     }))

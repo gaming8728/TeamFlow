@@ -148,11 +148,12 @@ async function createCanvaVisualReader() {
         size >= (regionWidth + regionHeight) * 1.25 && density >= 0.035;
       if (regionWidth < 7 || regionHeight < 4 || size < 27 ||
           (density < 0.19 && !outline) || regionWidth * regionHeight > width * height * 0.96) continue;
-      regions.push({ size, left: Math.round(left * 100 / width), top: Math.round(top * 100 / height),
-        width: Math.round(regionWidth * 100 / width), height: Math.round(regionHeight * 100 / height) });
+      regions.push({ size, left: Math.floor(left * 100 / width), top: Math.floor(top * 100 / height),
+        right: Math.ceil((right + 1) * 100 / width), bottom: Math.ceil((bottom + 1) * 100 / height) });
     }
     regions.sort((a, b) => b.size - a.size);
-    result = { frame: ++frames, fingerprint, regions: regions.slice(0, 12) };
+    result = { frame: ++frames, fingerprint, regions: regions.slice(0, 12).map(({ left, top, right, bottom }) =>
+      ({ left, top, right, bottom })) };
     return result;
   }
 
