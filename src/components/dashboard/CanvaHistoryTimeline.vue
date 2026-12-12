@@ -1,4 +1,14 @@
 <template>
+  <section v-if="changedPreviews.length" class="canva-history-highlight-summary">
+    <h4>版本差異頁</h4>
+    <p class="conversation-note">已確認 {{ changedPreviews.length }} / {{ records.length }} 筆版本的預覽畫面，{{ changedPreviews.filter(item => item.preview.hasHighlight).length }} 筆看到疑似亮點。</p>
+    <ol class="canva-history-timeline">
+      <li v-for="(item, index) in changedPreviews" :key="index">
+        <strong>{{ memberLabel(item.author) }}</strong>
+        <span class="conversation-note">{{ item.timestamp }} · {{ item.preview.page === null ? '頁次未辨識' : `第 ${item.preview.page} 頁` }} · {{ item.preview.hasHighlight ? '有疑似亮點' : '未辨識到亮點' }}</span>
+      </li>
+    </ol>
+  </section>
   <section v-if="pageScans.length" class="canva-history-highlight-summary">
     <h4>逐頁掃描結果</h4>
     <p class="conversation-note">已檢查 {{ pageScans.reduce((total, item) => total + item.scan.inspected.length, 0) }} 頁。未確認的頁面不列入已檢查頁數。</p>
@@ -51,6 +61,8 @@ const props = defineProps<{
 }>();
 
 const hasHighlightScan = computed(() => props.records.some(record => record.highlights !== undefined));
+const changedPreviews = computed(() => props.records.flatMap(record => record.changedPreview
+  ? [{ author: record.author, timestamp: record.timestamp, preview: record.changedPreview }] : []).reverse());
 const pageScans = computed(() => props.records.flatMap(record => record.visualScan
   ? [{ author: record.author, timestamp: record.timestamp, scan: record.visualScan }] : []));
 const recordsWithHighlights = computed(() => props.records.filter(record => record.highlights?.length).length);

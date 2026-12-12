@@ -8,6 +8,7 @@ function syncCanvaHistory(importPage, createVisualReader) {
   const destination = new URL(importPage);
   const datePattern = /(?:\d{4}[-/.年]\s*\d{1,2}[-/.月]\s*\d{1,2}日?|\d{1,2}月\s*\d{1,2}日|今天|昨天|today|yesterday|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2})[^\n]{0,22}?(?:(?:上午|下午)\s*)?\d{1,2}:\d{2}(?:\s*[AP]M)?/i;
   const rowSelector = '[role="option"],[role="listitem"],[role="row"],li,button,[role="button"]';
+  const currentLabel = /^(目前(?:的)?版本|現在的版本|Current version)$/i;
   const selectedVersion = '[aria-selected="true"],[aria-current]:not([aria-current="false"]),[aria-pressed="true"],[data-selected="true"],[data-state="selected"],[data-state="active"]';
   const toggleLabel = /^(?:highlight changes|show changes|(?:影片|投影片)?亮點變更|顯示變更(?:亮點)?|變更亮點|修改物件亮點|醒目提示變更|突出顯示變更)$/i;
   const delay = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
@@ -79,7 +80,9 @@ function syncCanvaHistory(importPage, createVisualReader) {
       const time = row.querySelector('time,[datetime]');
       const rowText = textOf(row);
       if (new Set([...rowText.matchAll(new RegExp(datePattern.source, 'gi'))].map(match => normalize(match[0]))).size > 1) continue;
-      const timestamp = normalize(textOf(time || row).match(datePattern)?.[0] || rowText.match(datePattern)?.[0]);
+      const current = currentLabel.test(normalize(rowText.split('\n')[0])) ||
+        currentLabel.test(normalize(row.getAttribute('aria-label')));
+      const timestamp = current ? '目前版本' : normalize(textOf(time || row).match(datePattern)?.[0] || rowText.match(datePattern)?.[0]);
       if (!timestamp || timestamp.length > 120) continue;
       const names = new Set();
       for (const element of row.querySelectorAll('[data-author], img[alt], [role="img"][aria-label]')) {
@@ -89,13 +92,14 @@ function syncCanvaHistory(importPage, createVisualReader) {
         if (name && !/^(?:頭像|avatar|user|使用者|Canva)$/i.test(name)) names.add(name);
       }
       if (!names.size) {
-        const rawTimestamp = rowText.match(datePattern)?.[0] || timestamp;
+        const rawTimestamp = current ? rowText.split('\n')[0] : rowText.match(datePattern)?.[0] || timestamp;
         const labels = rowText.replace(rawTimestamp, '').split(/[\n·]/).map(normalize).filter(label =>
           /[\p{L}]/u.test(label) && !/^(?:現在|目前的版本|版本紀錄|目前版本|Current version|Version history|命名版本|更多|還原|More options|Restore|Named version)$/i.test(label));
         if (labels.length === 1) names.add(labels[0]);
       }
       const name = names.size === 1 ? names.values().next().value : '';
-      candidates.set(row, { timestamp, author: name.length <= 160 ? name : '', minute: toMinute(timestamp, time?.getAttribute('datetime')) });
+      candidates.set(row, { timestamp, author: name.length <= 160 ? name : '',
+        minute: current ? null : toMinute(timestamp, time?.getAttribute('datetime')) });
     }
     // Prefer the dated row over nested buttons used for each row's actions.
     return Array.from(candidates.entries()).filter(([row]) => {
@@ -137,8 +141,10 @@ function syncCanvaHistory(importPage, createVisualReader) {
 
   function previewAction(scope, row) {
     const action = row.matches('button,[role="option"],[role="button"]') ? row
-      : [...row.querySelectorAll('button,[role="button"],[role="option"]')].find(control =>
-        datePattern.test(control.getAttribute('aria-label') || textOf(control)));
+      : [...row.querySelectorAll('button,[role="button"],[role="option"]')].find(control => {
+        const text = control.getAttribute('aria-label') || textOf(control);
+        return datePattern.test(text) || currentLabel.test(normalize(text.split('\n')[0]));
+      });
     if (!(action instanceof HTMLElement) || !action.isConnected || !scope.contains(action) ||
         action.matches('[disabled],[aria-disabled="true"],[aria-haspopup],button[type="submit"]') ||
         (action instanceof HTMLButtonElement && action.form && action.type === 'submit') ||
@@ -146,111 +152,54 @@ function syncCanvaHistory(importPage, createVisualReader) {
     return action;
   }
 
-  const thumbnailSelector = 'button,[role="button"],[role="tab"],[role="option"],[tabindex],[data-page-number],[data-slide-number],[data-page-index],[data-slide-index]';
-
-  function visiblePages(versionList, area, strip = document) {
-    const result = new Map();
-    const bounds = strip instanceof HTMLElement ? strip.getBoundingClientRect() : { left: 0, right: innerWidth };
-    for (const control of strip.querySelectorAll(thumbnailSelector)) {
-      if (!(control instanceof HTMLElement) || versionList.contains(control) || panel.contains(control) ||
-          control.matches('[disabled],[aria-disabled="true"],[aria-haspopup],button[type="submit"]') ||
-          (control instanceof HTMLButtonElement && control.form && control.type === 'submit')) continue;
-      const field = control.getAttribute('aria-label') || control.title || '';
-      if (/restore|還原|復原|delete|刪除|make a copy|建立副本|add page|新增頁面|頁面選項|page options/i.test(field)) continue;
-      if (!control.matches(pageSelector) && !control.querySelector('img,canvas,video')) continue;
-      const box = control.getBoundingClientRect();
-      if (box.top < area.y + area.height - 16 || box.width < 22 || box.height < 14 ||
-          box.right <= bounds.left || box.left >= bounds.right || box.top >= innerHeight) continue;
-      const page = pageNumber(control) || [...control.querySelectorAll('[alt],[title]')].map(pageNumber).find(Boolean);
-      if (!page || result.has(page) || !visible(control)) continue;
-      result.set(page, control);
+  function activeSlide(versionList, area) {
+    const pages = new Set();
+    for (const node of document.querySelectorAll(selectedVersion)) {
+      if (versionList.contains(node) || panel.contains(node) || !visible(node)) continue;
+      const box = node.getBoundingClientRect();
+      if (box.top < area.y + area.height - 16 || box.bottom > innerHeight + 3 ||
+          box.left >= area.x + area.width || box.right <= area.x) continue;
+      const page = pageNumber(node) || [...node.querySelectorAll('[alt],[title]')].map(pageNumber).find(Boolean);
+      if (page) pages.add(page);
     }
-    return result;
+    if (pages.size === 1) return pages.values().next().value;
+    if (pages.size > 1) return null;
+
+    // Some Canva layouts label the visible canvas instead of the selected thumbnail.
+    const centre = document.elementFromPoint(area.x + area.width / 2, area.y + area.height / 2);
+    const labelledCanvas = centre?.closest('[data-page-number],[data-slide-number],[data-page-index],[data-slide-index]');
+    return (labelledCanvas && pageNumber(labelledCanvas)) || null;
   }
 
-  async function awaitPreview(reader, before, interrupted, selected, sameAfter = Infinity, maxWait = 720) {
+  async function readChangedPreview(scope, row, versionList, reader, area, interrupted) {
+    const action = previewAction(scope, row);
+    if (!action || !reader.active()) return null;
+    const selected = () => row.matches(selectedVersion) || action.matches(selectedVersion);
+    const priorPage = activeSlide(versionList, area);
+    const confirmed = () => {
+      const frame = reader.read();
+      if (!frame || interrupted()) return null;
+      return { page: activeSlide(versionList, area), hasHighlight: frame.regions.length > 0 };
+    };
+    const baseline = reader.probe();
     let stable;
-    const start = performance.now();
-    while (!interrupted() && performance.now() - start < maxWait) {
+    action.click();
+    const started = performance.now();
+    while (!interrupted() && scope.isConnected && performance.now() - started < 900) {
       await delay(16);
       const frame = reader.probe();
-      if (!frame || interrupted()) return false;
-      const newPreview = frame.fingerprint !== before?.fingerprint;
-      if (!newPreview && !(selected() && performance.now() - start >= sameAfter)) continue;
-      if (frame.fingerprint === stable?.fingerprint && (frame.frame !== stable.frame || performance.now() - stable.at >= 28)) return true;
-      if (frame.fingerprint !== stable?.fingerprint) stable = { ...frame, at: performance.now() };
+      if (!frame || interrupted()) break;
+      const now = performance.now();
+      const seenNewContent = frame.fingerprint !== baseline?.fingerprint;
+      const page = activeSlide(versionList, area);
+      const changedPage = page !== null && page !== priorPage;
+      // Keep the original slide out of the result while Canva changes both the version and the active page.
+      if (!seenNewContent && !(selected() && now - started >= 225)) continue;
+      if (frame.fingerprint !== stable?.fingerprint || page !== stable.page) stable = { ...frame, page, at: now };
+      const wait = changedPage ? 24 : 48;
+      if (now - stable.at >= wait) return confirmed();
     }
-    return false;
-  }
-
-  async function readVersionPages(scope, row, versionList, reader, area, previous, interrupted, progress) {
-    const visualScan = { inspected: [...(previous?.inspected || [])], changed: [...(previous?.changed || [])], reachedEnd: false };
-    const action = previewAction(scope, row);
-    if (!action) return visualScan;
-    const selected = () => row.matches(selectedVersion) || action.matches(selectedVersion);
-    if (!selected()) {
-      const before = reader.probe();
-      action.click();
-      if (!await awaitPreview(reader, before, interrupted, selected, 215)) return visualScan;
-    }
-    const first = visiblePages(versionList, area).values().next().value;
-    if (!first) return visualScan;
-    let strip;
-    for (let node = first.parentElement; node && node !== document.body; node = node.parentElement) {
-      if (node.scrollWidth > node.clientWidth + 3 && /auto|scroll|overlay/.test(getComputedStyle(node).overflowX)) {
-        strip = node;
-        break;
-      }
-    }
-    const previousScroll = strip?.scrollLeft;
-    const visited = new Set(visualScan.inspected);
-    let expectedPages = 0;
-    try {
-      if (strip && previousScroll > 2) {
-        strip.scrollTo({ left: 0, behavior: 'instant' });
-        await nextPaint();
-      }
-      while (!interrupted() && scope.isConnected && visited.size < 1000) {
-        const pages = visiblePages(versionList, area, strip);
-        for (const [page, thumbnail] of [...pages].sort(([a], [b]) => a - b)) {
-          expectedPages = Math.max(expectedPages, Number(thumbnail.getAttribute('aria-setsize')) || 0,
-            Number(thumbnail.getAttribute('aria-label')?.match(/(?:\bof\s+|共\s*)(\d+)/i)?.[1]) || 0);
-          if (interrupted() || visited.has(page) || !thumbnail.isConnected) continue;
-          visited.add(page);
-          progress(page);
-          const isSelected = () => {
-            const active = thumbnail.closest(selectedVersion);
-            return Boolean(active && (active === thumbnail || pageNumber(active) === page));
-          };
-          if (!isSelected()) {
-            const before = reader.probe();
-            thumbnail.click();
-            if (!await awaitPreview(reader, before, interrupted, isSelected, 96, 500)) continue;
-          }
-          if (interrupted()) break;
-          const frame = reader.read();
-          if (!frame) continue;
-          visualScan.inspected.push(page);
-          if (frame.regions.length) visualScan.changed.push(page);
-        }
-        if (!strip || strip.scrollLeft + strip.clientWidth >= strip.scrollWidth - 3) {
-          visualScan.reachedEnd = !interrupted() && visited.size > 0;
-          break;
-        }
-        const left = strip.scrollLeft;
-        strip.scrollTo({ left: left + Math.max(1, strip.clientWidth * 0.82), behavior: 'instant' });
-        await nextPaint();
-        if (strip.scrollLeft <= left) break;
-      }
-    } finally {
-      if (strip?.isConnected) strip.scrollTo({ left: previousScroll, behavior: 'instant' });
-    }
-    visualScan.inspected.sort((a, b) => a - b);
-    visualScan.changed.sort((a, b) => a - b);
-    visualScan.reachedEnd &&= visited.size === visualScan.inspected.length &&
-      (!expectedPages || expectedPages === visualScan.inspected.length) &&
-      visualScan.inspected.every((page, index) => page === index + 1);
-    return visualScan;
+    return null;
   }
 
   function findScope() {
@@ -319,7 +268,7 @@ function syncCanvaHistory(importPage, createVisualReader) {
       if (closed) return;
       status.textContent = error.name === 'NotAllowedError' ? '未取得分頁畫面。請重新選擇目前的 Canva 分頁。'
         : (error.message || '瀏覽器無法讀取分頁畫面。');
-      button('重試逐頁掃描', () => void chooseVisualArea(scope, snapshot));
+      button('重試掃描差異頁', () => void chooseVisualArea(scope, snapshot));
       button('回到版本清單', () => void scan(scope));
       return;
     }
@@ -381,14 +330,12 @@ function syncCanvaHistory(importPage, createVisualReader) {
     const includeHighlights = Boolean(reader);
     actions.replaceChildren();
     let finish = false;
-    let unsupported = false;
-    let attempts = 0;
     button(includeHighlights ? '停止並保留目前結果' : '取消', includeHighlights ? () => { finish = true; } : stop);
     const scroller = scrollBox(scope);
     const original = scroller?.scrollTop;
     const records = new Map(prior?.records.map(record => [recordKey(record), record]));
-    let checkedPages = prior?.records.reduce((sum, record) => sum + (record.visualScan?.inspected.length || 0), 0) || 0;
-    let changedPages = prior?.records.reduce((sum, record) => sum + (record.visualScan?.changed.length || 0), 0) || 0;
+    let checkedVersions = prior?.records.filter(record => record.changedPreview).length || 0;
+    let changedVersions = prior?.records.filter(record => record.changedPreview?.hasHighlight).length || 0;
     const attempted = new Set();
     const encoder = new TextEncoder();
     let payloadBytes = encoder.encode(JSON.stringify(prior?.records || [])).length;
@@ -396,7 +343,9 @@ function syncCanvaHistory(importPage, createVisualReader) {
     const interrupted = () => closed || finish || Boolean(reader && !reader.active());
     if (includeHighlights) enableHighlights(scope);
     const capture = async () => {
-      for (const [row, record] of collect(scroller || scope)) {
+      const rows = collect(versionList);
+      if (includeHighlights) rows.reverse();
+      for (const [row, record] of rows) {
         const key = recordKey(record);
         if (!records.has(key)) {
           const recordBytes = encoder.encode(JSON.stringify(record)).length + 1;
@@ -405,26 +354,18 @@ function syncCanvaHistory(importPage, createVisualReader) {
           payloadBytes += recordBytes;
         }
         const saved = records.get(key);
-        if (includeHighlights && !saved.visualScan?.reachedEnd && !attempted.has(key) && row.isConnected && !interrupted()) {
+        if (includeHighlights && !saved.changedPreview && !attempted.has(key) && row.isConnected && !interrupted()) {
           attempted.add(key);
-          status.textContent = `正在掃描 ${saved.timestamp}。已檢查 ${checkedPages} 頁。`;
-          const previous = saved.visualScan;
-          const visualScan = await readVersionPages(scope, row, versionList, reader, captureInput.area, previous, interrupted, page => {
-            status.textContent = `正在掃描 ${saved.timestamp} 的第 ${page} 頁。已檢查 ${checkedPages} 頁。`;
-          });
-          attempts++;
-          const bytes = encoder.encode(JSON.stringify(visualScan)).length - (previous ? encoder.encode(JSON.stringify(previous)).length : -14);
+          status.textContent = `正在讀取 ${saved.timestamp} 的差異頁。已確認 ${checkedVersions} / ${records.size} 筆版本。`;
+          const preview = await readChangedPreview(scope, row, versionList, reader, captureInput.area, interrupted);
+          if (!preview) continue;
+          const bytes = encoder.encode(JSON.stringify(preview)).length + 19;
           if (payloadBytes + bytes < 210 * 1024) {
-            saved.visualScan = visualScan;
+            saved.changedPreview = preview;
             payloadBytes += bytes;
-            checkedPages += visualScan.inspected.length - (previous?.inspected.length || 0);
-            changedPages += visualScan.changed.length - (previous?.changed.length || 0);
+            checkedVersions++;
+            if (preview.hasHighlight) changedVersions++;
           } else {
-            finish = true;
-            break;
-          }
-          if (attempts >= 4 && !checkedPages) {
-            unsupported = true;
             finish = true;
             break;
           }
@@ -435,17 +376,19 @@ function syncCanvaHistory(importPage, createVisualReader) {
     let reachedEnd = !scroller;
     try {
       if (scroller) {
-        scroller.scrollTo({ top: 0, behavior: 'instant' });
+        scroller.scrollTo({ top: includeHighlights ? scroller.scrollHeight : 0, behavior: 'instant' });
         await nextPaint();
         let stable = 0;
         const started = performance.now();
         while (!interrupted() && scope.isConnected && (includeHighlights || records.size < 1000) &&
             performance.now() - started < (includeHighlights ? 600_000 : 45_000)) {
+          const top = scroller.scrollTop;
           await capture();
           if (interrupted() || !scope.isConnected) break;
           const oldHeight = scroller.scrollHeight;
-          const atEnd = scroller.scrollTop + scroller.clientHeight >= oldHeight - 3;
-          if (!atEnd) scroller.scrollTo({ top: scroller.scrollTop + Math.max(1, scroller.clientHeight * 0.7), behavior: 'instant' });
+          const atEnd = includeHighlights ? top <= 3 : top + scroller.clientHeight >= oldHeight - 3;
+          const step = Math.max(1, scroller.clientHeight * 0.7) * (includeHighlights ? -1 : 1);
+          scroller.scrollTo({ top: atEnd ? top : top + step, behavior: 'instant' });
           if (atEnd) await delay(150);
           else await nextPaint();
           stable = atEnd && scroller.scrollHeight === oldHeight ? stable + 1 : 0;
@@ -475,21 +418,20 @@ function syncCanvaHistory(importPage, createVisualReader) {
     }
     const snapshot = {
       version: 1, importId: crypto.randomUUID(), designId: design[1],
-      reachedEnd: Boolean(prior?.reachedEnd || reachedEnd), records: Array.from(records.values())
+      reachedEnd: prior ? prior.reachedEnd : reachedEnd, records: Array.from(records.values())
     };
     status.textContent = `讀到 ${records.size} 筆版本。${snapshot.reachedEnd ? '' : '清單尚未讀到末尾。'}`;
     if (includeHighlights) {
-      const complete = snapshot.records.filter(record => record.visualScan?.reachedEnd).length;
-      status.textContent += `已檢查 ${checkedPages} 頁，${changedPages} 頁看到疑似亮點。完整走訪 ${complete} / ${records.size} 筆版本的縮圖列。`;
-      if (unsupported) status.textContent += '未能確認投影片縮圖或預覽，請確認下方縮圖列和「影片亮點變更」都已顯示。';
+      status.textContent += `已確認 ${checkedVersions} 筆差異頁，${changedVersions} 筆看到疑似亮點。`;
+      if (checkedVersions < records.size) status.textContent += `有 ${records.size - checkedVersions} 筆預覽未確認，可繼續掃描。`;
     }
     actions.replaceChildren();
     if (createVisualReader && navigator.mediaDevices?.getDisplayMedia) {
-      if (snapshot.records.some(record => !record.visualScan?.reachedEnd)) {
-        button(checkedPages ? '繼續逐頁掃描' : '逐頁掃描變更', () => void chooseVisualArea(scope, snapshot));
+      if (snapshot.records.some(record => !record.changedPreview)) {
+        button(checkedVersions ? '繼續掃描差異頁' : '掃描差異頁', () => void chooseVisualArea(scope, snapshot));
       }
     } else if (!includeHighlights) {
-      status.textContent += '逐頁掃描需要使用桌面 Chrome 或 Edge 的分頁分享。';
+      status.textContent += '掃描差異頁需要使用桌面 Chrome 或 Edge 的分頁分享。';
     }
     button('送到 TeamFlow 核對', () => relay(snapshot));
     button('下載 JSON', () => {

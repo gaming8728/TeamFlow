@@ -77,7 +77,15 @@ function readSnapshot(body) {
       }
     }
     const visualScan = readVisualScan(row.visualScan);
-    records.push({ timestamp, author, minute, ...(highlights ? { highlights } : {}), ...(visualScan ? { visualScan } : {}) });
+    let changedPreview;
+    if (row.changedPreview !== undefined) {
+      const preview = row.changedPreview;
+      if (!preview || typeof preview.hasHighlight !== 'boolean' ||
+          (preview.page !== null && (!Number.isInteger(preview.page) || preview.page < 1 || preview.page > 1000))) throw invalidImport();
+      changedPreview = { page: preview.page, hasHighlight: preview.hasHighlight };
+    }
+    records.push({ timestamp, author, minute, ...(highlights ? { highlights } : {}), ...(visualScan ? { visualScan } : {}),
+      ...(changedPreview ? { changedPreview } : {}) });
   }
   const authors = new Set(records.map(record => record.author));
   const mappings = new Map();
