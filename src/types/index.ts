@@ -259,7 +259,7 @@ export type ConversationSubmission = {
   | { contentType?: 'conversation'; shareUrl: string; transcript?: never }
   | { contentType?: 'conversation'; transcript: ConversationTranscript; shareUrl?: never }
   | { contentType: 'google-slides' | 'canva'; shareUrl: string; transcript?: never; slidePdf?: never }
-  | { contentType: 'google-slides' | 'canva'; slidePdf: string; transcript?: never; shareUrl?: never }
+  | { contentType: 'canva'; slidePdf: string; transcript?: never; shareUrl?: never }
 );
 
 export interface ConversationGrade {

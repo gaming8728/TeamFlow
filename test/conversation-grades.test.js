@@ -517,6 +517,13 @@ test('Direct Gemini grading through TeamFlow HTTP routes and libSQL', async t =>
       headers: { Authorization: 'Bearer ' + leaderId, 'Content-Type': 'application/json', 'X-TeamFlow-Slides-Pdf': '1' },
       body: JSON.stringify(body)
     });
+    const geminiCallsBeforeInvalidUploads = slideCalls;
+    const googlePdf = await upload({ ...file, contentType: 'google-slides' });
+    assert.equal(googlePdf.status, 400);
+    assert.equal((await googlePdf.json()).code, 'unsupported_grade_input');
+    const mixedCanva = await upload({ ...file, shareUrl: canvaUrl });
+    assert.equal(mixedCanva.status, 400);
+    assert.equal(slideCalls, geminiCallsBeforeInvalidUploads);
     const fallback = await upload(file);
     assert.equal(fallback.status, 200);
     assert.equal(slideRequest.tools, undefined);

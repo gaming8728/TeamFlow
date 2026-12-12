@@ -33,14 +33,19 @@
           </FormDropdown>
         </div>
 
-        <section v-if="isCanva" class="canva-preview" aria-label="Canva 簡報預覽">
+        <div v-if="isCanva" class="task-detail-tabs" role="group" aria-label="Canva 評分方式">
+          <button type="button" :aria-pressed="canvaSource === 'link'" @click="canvaSource = 'link'">連結評分</button>
+          <button type="button" :aria-pressed="canvaSource === 'pdf'" @click="canvaSource = 'pdf'">PDF 檔案評分</button>
+        </div>
+
+        <section v-if="isCanva && !pastePdf" class="canva-preview" aria-label="Canva 分享連結">
           <label class="conversation-field">
-            <span>Canva 嵌入連結（預覽選填）</span>
-            <input v-model.trim="canvaLink" type="text" inputmode="url" maxlength="2048" class="form-input"
-              placeholder="https://www.canva.com/design/…/view?embed" autocomplete="off" :aria-describedby="`${id}-canva-help`" />
-            <small :id="`${id}-canva-help`">在 Canva 選「分享 → 查看全部 → 嵌入」，複製嵌入連結。評分請上傳下方的 PDF。</small>
+            <span>Canva 公開簡報連結</span>
+            <input v-model.trim="shareUrl" type="url" maxlength="2048" required class="form-input"
+              placeholder="https://canva.link/…" autocomplete="off" :aria-describedby="`${id}-canva-help`" />
+            <small :id="`${id}-canva-help`">貼上 Canva 的公開檢視或嵌入連結後即可送出評分，也可先預覽。</small>
           </label>
-          <button type="button" class="btn btn-secondary btn-sm" :disabled="!canvaLink || previewLoading" @click="loadCanvaPreview">
+          <button type="button" class="btn btn-secondary btn-sm" :disabled="!shareUrl || previewLoading" @click="loadCanvaPreview">
             {{ previewLoading ? '載入中…' : '預覽 Canva 簡報' }}
           </button>
           <p v-if="previewError" class="conversation-error" role="alert">{{ previewError }}</p>
@@ -54,10 +59,10 @@
           </template>
         </section>
 
-        <label v-if="pastePdf" class="conversation-field">
+        <label v-else-if="pastePdf" class="conversation-field">
           <span>簡報 PDF（最多 {{ pdfMaxMb }} MB）</span>
           <input ref="pdfInput" type="file" class="form-input" accept=".pdf,application/pdf" @change="choosePdf" />
-          <small v-if="contentType === 'canva'">在 Canva 選「分享 → 下載 → PDF 標準」，再上傳檔案。</small>
+          <small>在 Canva 選「分享 → 下載 → PDF 標準」，再上傳檔案。</small>
         </label>
         <label v-else-if="!pasteText" class="conversation-field">
           <span>{{ selectedKind.linkLabel }}</span>
@@ -73,9 +78,6 @@
         <button v-if="contentType === 'conversation'" type="button" class="btn btn-subtle btn-sm conversation-text-toggle"
           @click="source = pasteText ? 'link' : 'text'">
           {{ pasteText ? '改為貼上分享連結' : '改為貼上對話文字' }}
-        </button>
-        <button v-else-if="!isCanva" type="button" class="btn btn-subtle btn-sm conversation-text-toggle" @click="togglePdf">
-          {{ pastePdf ? '改為貼上公開連結' : '改用簡報 PDF' }}
         </button>
 
         <button type="submit" class="btn btn-primary conversation-submit" :disabled="!canSubmit"
@@ -145,7 +147,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, useId, watch } from 'vue';
+import { computed, onMounted, ref, useId, watch } from 'vue';
 import AppIcon from '../common/AppIcon.vue';
 import FormDropdown from '../common/FormDropdown.vue';
 import SlideGradeReport from './SlideGradeReport.vue';
@@ -174,15 +176,14 @@ const showHistory = ref(false);
 const contentType = ref<GradeContentType>('conversation');
 const selectedKind = computed(() => contentType.value === 'google-slides' ? contentKinds[1] : contentKinds[0]);
 const isCanva = computed(() => contentType.value === 'canva');
-const canvaLink = ref('');
+const canvaSource = ref<'link' | 'pdf'>('link');
 const canvaPreview = ref<{ viewUrl: string; embedUrl: string } | null>(null);
 const previewLoading = ref(false);
 const previewError = ref('');
 let previewRequest = 0;
 const source = ref<'link' | 'text'>('link');
 const pasteText = computed(() => contentType.value === 'conversation' && source.value === 'text');
-const usePdf = ref(false);
-const pastePdf = computed(() => isCanva.value || (contentType.value === 'google-slides' && usePdf.value));
+const pastePdf = computed(() => isCanva.value && canvaSource.value === 'pdf');
 const pdfInput = ref<HTMLInputElement | null>(null);
 const pdfMaxMb = 3;
 const selectedPdf = ref<File | null>(null);
@@ -225,11 +226,14 @@ function gradeLabel(score: number | null) {
 }
 
 watch(contentType, () => {
-  usePdf.value = false;
-  selectedPdf.value = null;
+  canvaSource.value = 'link';
 }, { flush: 'sync' });
 
-watch(canvaLink, () => {
+watch(pastePdf, uploading => {
+  if (!uploading) selectedPdf.value = null;
+}, { flush: 'sync' });
+
+watch(() => links.value.canva, () => {
   previewRequest++;
   canvaPreview.value = null;
   previewLoading.value = false;
@@ -241,7 +245,7 @@ async function loadCanvaPreview() {
   previewLoading.value = true;
   previewError.value = '';
   try {
-    const preview = await api.getCanvaPreview(props.project.id, canvaLink.value);
+    const preview = await api.getCanvaPreview(props.project.id, shareUrl.value);
     if (request === previewRequest) canvaPreview.value = preview;
   } catch (error) {
     if (request === previewRequest) previewError.value = (error as Error).message;
@@ -250,20 +254,11 @@ async function loadCanvaPreview() {
   }
 }
 
-watch([taskId, contentType, source, shareUrl, transcriptText, usePdf, selectedPdf], () => {
+watch([taskId, contentType, source, shareUrl, transcriptText, canvaSource, selectedPdf], () => {
   submissionId.value = null;
   statusMessage.value = '';
   submissionError.value = '';
 }, { flush: 'sync' });
-
-async function togglePdf() {
-  usePdf.value = !usePdf.value;
-  selectedPdf.value = null;
-  if (usePdf.value) {
-    await nextTick();
-    pdfInput.value?.focus();
-  }
-}
 
 function choosePdf(event: Event) {
   const input = event.target as HTMLInputElement;
@@ -328,7 +323,7 @@ async function submit() {
     const scope = { submissionId: submissionId.value, taskId: props.task?.id ?? (taskId.value || null) };
     const type = contentType.value;
     let submission: ConversationSubmission;
-    if (type !== 'conversation' && pastePdf.value && selectedPdf.value) {
+    if (type === 'canva' && pastePdf.value && selectedPdf.value) {
       submission = { ...scope, contentType: type, slidePdf: await encodePdf(selectedPdf.value) };
     } else if (pasteText.value) {
       submission = { ...scope, contentType: 'conversation', transcript: { fileName: 'conversation.txt', text: transcriptText.value } };

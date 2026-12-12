@@ -465,6 +465,14 @@ async function submitGrade(body, projectId, memberId, deadline, requireMoruLink 
   const isSlides = SLIDE_TYPES.includes(contentType);
   if (typeof body.submissionId !== 'string' || !UUID.test(body.submissionId)
       || (taskId !== null && !isId(taskId)) || (contentType !== 'conversation' && !isSlides)) throw invalidBody();
+  const hasLink = body.shareUrl !== undefined;
+  const hasPdf = body.slidePdf !== undefined;
+  if (contentType === 'google-slides' && hasPdf) {
+    throw new GradeError(400, 'unsupported_grade_input', 'Google 簡報請使用公開檢視連結評分。');
+  }
+  if (isSlides ? (body.transcript !== undefined || hasLink === hasPdf) : (hasPdf || hasLink === (body.transcript !== undefined))) {
+    throw invalidBody();
+  }
   const submissionId = body.submissionId.toLowerCase();
   await initSchema();
   if (taskId !== null && !await db.prepare('SELECT 1 FROM tasks WHERE project_id = ? AND id = ?').get(projectId, taskId)) {
@@ -475,11 +483,6 @@ async function submitGrade(body, projectId, memberId, deadline, requireMoruLink 
   const previousGrade = existing && checkSubmission(existing, projectId, memberId, taskId, contentType);
   if (previousGrade) return previousGrade;
 
-  const hasLink = body.shareUrl !== undefined;
-  const hasPdf = body.slidePdf !== undefined;
-  if (isSlides ? (body.transcript !== undefined || hasLink === hasPdf) : (hasPdf || hasLink === (body.transcript !== undefined))) {
-    throw invalidBody();
-  }
   const slidesLink = isSlides && hasLink ? parseSlidesLink(body.shareUrl, contentType) : null;
   const share = !isSlides && hasLink ? parsePublicShare(body.shareUrl) : null;
   if (hasLink && !slidesLink && !share) {
