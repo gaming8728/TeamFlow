@@ -3,6 +3,7 @@ const { parseExpressionAt } = require('acorn');
 const MAX_DOCUMENT_BYTES = 12 * 1024 * 1024;
 const MAX_PUBLISHED_SLIDES = 12;
 const MAX_CANVA_SLIDES = 20;
+const MAX_CANVA_CONTRIBUTION_SLIDES = 24;
 const CANVA_EMBED_HEADERS = {
   'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
 };
@@ -140,12 +141,13 @@ async function readCanvaSlideImages(viewUrl, deadline, priorityPages = []) {
     if (expression.type !== 'Literal' || typeof expression.value !== 'string') throw canvaUnavailable();
     const images = findCanvaPageImages(JSON.parse(expression.value).page, designId);
     if (!images.length) throw canvaUnavailable();
-    const reviewed = Math.min(images.length, MAX_CANVA_SLIDES);
+    const reviewed = Math.min(images.length, priorityPages.length ? MAX_CANVA_CONTRIBUTION_SLIDES : MAX_CANVA_SLIDES);
     const sample = Array.from({ length: reviewed }, (_, index) =>
       images[reviewed === 1 ? 0 : Math.round(index * (images.length - 1) / (reviewed - 1))]);
-    const priority = new Set(priorityPages);
-    const selected = [...new Map([...images.filter(image => priority.has(image.page)), ...sample]
-      .map(image => [image.page, image])).values()].slice(0, reviewed).sort((a, b) => a.page - b.page);
+    const imagesByPage = new Map(images.map(image => [image.page, image]));
+    const selected = [...new Set([...priorityPages, ...sample.map(image => image.page)])]
+      .filter(page => imagesByPage.has(page)).slice(0, reviewed).sort((a, b) => a - b)
+      .map(page => imagesByPage.get(page));
     const attachments = [];
     for (let offset = 0; offset < selected.length; offset += 5) {
       const batch = await Promise.all(selected.slice(offset, offset + 5).map(async ({ page, url }) => {

@@ -12,9 +12,14 @@ function syncCanvaHistory(importPage) {
   const selectedVersion = '[aria-selected="true"],[aria-current]:not([aria-current="false"]),[aria-pressed="true"],[data-selected="true"],[data-state="selected"],[data-state="active"]';
   const toggleLabel = /^(?:highlight changes|show changes|(?:影片|投影片)?亮點變更|顯示變更(?:亮點)?|變更亮點|修改物件亮點|醒目提示變更|突出顯示變更)$/i;
   const delay = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
-  const nextPaint = () => new Promise(resolve => {
-    const timeout = setTimeout(resolve, 120);
-    requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(timeout); resolve(); }));
+  const nextFrame = () => new Promise(resolve => {
+    const finish = () => {
+      clearTimeout(timeout);
+      cancelAnimationFrame(frame);
+      resolve();
+    };
+    const frame = requestAnimationFrame(finish);
+    const timeout = setTimeout(finish, 32);
   });
   const normalize = value => (value || '').replace(/[\u200b\u2060\ufeff]/g, '').replace(/\s+/g, ' ').trim();
   const visible = element => Boolean(element?.getClientRects().length)
@@ -268,9 +273,10 @@ function syncCanvaHistory(importPage) {
       if (overlay) previousOverlay = overlay.parent;
       const active = activeSlide(root, versionList, overlay?.parent);
       const regions = overlay?.regions.slice(0, 12) || [];
+      const regionKey = JSON.stringify(regions);
       return {
         page: active?.page ?? null, thumbnail: active?.node, boxes: overlay?.boxes || [],
-        regions, key: JSON.stringify([active?.page ?? null, regions])
+        regions, regionKey
       };
     };
   }
@@ -290,25 +296,31 @@ function syncCanvaHistory(importPage) {
     if (!action) return null;
     const before = readPreview();
     const alreadySelected = versionIsSelected(action, versionList);
+    const start = performance.now();
     action.click();
     let stable;
-    const start = performance.now();
     while (!interrupted() && scope.isConnected && performance.now() - start < 850) {
-      await delay(24);
+      await nextFrame();
       const now = performance.now();
       if (interrupted()) break;
       const current = readPreview();
       if (current.page === null) continue;
       const newSlide = current.page !== before.page || (current.thumbnail && current.thumbnail !== before.thumbnail);
       const newOverlay = current.boxes.some(node => !before.boxes.includes(node));
+      const regionsChanged = current.regionKey !== before.regionKey;
       const selected = versionIsSelected(action, versionList);
-      if (!newSlide && !newOverlay && current.key === before.key &&
+      if (!newSlide && !newOverlay && !regionsChanged &&
           !(selected && (alreadySelected || now - start >= 180))) continue;
       // The new page label can arrive before the old page's overlay is removed.
-      if (current.page !== before.page && current.boxes.length && !newOverlay &&
-          JSON.stringify(current.regions) === JSON.stringify(before.regions) && now - start < 220) continue;
-      if (stable?.key !== current.key) stable = { key: current.key, at: now };
-      const settleTime = current.regions.length ? 32 : 90;
+      if (current.page !== before.page && current.boxes.length && !newOverlay && !regionsChanged && now - start < 220) continue;
+      if (stable?.page !== current.page || stable.regionKey !== current.regionKey) {
+        stable = { page: current.page, regionKey: current.regionKey, at: now };
+      }
+      // A changed overlay on the selected version can settle in fewer frames. Empty previews
+      // still wait for late overlays, since an empty result is used as page creation evidence.
+      if (!current.regions.length && now - start < 120) continue;
+      const freshHighlight = selected && (newOverlay || regionsChanged);
+      const settleTime = current.regions.length ? (freshHighlight ? 20 : 32) : 90;
       if (now - stable.at >= settleTime) {
         return { page: current.page, hasHighlight: current.regions.length > 0, regions: current.regions };
       }
@@ -453,11 +465,12 @@ function syncCanvaHistory(importPage) {
       if (includeHighlights) {
         status.textContent = '正在從 Canva 網頁讀取差異頁與亮點。';
         enableHighlights(scope);
-        await nextPaint();
+        await nextFrame();
+        await nextFrame();
       }
       if (scroller) {
         scroller.scrollTo({ top: includeHighlights ? scroller.scrollHeight : 0, behavior: 'instant' });
-        await nextPaint();
+        await nextFrame();
         let stable = 0;
         const started = performance.now();
         while (!interrupted() && scope.isConnected && (includeHighlights || records.size < 1000) &&
@@ -470,7 +483,7 @@ function syncCanvaHistory(importPage) {
           const step = Math.max(1, scroller.clientHeight * 0.7) * (includeHighlights ? -1 : 1);
           scroller.scrollTo({ top: atEnd ? top : top + step, behavior: 'instant' });
           if (atEnd) await delay(150);
-          else await nextPaint();
+          else await nextFrame();
           stable = atEnd && scroller.scrollHeight === oldHeight ? stable + 1 : 0;
           if (stable >= 2) {
             await capture();

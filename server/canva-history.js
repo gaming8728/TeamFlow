@@ -213,19 +213,16 @@ async function readContributionEvidence(projectId, designId, { importId, changes
       if (creator?.memberId) {
         const member = byMember.get(creator.memberId);
         const items = byUser.get(member) || new Map();
-        if (items.size < 12) {
-          items.set(`creation:${page}`, {
-            page, timestamp: creator.timestamp, description: '', source: 'creation',
-            modifiedByOthers: originalPages.get(page).editors.some(editor => editor.memberId !== creator.memberId)
-          });
-          byUser.set(member, items);
-        }
+        items.set(`creation:${page}`, {
+          page, timestamp: creator.timestamp, description: '', source: 'creation',
+          modifiedByOthers: originalPages.get(page).editors.some(editor => editor.memberId !== creator.memberId)
+        });
+        byUser.set(member, items);
       }
       for (const editor of editors) {
         const member = byMember.get(editor.memberId);
         if (!member || !editor.regions.length) continue;
         const items = byUser.get(member) || new Map();
-        if (items.size >= 12) continue;
         items.set(`page:${page}`, {
           page, timestamp: editor.timestamp, description: '', source: 'scan',
           location: scope === 'single' ? { scope } : { scope, regions: editor.regions.slice(0, 12) }
@@ -243,20 +240,13 @@ async function readContributionEvidence(projectId, designId, { importId, changes
         byUser.set(member, items);
       }
       for (const { page, label, visual } of highlights) {
-        if (visual || !page || !label || items.size >= 12) continue;
+        if (visual || !page || !label) continue;
         const key = JSON.stringify([page, label]);
         if (!items.has(key)) items.set(key, { page, description: label, timestamp, source: 'highlight' });
       }
     }
-    const ordered = [...byUser].map(([member, items]) => [member, [...items.values()]]);
-    for (let index = 0, count = 0; index < 12 && count < 96; index++) {
-      for (const [member, items] of ordered) {
-        const item = items[index];
-        if (item) {
-          member.changes.push(item);
-          if (++count >= 96) break;
-        }
-      }
+    for (const [member, items] of byUser) {
+      member.changes.push(...items.values());
     }
   }
   const assessedMembers = [...byMember.values()];

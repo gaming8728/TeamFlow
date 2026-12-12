@@ -26,7 +26,7 @@
         <input v-model="includeHighlights" type="checkbox" />
         帶入組員的 Canva 建立與編輯證據（{{ availableHighlights }} 項）
       </label>
-      <small v-if="availableHighlights" class="conversation-note">同頁的掃描區域會依組員彙整，每位組員最多帶入 12 項，並以本次評閱的頁面核對。</small>
+      <small v-if="availableHighlights" class="conversation-note">評分報告會保留所有有版本證據的頁次，並標示 AI 本次可核對的成果。</small>
       <template v-if="includeHighlights && backgroundCandidates.length">
         <h4>核對疑似共用底圖</h4>
         <p class="conversation-note">同一組員在多頁都有接近整頁的亮點。確認為共用底圖後，AI 會合併為一項貢獻。待核對的亮點暫緩歸屬。</p>

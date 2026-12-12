@@ -25,6 +25,9 @@
   <details v-if="grade.contributionReport" :open="initiallyOpen || undefined" class="slide-grade-pages canva-contribution-report">
     <summary>組員貢獻評分</summary>
     <p class="conversation-note">分數代表可核對成果的品質。AI 依匯入的版本亮點區域、改動說明或前後截圖評閱。</p>
+    <p v-if="grade.coverage && grade.coverage.reviewed < grade.coverage.total" class="conversation-note">
+      AI 本次檢視了 {{ grade.coverage.total }} 張投影片中的 {{ grade.coverage.reviewed }} 張。
+    </p>
     <p v-if="!grade.contributionReport.reachedEnd" class="conversation-note">匯入的版本清單可能未讀完。</p>
     <p v-if="grade.contributionReport.backgroundOnlyPages?.length" class="conversation-note">
       底圖已確認，內容待核對（第 {{ grade.contributionReport.backgroundOnlyPages.join('、') }} 頁）。
@@ -33,8 +36,9 @@
       疑似共用底圖待核對（第 {{ grade.contributionReport.unconfirmedBackgroundPages.join('、') }} 頁）。
     </p>
     <ul>
-      <li v-for="member in grade.contributionReport.members" :key="member.memberId">
+      <li v-for="member in memberReports" :key="member.memberId">
         <strong>{{ memberName?.(member.memberId) || '組員' }} · {{ member.score === null ? '證據不足' : `${member.score} / 100` }}</strong>
+        <p v-if="member.contentPageCount" class="conversation-note">內容貢獻 {{ member.contentPageCount }} 頁</p>
         <ul v-if="member.changes.length" class="canva-contribution-changes">
           <li v-for="(change, index) in member.changes" :key="index">
             <template v-if="change.source === 'background' && change.backgroundPages?.length">
@@ -48,6 +52,12 @@
               第 {{ change.page }} 張 · {{ change.location?.scope === 'single' ? '整頁' : change.location?.scope === 'content' ? '頁面內容' : change.timestamp }}
             </template>
             <p v-if="change.observed"><strong>可核對的成果</strong> {{ change.observed }}</p>
+            <small v-else-if="reviewedPages.size && !change.comparison && !wasPageReviewed(change)" class="conversation-note">
+              本次未檢視該頁畫面
+            </small>
+            <small v-else-if="change.source === 'creation' || change.source === 'scan' || change.source === 'background'" class="conversation-note">
+              AI 尚未核對到具體成果
+            </small>
             <small v-if="change.source === 'highlight'" class="conversation-note">Canva 變更亮點</small>
             <template v-if="change.location && (change.location.scope === 'shared' || change.location.scope === 'unconfirmed')">
               <small class="conversation-note">{{ change.location.scope === 'shared' ? '共同編輯頁面中的區域' : '已對應到這位組員的區域' }}</small>
@@ -73,6 +83,15 @@ import { computed } from 'vue';
 import type { ConversationGrade } from '../../types';
 
 const props = defineProps<{ grade: ConversationGrade; initiallyOpen?: boolean; contributionsOnly?: boolean; memberName?: (id: string) => string }>();
+type ContributionChange = NonNullable<ConversationGrade['contributionReport']>['members'][number]['changes'][number];
+const reviewedPages = computed(() => new Set(props.grade.pageFeedback?.map(item => item.page)));
+const memberReports = computed(() => props.grade.contributionReport?.members.map(member => ({
+  ...member,
+  contentPageCount: new Set(member.changes.filter(change => change.source !== 'background').map(change => change.page)).size
+})) ?? []);
+function wasPageReviewed(change: ContributionChange) {
+  return change.backgroundPages?.some(page => reviewedPages.value.has(page)) ?? reviewedPages.value.has(change.page);
+}
 const axes = [
   { id: 'clarity', label: '內容表達', x: 120, y: 26 },
   { id: 'verification', label: '資料查證', x: 176, y: 123 },

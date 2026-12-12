@@ -467,6 +467,7 @@ test('Direct Gemini grading through TeamFlow HTTP routes and libSQL', async t =>
     let embedMode = 'unavailable';
     let observedChange = true;
     let observedBackground = true;
+    let embedPages = [2, 1];
     const pageImageCalls = [];
     t.mock.method(global, 'fetch', async (input, options) => {
       const url = new URL(input);
@@ -484,7 +485,7 @@ test('Direct Gemini grading through TeamFlow HTTP routes and libSQL', async t =>
       if (url.href === canvaUrl + '?embed') {
         assert.equal(options.redirect, 'error');
         const embed = embedMode === 'unavailable' ? null : {
-          page: { sample: { images: [2, 1].map(page => ({
+          page: { sample: { images: embedPages.map(page => ({
             page,
             url: `https://${embedMode === 'external' ? 'untrusted.example' : 'media.canva.com'}/v2/document-image/hash:example/id:DAExample/type:B/width:596?page=${page}&signed=1&csig=example&osig=example`
           })) } }
@@ -521,8 +522,9 @@ test('Direct Gemini grading through TeamFlow HTTP routes and libSQL', async t =>
         readable, summary: '第二頁的資料應補上出處。',
         criteria: ['clarity', 'verification', 'relevance'].map(id => ({ id, score: 27, reason: '資訊具體', evidence: '第 2 張：海岸調查數據' }))
       };
-      if (slideRequest.generationConfig.responseJsonSchema.properties.pageFeedback) {
-        result.pageFeedback = [2, 1].map(page => ({ page, suggestion: `第 ${page} 張請補充資料出處。` }));
+      const pageFeedback = slideRequest.generationConfig.responseJsonSchema.properties.pageFeedback;
+      if (pageFeedback) {
+        result.pageFeedback = pageFeedback.items.properties.page.enum.map(page => ({ page, suggestion: `第 ${page} 張請補充資料出處。` }));
       }
       if (slideRequest.generationConfig.responseJsonSchema.properties.memberReviews) {
         const { contributionEvidence } = JSON.parse(slideRequest.contents[0].parts[0].text);
@@ -755,6 +757,28 @@ test('Direct Gemini grading through TeamFlow HTTP routes and libSQL', async t =>
     assert.deepEqual(editor.changes.map(({ page, source }) => [page, source]), [[1, 'creation'], [2, 'scan']]);
     assert.equal(editor.changes[0].observed, '建立訪談主題投影片，版面可辨識。');
     assert.deepEqual(editor.changes[1].location, { scope: 'shared', regions: [right] });
+    for (const total of [21, 26]) {
+      embedPages = Array.from({ length: total }, (_, index) => index + 1);
+      const longSnapshot = { ...scanned, importId: randomUUID(),
+        records: [...embedPages].reverse().flatMap(page => {
+          const author = scanned.mappings[Number(page === 21)].author;
+          const edit = scanRow(author, page * 2 + 1, page, right);
+          return page <= 3 ? [edit, noHighlightRow(author, page * 2, page)] : [edit];
+        })
+      };
+      assert.equal((await call(importsPath, leaderId, longSnapshot)).status, 200);
+      const response = await send('canva', { shareUrl: canvaUrl,
+        canvaContribution: { importId: longSnapshot.importId, includeHighlights: true, changes: [] } });
+      const longGrade = await response.json();
+      assert.equal(response.status, 200, longGrade.error);
+      assert.deepEqual(longGrade.coverage, { reviewed: Math.min(total, 24), total });
+      const longMain = longGrade.contributionReport.members.find(item => item.memberId === memberId);
+      assert.deepEqual([...new Set(longMain.changes.map(change => change.page))], embedPages.filter(page => page !== 21));
+      assert.deepEqual(longMain.changes.filter(change => change.source === 'scan' && change.observed).map(change => change.page),
+        embedPages.slice(0, 24).filter(page => page !== 21));
+      assert.equal(longGrade.contributionReport.members.find(item => item.memberId === peerId).score, 87);
+    }
+    embedPages = [2, 1];
     const broad = { left: 2, top: 2, right: 98, bottom: 98 };
     const withBackground = {
       ...scanned, importId: randomUUID(),

@@ -325,7 +325,7 @@ async function gradeSlides(ids, context, contentType, input, deadline, contribut
     const scanPages = [...new Set(contributionInput.flatMap(item => item.changes.flatMap(change => change.location ? [change.page] : [])))];
     const creationPages = [...new Set(contributionInput.flatMap(item => item.changes.flatMap(change => change.source === 'creation' ? [change.page] : [])))];
     const pageObservationSchema = allowedPages => ({
-      type: 'array', maxItems: 12,
+      type: 'array', maxItems: allowedPages.length,
       items: { type: 'object', required: ['page', 'description'], properties: {
         page: { type: 'integer', enum: allowedPages }, description: { type: 'string', maxLength: 160 }
       } }
@@ -681,7 +681,9 @@ async function submitGrade(body, projectId, memberId, deadline, requireMoruLink 
           if (contribution) {
             contributions = await readContributionEvidence(projectId, new URL(viewUrl).pathname.split('/')[2], contribution);
           }
-          const priorityPages = contributions?.members.flatMap(({ changes }) => changes.filter(change => !change.comparison).map(({ page }) => page));
+          const pagesByMember = contributions?.members.map(({ changes }) =>
+            changes.filter(change => !change.comparison).map(({ page }) => page)).filter(pages => pages.length);
+          const priorityPages = pagesByMember ? [...pagesByMember.map(pages => pages[0]), ...pagesByMember.flat()] : undefined;
           slideInput = await prepareCanvaLink(viewUrl, deadline, priorityPages);
           if (slideInput.coverage && contributions?.members.some(({ changes }) =>
             changes.some(change => !change.comparison && !change.source && change.page > slideInput.coverage.total))) {
