@@ -12,10 +12,22 @@ const accessDenied = () => new CanvaHistoryError(403, '你目前無法存取這�
 const DESIGN_ID = /^[A-Za-z0-9_-]{6,80}$/;
 const IMPORT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const RECENT_LIMIT = 8;
+const MAX_SCREENSHOT_BYTES = 120 * 1024;
+const MAX_COMPARISONS = 8;
 
 function field(value, limit) {
   if (typeof value !== 'string' || value.length > limit || /[\u0000-\u001f]/.test(value)) throw invalidImport();
   return value.trim();
+}
+
+function readScreenshot(value) {
+  if (typeof value !== 'string' || value.length > 4 * Math.ceil(MAX_SCREENSHOT_BYTES / 3) ||
+      value.length % 4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(value)) throw invalidImport();
+  const bytes = Buffer.from(value, 'base64');
+  if (bytes.length < 12 || bytes.length > MAX_SCREENSHOT_BYTES ||
+      bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff ||
+      bytes.at(-2) !== 0xff || bytes.at(-1) !== 0xd9) throw invalidImport();
+  return { inlineData: { mimeType: 'image/jpeg', data: value } };
 }
 
 function readSnapshot(body) {
@@ -36,7 +48,21 @@ function readSnapshot(body) {
     const key = JSON.stringify([timestamp, author, minute]);
     if (seen.has(key)) continue;
     seen.add(key);
-    records.push({ timestamp, author, minute });
+    let highlights;
+    if (row.highlights !== undefined) {
+      if (!Array.isArray(row.highlights) || row.highlights.length > 12) throw invalidImport();
+      highlights = [];
+      const unique = new Set();
+      for (const highlight of row.highlights) {
+        const label = field(highlight?.label, 120);
+        const page = highlight?.page;
+        if ((page !== null && (!Number.isInteger(page) || page < 1 || page > 1000)) || (page === null && !label)) throw invalidImport();
+        const id = JSON.stringify([page, label]);
+        if (!unique.has(id)) highlights.push({ page, label });
+        unique.add(id);
+      }
+    }
+    records.push({ timestamp, author, minute, ...(highlights ? { highlights } : {}) });
   }
   const authors = new Set(records.map(record => record.author));
   const mappings = new Map();
@@ -74,9 +100,9 @@ async function listCanvaHistory(projectId, userId, before, designId = null) {
   };
 }
 
-async function readContributionEvidence(projectId, designId, { importId, changes }) {
+async function readContributionEvidence(projectId, designId, { importId, changes, includeHighlights = false }) {
   if (typeof importId !== 'string' || !IMPORT_ID.test(importId) ||
-      !Array.isArray(changes) || changes.length > 24) throw invalidImport();
+      !Array.isArray(changes) || changes.length > 24 || typeof includeHighlights !== 'boolean') throw invalidImport();
   const row = await db.prepare(
     'SELECT snapshot_json FROM canva_history_imports WHERE project_id = ? AND import_id = ?'
   ).get(projectId, importId);
@@ -88,18 +114,61 @@ async function readContributionEvidence(projectId, designId, { importId, changes
   const byMember = new Map(members.map(({ user_id }) => [user_id, { memberId: user_id, changes: [] }]));
   const mappings = new Map(snapshot.mappings.map(({ author, memberId }) => [author, byMember.get(memberId)]));
   const seen = new Set();
+  let comparisonCount = 0;
   for (const change of changes) {
     const { recordIndex, page } = change || {};
     const text = change?.description;
     const description = field(typeof text === 'string' ? text.replace(/[\r\n\t]/g, ' ') : text, 240);
     const record = Number.isInteger(recordIndex) && snapshot.records[recordIndex];
     const member = record?.author && mappings.get(record.author);
-    const key = JSON.stringify([recordIndex, page, description]);
-    if (!member || !Number.isSafeInteger(page) || page < 1 || page > 1000 || !description || seen.has(key)) {
+    const key = JSON.stringify([recordIndex, page, change?.comparison === undefined ? description : null]);
+    if (!member || !Number.isSafeInteger(page) || page < 1 || page > 1000 ||
+        (!description && change?.comparison === undefined) || seen.has(key)) {
       throw new CanvaHistoryError(400, '請為已對應組員的版本填寫有效頁碼及改動內容，並移除重複項目。');
     }
     seen.add(key);
-    member.changes.push({ page, description, timestamp: record.timestamp });
+    let comparison;
+    if (change.comparison !== undefined) {
+      const previous = snapshot.records[recordIndex + 1];
+      if (!previous || (++comparisonCount > MAX_COMPARISONS) ||
+          (record.minute !== null && previous.minute !== null && previous.minute > record.minute)) {
+        throw new CanvaHistoryError(400, '請選擇有前一個版本的紀錄進行比較。每次最多附上 8 組截圖。');
+      }
+      const before = readScreenshot(change.comparison?.before);
+      const after = readScreenshot(change.comparison?.after);
+      if (before.inlineData.data === after.inlineData.data) {
+        throw new CanvaHistoryError(400, '前後版本使用了相同截圖，請確認各選一張對應畫面。');
+      }
+      comparison = { before, after, beforeTimestamp: previous.timestamp, ref: comparisonCount };
+    }
+    member.changes.push({ page, description, timestamp: record.timestamp, comparison });
+  }
+  if (includeHighlights) {
+    const byUser = new Map();
+    for (const { author, timestamp, highlights } of snapshot.records) {
+      const member = mappings.get(author);
+      if (!member || !highlights?.length) continue;
+      let items = byUser.get(member);
+      if (!items) {
+        items = new Map();
+        byUser.set(member, items);
+      }
+      for (const { page, label } of highlights) {
+        if (!page || !label || items.size >= 12) continue;
+        const key = JSON.stringify([page, label]);
+        if (!items.has(key)) items.set(key, { page, description: label, timestamp, source: 'highlight' });
+      }
+    }
+    const ordered = [...byUser].map(([member, items]) => [member, [...items.values()]]);
+    for (let index = 0, count = 0; index < 12 && count < 96; index++) {
+      for (const [member, items] of ordered) {
+        const item = items[index];
+        if (item) {
+          member.changes.push(item);
+          if (++count >= 96) break;
+        }
+      }
+    }
   }
   return { importId, reachedEnd: snapshot.reachedEnd, members: [...byMember.values()] };
 }

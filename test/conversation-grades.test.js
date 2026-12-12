@@ -138,16 +138,19 @@ test('Direct Gemini grading through TeamFlow HTTP routes and libSQL', async t =>
   await t.test('imports Canva version evidence only into the selected project', async () => {
     const endpoint = '/api/projects/' + projectId + '/canva-history';
     const otherEndpoint = '/api/projects/other-project/canva-history';
-    const row = { author: 'Canva 編輯者', timestamp: '12月8日 下午11:06', minute: 27_000_000 };
+    const row = { author: 'Canva 編輯者', timestamp: '12月8日 下午11:06', minute: 27_000_000,
+      highlights: [{ page: 2, label: '訪談圖表' }, { page: null, label: '頁次不明' }] };
+    const previous = { ...row, timestamp: '12月8日 下午11:01', minute: row.minute - 5, highlights: [] };
     const snapshot = {
       version: 1, importId: randomUUID(), designId: 'DAExample', reachedEnd: true,
-      records: [row, row], mappings: [{ author: row.author, memberId }]
+      records: [row, row, previous], mappings: [{ author: row.author, memberId }]
     };
     assert.equal((await call(endpoint, undefined, snapshot)).status, 401);
     assert.equal((await call(otherEndpoint, memberId, snapshot)).status, 403);
     assert.equal((await call(endpoint, memberId, {
       ...snapshot, mappings: [{ author: row.author, memberId: 'outside-project' }]
     })).status, 400);
+    assert.equal((await call(endpoint, memberId, { ...snapshot, records: [{ ...row, highlights: [{ page: -1, label: '無效' }] }] })).status, 400);
     assert.equal((await call(endpoint, memberId, snapshot)).status, 200);
     assert.equal((await call(endpoint, memberId, snapshot)).status, 200);
     assert.equal((await call(endpoint, peerId, snapshot)).status, 409);
@@ -156,7 +159,7 @@ test('Direct Gemini grading through TeamFlow HTTP routes and libSQL', async t =>
     const { imports, nextCursor } = await response.json();
     assert.equal(nextCursor, null);
     assert.equal(imports.length, 1);
-    assert.deepEqual(imports[0].records, [row]);
+    assert.deepEqual(imports[0].records, [row, previous]);
     assert.deepEqual(imports[0].mappings, snapshot.mappings);
     assert.equal((await call(otherEndpoint, memberId)).status, 403);
   });
@@ -443,6 +446,7 @@ test('Direct Gemini grading through TeamFlow HTTP routes and libSQL', async t =>
     let slideCalls = 0;
     let slideRequest;
     let embedMode = 'unavailable';
+    let observedChange = true;
     const pageImageCalls = [];
     t.mock.method(global, 'fetch', async (input, options) => {
       const url = new URL(input);
@@ -503,6 +507,9 @@ test('Direct Gemini grading through TeamFlow HTTP routes and libSQL', async t =>
       if (slideRequest.generationConfig.responseJsonSchema.properties.memberReviews) {
         const { contributionEvidence } = JSON.parse(slideRequest.contents[0].parts[0].text);
         result.memberReviews = [{ member: contributionEvidence[0].member, score: 87, feedback: '第 2 張的訪談數據可再補上出處。' }];
+      }
+      if (slideRequest.generationConfig.responseJsonSchema.properties.changeObservations) {
+        result.changeObservations = observedChange ? [{ ref: 1, difference: '新增訪談圖表並調整標題位置。' }] : [];
       }
       return Response.json({ candidates: [{
         finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(result) }] }, urlContextMetadata
@@ -643,6 +650,48 @@ test('Direct Gemini grading through TeamFlow HTTP routes and libSQL', async t =>
     const timelineOnly = await send('canva', { ...withContributions, canvaContribution: { ...canvaContribution, changes: [] } });
     assert.equal(timelineOnly.status, 200);
     assert.ok((await timelineOnly.json()).contributionReport.members.every(member => member.score === null));
+    const highlighted = await send('canva', { ...withContributions,
+      canvaContribution: { ...canvaContribution, includeHighlights: true, changes: [] } });
+    const highlightGrade = await highlighted.json();
+    assert.equal(highlighted.status, 200, highlightGrade.error);
+    assert.deepEqual(highlightGrade.contributionReport.members.find(member => member.memberId === memberId).changes, [
+      { timestamp: matching[0].records[0].timestamp, description: '訪談圖表', page: 2, source: 'highlight' }
+    ]);
+    const { createCanvas } = require('@napi-rs/canvas');
+    const screenshot = color => {
+      const canvas = createCanvas(24, 24);
+      const graphics = canvas.getContext('2d');
+      graphics.fillStyle = color;
+      graphics.fillRect(0, 0, 24, 24);
+      return canvas.toBuffer('image/jpeg').toString('base64');
+    };
+    const before = screenshot('white');
+    const after = screenshot('steelblue');
+    const compare = (patch = {}) => fetch(teamflowUrl + resultPath, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + leaderId, 'Content-Type': 'application/json', 'X-TeamFlow-Canva-Comparison': '1' },
+      body: JSON.stringify({ submissionId: randomUUID(), taskId, contentType: 'canva', shareUrl: canvaUrl,
+        canvaContribution: { importId: matching[0].importId,
+          changes: [{ recordIndex: 0, page: 2, description: '', comparison: { before, after }, ...patch }] }
+      })
+    });
+    assert.equal((await compare({ comparison: { before, after: before } })).status, 400);
+    assert.equal((await compare({ comparison: { before, after: 'dGV4dA==' } })).status, 400);
+    assert.equal((await compare({ recordIndex: 1 })).status, 400);
+    const comparison = await compare();
+    const compared = await comparison.json();
+    assert.equal(comparison.status, 200, compared.error);
+    assert.equal(compared.score, assessed.score);
+    const comparedMember = compared.contributionReport.members.find(member => member.memberId === memberId);
+    assert.equal(comparedMember.score, 87);
+    assert.deepEqual(comparedMember.changes[0].comparison, {
+      beforeTimestamp: matching[0].records[1].timestamp, observed: '新增訪談圖表並調整標題位置。'
+    });
+    assert.equal(slideRequest.contents[0].parts.filter(part => part.inlineData?.mimeType === 'image/jpeg').length, 2);
+    assert.ok(!JSON.stringify(compared).includes(after));
+    observedChange = false;
+    const unchanged = await compare();
+    assert.ok((await unchanged.json()).contributionReport.members.every(member => member.score === null));
     const history = await (await call(resultPath + '?taskId=' + taskId, leaderId)).json();
     assert.ok(history.grades.some(item => item.submissionId === file.submissionId));
     assert.deepEqual(history.grades.find(item => item.submissionId === assessed.submissionId).contributionReport, assessed.contributionReport);

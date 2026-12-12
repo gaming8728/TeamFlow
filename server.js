@@ -554,7 +554,8 @@ async function handleRequest(req, res) {
         return;
       }
       const result = method === 'POST'
-        ? await grades.submitGrade(await grades.readBody(req, req.headers['x-teamflow-slides-pdf'] === '1'), projectId, user.id, deadline)
+        ? await grades.submitGrade(await grades.readBody(req, req.headers['x-teamflow-canva-comparison'] === '1'
+          ? 'canva-comparison' : req.headers['x-teamflow-slides-pdf'] === '1'), projectId, user.id, deadline)
         : await grades.listGrades(projectId, user.id, parsedUrl.searchParams.get('before'),
           parsedUrl.searchParams.get('taskId'), parsedUrl.searchParams.get('scope') === 'project');
       sendJson(res, 200, result, headers);

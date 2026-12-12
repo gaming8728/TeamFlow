@@ -11,6 +11,7 @@
           <ol class="canva-history-instructions">
             <li>把「同步 Canva 版本紀錄」拖到桌面瀏覽器的書籤列。</li>
             <li>在 Canva 開啟設計的「檔案 → 版本紀錄」，點書籤，等清單讀取完成。</li>
+            <li>點「逐筆讀取變更亮點」，讓書籤依序預覽並整理可辨識的改動。</li>
             <li>點「送到 TeamFlow 核對」，對應編輯者後再儲存。</li>
           </ol>
           <div class="canva-history-actions">
@@ -31,7 +32,7 @@
         <form v-if="draft" class="settings-card card canva-history-card" @submit.prevent="save">
           <h3>核對這批紀錄</h3>
           <p>Canva 設計 {{ draft.designId }} · {{ draft.records.length }} 筆{{ draft.reachedEnd ? '' : ' · 未讀到清單末尾' }}</p>
-          <p class="conversation-note">這些資料會分享給此專題組員。版本紀錄可用來核對編輯時間與編輯者。</p>
+          <p class="conversation-note">版本時間、編輯者與已取得的亮點會分享給此專題組員，可用於 Canva 簡報評分。</p>
           <div v-if="authors.length" class="canva-history-mappings">
             <label v-for="author in authors" :key="author" class="conversation-field">
               <span>{{ author }}</span>
@@ -113,12 +114,18 @@ function readDraft(input: unknown): CanvaHistoryDraft {
         !record || typeof record.author !== 'string' || record.author.length > 160 ||
         typeof record.timestamp !== 'string' || !record.timestamp.trim() || record.timestamp.length > 120 ||
         /[\u0000-\u001f]/.test(record.author + record.timestamp) ||
-        (record.minute !== null && (!Number.isSafeInteger(record.minute) || Math.abs(record.minute) > 200_000_000)))) {
+        (record.minute !== null && (!Number.isSafeInteger(record.minute) || Math.abs(record.minute) > 200_000_000)) ||
+        (record.highlights !== undefined && (!Array.isArray(record.highlights) || record.highlights.length > 12 ||
+          record.highlights.some(item => !item || typeof item.label !== 'string' || item.label.length > 120 ||
+            /[\u0000-\u001f]/.test(item.label) ||
+            (item.page === null ? !item.label.trim() : !Number.isInteger(item.page) || item.page < 1 || item.page > 1000)))))) {
     throw new Error('無法讀取版本紀錄，請重新使用 Canva 同步書籤。');
   }
   return {
     version: 1, importId: value.importId, designId: value.designId, reachedEnd: value.reachedEnd,
-    records: value.records.map(({ timestamp, author, minute }) => ({ timestamp, author, minute }))
+    records: value.records.map(({ timestamp, author, minute, highlights }) => ({
+      timestamp, author, minute, ...(highlights ? { highlights: highlights.map(({ page, label }) => ({ page, label })) } : {})
+    }))
   };
 }
 

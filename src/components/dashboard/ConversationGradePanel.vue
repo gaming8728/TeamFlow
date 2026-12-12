@@ -86,7 +86,7 @@
           <AppIcon name="auto_awesome" /> {{ submitting ? '評分中…' : '開始 AI 評分' }}
         </button>
         <p v-if="!isCanva" class="conversation-note">支援 Gemini、ChatGPT 與 Google 簡報公開檢視連結。</p>
-        <p :id="`${id}-disclosure`" class="conversation-note">提交內容、專題脈絡和用來評分的改動說明會傳給 Gemini。評分結果僅提交者和組長可查閱。</p>
+        <p :id="`${id}-disclosure`" class="conversation-note">提交內容、專題脈絡和選擇附上的版本截圖會傳給 Gemini。評分結果僅提交者和組長可查閱。</p>
       </fieldset>
       <p v-if="statusMessage" class="conversation-note" role="status">{{ statusMessage }}</p>
       <p v-if="submissionError" class="conversation-error" role="alert">{{ submissionError }}</p>

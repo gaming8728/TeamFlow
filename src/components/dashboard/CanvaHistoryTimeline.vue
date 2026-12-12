@@ -1,4 +1,17 @@
 <template>
+  <section v-if="hasHighlightScan" class="canva-history-highlight-summary">
+    <h4>依編輯者整理的變更亮點</h4>
+    <p class="conversation-note">{{ recordsWithHighlights }} / {{ records.length }} 筆版本取得亮點。其餘版本尚無可讀的亮點證據。</p>
+    <details v-for="[author, items] in highlightsByAuthor" :key="author">
+      <summary>{{ memberLabel(author) }} · {{ items.length }} 項亮點</summary>
+      <ul>
+        <li v-for="(item, index) in items" :key="index">
+          {{ item.page === null ? '頁次未辨識' : `第 ${item.page} 張` }} · {{ item.label || 'Canva 標示此頁有改動' }}
+          <small class="conversation-note">{{ item.timestamp }}</small>
+        </li>
+      </ul>
+    </details>
+  </section>
   <ol class="canva-history-timeline">
     <li v-for="(group, index) in groups" :key="index">
       <strong>{{ memberLabel(group.record.author) }}</strong>
@@ -22,6 +35,19 @@ const props = defineProps<{
   members: Member[];
   mappings: CanvaHistoryImport['mappings'];
 }>();
+
+const hasHighlightScan = computed(() => props.records.some(record => record.highlights !== undefined));
+const recordsWithHighlights = computed(() => props.records.filter(record => record.highlights?.length).length);
+const highlightsByAuthor = computed(() => {
+  const authors = new Map<string, { page: number | null; label: string; timestamp: string }[]>();
+  for (const record of props.records) {
+    if (!record.highlights?.length) continue;
+    const items = authors.get(record.author) || [];
+    items.push(...record.highlights.map(item => ({ ...item, timestamp: record.timestamp })));
+    authors.set(record.author, items);
+  }
+  return [...authors];
+});
 
 const groups = computed(() => {
   const groups: { record: CanvaHistoryRecord; records: CanvaHistoryRecord[] }[] = [];

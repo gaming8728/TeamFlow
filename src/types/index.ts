@@ -99,6 +99,7 @@ export interface CanvaHistoryRecord {
   timestamp: string;
   author: string;
   minute: number | null;
+  highlights?: { page: number | null; label: string }[];
 }
 
 export interface CanvaHistoryDraft {
@@ -277,7 +278,11 @@ export interface ConversationTranscript {
 
 export interface CanvaContributionInput {
   importId: string;
-  changes: { recordIndex: number; page: number; description: string }[];
+  includeHighlights?: boolean;
+  changes: {
+    recordIndex: number; page: number; description: string;
+    comparison?: { before: string; after: string };
+  }[];
 }
 
 export type ConversationSubmission = {
@@ -308,7 +313,11 @@ export interface ConversationGrade {
       memberId: string;
       score: number | null;
       feedback: string;
-      changes: { timestamp: string; page: number; description: string }[];
+      changes: {
+        timestamp: string; page: number; description: string;
+        source?: 'highlight';
+        comparison?: { beforeTimestamp: string; observed: string | null };
+      }[];
     }[];
   };
   maxScore: 100;
