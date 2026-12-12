@@ -131,9 +131,11 @@ async function listCanvaHistory(projectId, userId, before, designId = null) {
   };
 }
 
-async function readContributionEvidence(projectId, designId, { importId, changes, includeHighlights = false }) {
+async function readContributionEvidence(projectId, designId, { importId, changes, includeHighlights = false, backgroundDecisions = [] }) {
   if (typeof importId !== 'string' || !IMPORT_ID.test(importId) ||
-      !Array.isArray(changes) || changes.length > 24 || typeof includeHighlights !== 'boolean') throw invalidImport();
+      !Array.isArray(changes) || changes.length > 24 || typeof includeHighlights !== 'boolean' ||
+      !Array.isArray(backgroundDecisions) || backgroundDecisions.length > 1000 ||
+      (!includeHighlights && backgroundDecisions.length)) throw invalidImport();
   const row = await db.prepare(
     'SELECT snapshot_json FROM canva_history_imports WHERE project_id = ? AND import_id = ?'
   ).get(projectId, importId);
@@ -174,11 +176,30 @@ async function readContributionEvidence(projectId, designId, { importId, changes
     }
     member.changes.push({ page, description, timestamp: record.timestamp, comparison });
   }
+  let confirmedBackgrounds = [];
+  let unconfirmedBackgroundPages = [];
   if (includeHighlights) {
     const byUser = new Map();
-    const { canvaPageAttributions } = await import('../src/utils/canva-attribution.mjs');
+    const { canvaPageAttributions, canvaBackgroundCandidates, canvaContentAttributions } = await import('../src/utils/canva-attribution.mjs');
     const memberIds = new Map([...mappings].flatMap(([author, member]) => member ? [[author, member.memberId]] : []));
-    for (const { page, scope, editors } of canvaPageAttributions(snapshot.records, memberIds)) {
+    const pages = canvaPageAttributions(snapshot.records, memberIds);
+    const candidates = canvaBackgroundCandidates(pages);
+    const eligible = new Set(candidates.map(candidate => candidate.memberId));
+    const decisions = new Map();
+    for (const item of backgroundDecisions) {
+      if (!eligible.has(item?.memberId) || !['background', 'page-edit'].includes(item.action) || decisions.has(item.memberId)) {
+        throw new CanvaHistoryError(400, '共用底圖的確認內容已變動，請重新讀取版本紀錄。');
+      }
+      decisions.set(item.memberId, item.action);
+    }
+    confirmedBackgrounds = candidates.filter(({ memberId }) => decisions.get(memberId) === 'background');
+    unconfirmedBackgroundPages = candidates.filter(({ memberId }) => !decisions.has(memberId)).flatMap(({ pages }) => pages);
+    for (const { memberId, pages, timestamp } of confirmedBackgrounds) {
+      byUser.set(byMember.get(memberId), new Map([['background', {
+        page: pages[0], timestamp, description: '', source: 'background', backgroundPages: pages
+      }]]));
+    }
+    for (const { page, scope, editors } of canvaContentAttributions(pages, candidates, decisions)) {
       for (const editor of editors) {
         const member = byMember.get(editor.memberId);
         if (!member || !editor.regions.length) continue;
@@ -186,7 +207,7 @@ async function readContributionEvidence(projectId, designId, { importId, changes
         if (items.size >= 12) continue;
         items.set(`page:${page}`, {
           page, timestamp: editor.timestamp, description: '', source: 'scan',
-          location: { scope, regions: editor.regions.slice(0, 12) }
+          location: scope === 'single' ? { scope } : { scope, regions: editor.regions.slice(0, 12) }
         });
         byUser.set(member, items);
       }
@@ -216,7 +237,12 @@ async function readContributionEvidence(projectId, designId, { importId, changes
       }
     }
   }
-  return { importId, reachedEnd: snapshot.reachedEnd, members: [...byMember.values()] };
+  const assessedMembers = [...byMember.values()];
+  const contentPages = new Set(assessedMembers.flatMap(member => member.changes.flatMap(change => change.source === 'background' ? [] : [change.page])));
+  const backgroundOnlyPages = [...new Set(confirmedBackgrounds.flatMap(item => item.pages))]
+    .filter(page => !contentPages.has(page)).sort((a, b) => a - b);
+  return { importId, reachedEnd: snapshot.reachedEnd, members: assessedMembers,
+    backgroundOnlyPages, unconfirmedBackgroundPages: [...new Set(unconfirmedBackgroundPages)].sort((a, b) => a - b) };
 }
 
 async function saveCanvaHistory(projectId, userId, body) {

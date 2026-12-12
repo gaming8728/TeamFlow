@@ -454,6 +454,7 @@ test('Direct Gemini grading through TeamFlow HTTP routes and libSQL', async t =>
     let slideRequest;
     let embedMode = 'unavailable';
     let observedChange = true;
+    let observedBackground = true;
     const pageImageCalls = [];
     t.mock.method(global, 'fetch', async (input, options) => {
       const url = new URL(input);
@@ -515,6 +516,8 @@ test('Direct Gemini grading through TeamFlow HTTP routes and libSQL', async t =>
         const { contributionEvidence } = JSON.parse(slideRequest.contents[0].parts[0].text);
         result.memberReviews = contributionEvidence.map(({ member, changes }) => ({
           member, score: 87, feedback: '第 2 張的訪談數據可再補上出處。',
+          ...(observedBackground && changes.some(change => change.source === 'background')
+            ? { backgroundObservation: '共用淡色底圖與一致的版面框線。' } : {}),
           pageObservations: changes.filter(change => change.source === 'scan').map(change => ({
             page: change.page, description: `第 ${change.page} 張的訪談統計長條圖。`
           }))
@@ -699,15 +702,56 @@ test('Direct Gemini grading through TeamFlow HTTP routes and libSQL', async t =>
     assert.equal(peer.score, 87);
     assert.equal(main.changes[0].observed, '第 1 張的訪談統計長條圖。');
     assert.deepEqual(main.changes.map(({ page, location }) => [page, location]),
-      [[1, { scope: 'single', regions: [left] }], [2, { scope: 'shared', regions: [left] }]]);
+      [[1, { scope: 'single' }], [2, { scope: 'shared', regions: [left] }]]);
     assert.deepEqual(peer.changes.map(({ page, location }) => [page, location]),
       [[2, { scope: 'shared', regions: [right] }]]);
     assert.equal(locationInput.length, 2);
-    assert.ok(locationInput.some(item => item.changes.some(change => change.location?.regions[0].left === 48)));
+    assert.ok(locationInput.some(item => item.changes.some(change => change.location?.regions?.[0]?.left === 48)));
     assert.doesNotMatch(JSON.stringify(locationInput), /Canva 編輯者|user_/);
     const filtered = await call(resultPath + '?canvaImportId=' + scanned.importId, leaderId);
     assert.deepEqual((await filtered.json()).grades.map(item => item.submissionId), [attributedGrade.submissionId]);
     assert.deepEqual((await (await call(resultPath + '?canvaImportId=' + scanned.importId, peerId)).json()).grades, []);
+    const broad = { left: 2, top: 2, right: 98, bottom: 98 };
+    const withBackground = {
+      ...scanned, importId: randomUUID(),
+      records: [
+        scanRow(scanned.mappings[1].author, 5, 2, right),
+        scanRow(scanned.mappings[0].author, 4, 3, broad),
+        scanRow(scanned.mappings[0].author, 3, 2, broad),
+        scanRow(scanned.mappings[0].author, 2, 1, broad)
+      ]
+    };
+    assert.equal((await call(importsPath, leaderId, withBackground)).status, 200);
+    const gradeBackground = decisions => send('canva', { shareUrl: canvaUrl,
+      canvaContribution: { importId: withBackground.importId, includeHighlights: true, changes: [], backgroundDecisions: decisions } });
+    const pending = await gradeBackground([]);
+    assert.equal(pending.status, 200);
+    const pendingReport = (await pending.json()).contributionReport;
+    assert.deepEqual(pendingReport.unconfirmedBackgroundPages, [1, 2, 3]);
+    assert.equal(pendingReport.members.find(member => member.memberId === memberId).score, null);
+    const completed = await gradeBackground([{ memberId, action: 'background' }]);
+    const completedGrade = await completed.json();
+    assert.equal(completed.status, 200, completedGrade.error);
+    assert.equal(completedGrade.score, assessed.score);
+    assert.deepEqual(completedGrade.contributionReport.backgroundOnlyPages, [1, 3]);
+    const backgroundAuthor = completedGrade.contributionReport.members.find(member => member.memberId === memberId);
+    assert.equal(backgroundAuthor.score, 87);
+    assert.equal(backgroundAuthor.changes.length, 1);
+    assert.equal(backgroundAuthor.changes[0].source, 'background');
+    assert.deepEqual(backgroundAuthor.changes[0].backgroundPages, [1, 2, 3]);
+    assert.equal(backgroundAuthor.changes[0].observed, '共用淡色底圖與一致的版面框線。');
+    const contentAuthor = completedGrade.contributionReport.members.find(member => member.memberId === peerId);
+    assert.equal(contentAuthor.score, 87);
+    assert.equal(contentAuthor.changes[0].page, 2);
+    assert.deepEqual(contentAuthor.changes[0].location, { scope: 'content', regions: [right] });
+    assert.equal((await gradeBackground([{ memberId: peerId, action: 'background' }])).status, 400);
+    observedBackground = false;
+    const unverified = await gradeBackground([{ memberId, action: 'background' }]);
+    assert.equal(unverified.status, 200);
+    assert.equal((await unverified.json()).contributionReport.members.find(member => member.memberId === memberId).score, null);
+    const ordinary = await gradeBackground([{ memberId, action: 'page-edit' }]);
+    assert.equal(ordinary.status, 200);
+    assert.equal((await ordinary.json()).contributionReport.members.find(member => member.memberId === memberId).changes[0].location.scope, 'single');
     const { createCanvas } = require('@napi-rs/canvas');
     const screenshot = color => {
       const canvas = createCanvas(24, 24);
@@ -746,6 +790,7 @@ test('Direct Gemini grading through TeamFlow HTTP routes and libSQL', async t =>
     const history = await (await call(resultPath + '?taskId=' + taskId, leaderId)).json();
     assert.ok(history.grades.some(item => item.submissionId === file.submissionId));
     assert.deepEqual(history.grades.find(item => item.submissionId === assessed.submissionId).contributionReport, assessed.contributionReport);
+    assert.deepEqual(history.grades.find(item => item.submissionId === completedGrade.submissionId).contributionReport, completedGrade.contributionReport);
     assert.ok(history.grades.every(item => item.taskId === taskId));
     assert.deepEqual((await (await call(resultPath + '?taskId=' + taskId, peerId)).json()).grades, []);
   });

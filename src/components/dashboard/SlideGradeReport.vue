@@ -26,17 +26,27 @@
     <summary>組員貢獻評分</summary>
     <p class="conversation-note">分數代表可核對成果的品質。AI 依匯入的版本亮點區域、改動說明或前後截圖評閱。</p>
     <p v-if="!grade.contributionReport.reachedEnd" class="conversation-note">匯入的版本清單可能未讀完。</p>
+    <p v-if="grade.contributionReport.backgroundOnlyPages?.length" class="conversation-note">
+      底圖已確認，內容待核對（第 {{ grade.contributionReport.backgroundOnlyPages.join('、') }} 頁）。
+    </p>
+    <p v-if="grade.contributionReport.unconfirmedBackgroundPages?.length" class="conversation-note">
+      疑似共用底圖待核對（第 {{ grade.contributionReport.unconfirmedBackgroundPages.join('、') }} 頁）。
+    </p>
     <ul>
       <li v-for="member in grade.contributionReport.members" :key="member.memberId">
         <strong>{{ memberName?.(member.memberId) || '組員' }} · {{ member.score === null ? '證據不足' : `${member.score} / 100` }}</strong>
         <ul v-if="member.changes.length" class="canva-contribution-changes">
           <li v-for="(change, index) in member.changes" :key="index">
-            第 {{ change.page }} 張 · {{ change.timestamp }}
+            <template v-if="change.source === 'background' && change.backgroundPages?.length">
+              共用底圖 · 第 {{ change.backgroundPages.join('、') }} 頁（合併為一項）
+            </template>
+            <template v-else>
+              第 {{ change.page }} 張 · {{ change.location?.scope === 'single' ? '整頁' : change.location?.scope === 'content' ? '頁面內容' : change.timestamp }}
+            </template>
             <p v-if="change.observed"><strong>可核對的成果</strong> {{ change.observed }}</p>
             <small v-if="change.source === 'highlight'" class="conversation-note">Canva 變更亮點</small>
-            <template v-if="change.location">
-              <small class="conversation-note">{{ change.location.scope === 'single' ? '此頁只辨識到這位組員的編輯紀錄'
-                : change.location.scope === 'shared' ? '共同編輯頁面中的區域' : '已對應到這位組員的區域' }}</small>
+            <template v-if="change.location && (change.location.scope === 'shared' || change.location.scope === 'unconfirmed')">
+              <small class="conversation-note">{{ change.location.scope === 'shared' ? '共同編輯頁面中的區域' : '已對應到這位組員的區域' }}</small>
               <p v-for="(region, regionIndex) in change.location.regions" :key="regionIndex">
                 左至右 {{ region.left }}–{{ region.right }}% · 上至下 {{ region.top }}–{{ region.bottom }}%
               </p>

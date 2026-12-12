@@ -27,6 +27,18 @@
         帶入組員的 Canva 變更證據（{{ availableHighlights }} 項有頁次及範圍或物件資訊）
       </label>
       <small v-if="availableHighlights" class="conversation-note">同頁的掃描區域會依組員彙整，每位組員最多帶入 12 項，並以本次評閱的頁面核對。</small>
+      <template v-if="includeHighlights && backgroundCandidates.length">
+        <h4>核對疑似共用底圖</h4>
+        <p class="conversation-note">同一組員在多頁都有接近整頁的亮點。確認為共用底圖後，AI 會合併為一項貢獻。待核對的亮點暫緩歸屬。</p>
+        <label v-for="candidate in backgroundCandidates" :key="candidate.memberId" class="conversation-field">
+          <span>{{ memberName(candidate.memberId) }} · 第 {{ candidate.pages.join('、') }} 頁</span>
+          <select v-model="backgroundChoices[candidate.memberId]" class="form-select">
+            <option value="">待核對</option>
+            <option value="background">確認為共用底圖</option>
+            <option value="page-edit">視為各頁改動</option>
+          </select>
+        </label>
+      </template>
       <p v-if="!versions.length" class="conversation-note">請在 Canva 版本同步頁重新匯入並核對組員，再按一次「讀取已同步版本」。</p>
       <div v-for="(row, index) in rows" :key="row.key" class="canva-contribution-row">
         <div class="task-detail-tabs canva-contribution-description" role="group" :aria-label="`第 ${index + 1} 筆改動的證據方式`">
@@ -86,7 +98,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { api } from '../../api';
-import { canvaPageAttributions } from '../../utils/canva-attribution.mjs';
+import { canvaBackgroundCandidates, canvaPageAttributions } from '../../utils/canva-attribution.mjs';
 import type { CanvaContributionInput, Project, SavedCanvaHistory } from '../../types';
 
 const props = defineProps<{ project: Project; shareUrl: string }>();
@@ -94,6 +106,10 @@ const model = defineModel<CanvaContributionInput | undefined>();
 const imports = ref<SavedCanvaHistory[]>([]);
 const importId = ref('');
 const includeHighlights = ref(true);
+const backgroundChoices = ref<Record<string, '' | 'background' | 'page-edit'>>({});
+function memberName(id: string) {
+  return props.project.members.find(member => member.id === id)?.name || '組員';
+}
 type EvidenceMode = 'note' | 'comparison';
 type ScreenshotSide = 'before' | 'after';
 type EvidenceRow = {
@@ -127,22 +143,37 @@ const versions = computed(() => {
     return memberName ? [{ recordIndex, timestamp: record.timestamp, memberName, previous: previousVersion(recordIndex) }] : [];
   });
 });
+const pageAttributions = computed(() => {
+  const snapshot = selected.value;
+  if (!snapshot) return [];
+  const activeMembers = new Set(props.project.members.map(member => member.id));
+  const mapped = new Map(snapshot.mappings.filter(item => activeMembers.has(item.memberId)).map(item => [item.author, item.memberId]));
+  return canvaPageAttributions(snapshot.records, mapped);
+});
+const backgroundCandidates = computed(() => canvaBackgroundCandidates(pageAttributions.value));
 const availableHighlights = computed(() => {
   const snapshot = selected.value;
   if (!snapshot) return 0;
-  const activeMembers = new Set(props.project.members.map(member => member.id));
-  const mapped = new Map(snapshot.mappings.filter(item => activeMembers.has(item.memberId)).map(item => [item.author, item.memberId]));
-  const locations = canvaPageAttributions(snapshot.records, mapped).reduce((count, item) =>
+  const locations = pageAttributions.value.reduce((count, item) =>
     count + item.editors.filter(editor => editor.memberId && editor.regions.length).length, 0);
   return locations + versions.value.reduce((count, item) => count +
     (snapshot.records[item.recordIndex]?.highlights?.filter(highlight => !highlight.visual && highlight.page && highlight.label).length || 0), 0);
 });
 
 watch(importId, () => { rows.value = []; includeHighlights.value = true; }, { flush: 'sync' });
-watch([importId, rows, includeHighlights, availableHighlights], () => {
+watch([selected, backgroundCandidates], () => {
+  backgroundChoices.value = Object.fromEntries(backgroundCandidates.value.map(({ memberId }) => [memberId, '']));
+}, { flush: 'sync' });
+watch([importId, rows, includeHighlights, availableHighlights, backgroundChoices, backgroundCandidates], () => {
+  const useHighlights = Boolean(availableHighlights.value && includeHighlights.value);
+  const backgroundDecisions = useHighlights ? backgroundCandidates.value.flatMap(({ memberId }) => {
+    const action = backgroundChoices.value[memberId];
+    return action ? [{ memberId, action }] : [];
+  }) : [];
   model.value = importId.value ? {
     importId: importId.value,
-    ...(availableHighlights.value && includeHighlights.value ? { includeHighlights: true } : {}),
+    ...(useHighlights ? { includeHighlights: true } : {}),
+    ...(backgroundDecisions.length ? { backgroundDecisions } : {}),
     changes: rows.value.map(row => ({
       recordIndex: row.recordIndex === '' ? -1 : row.recordIndex,
       page: Number(row.page), description: row.description,

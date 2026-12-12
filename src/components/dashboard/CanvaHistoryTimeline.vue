@@ -2,23 +2,30 @@
   <section v-if="pageAttributions.length" class="canva-history-highlight-summary">
     <h4>各頁的組員變更</h4>
     <p class="conversation-note">依已確認的版本亮點整理。同一頁或區域可以有多位編輯者。</p>
-    <details v-for="item in pageAttributions" :key="item.page">
-      <summary>
-        第 {{ item.page }} 頁 · {{ item.scope === 'single' ? `${memberLabel(item.editors[0].author)} 有編輯紀錄`
-          : item.scope === 'shared' ? '多位組員有編輯紀錄' : '部分編輯者尚未對應' }}
-      </summary>
-      <ul>
-        <li v-for="(editor, index) in item.editors" :key="index">
-          <strong>{{ memberLabel(editor.author) }}</strong>
-          <ul v-if="editor.regions.length">
-            <li v-for="(region, regionIndex) in editor.regions" :key="regionIndex">
-              左至右 {{ region.left }}–{{ region.right }}% · 上至下 {{ region.top }}–{{ region.bottom }}%
-            </li>
-          </ul>
-          <small v-else class="conversation-note">這筆舊紀錄沒有區域座標。</small>
-        </li>
-      </ul>
-    </details>
+    <p v-for="candidate in backgroundCandidates" :key="candidate.memberId">
+      <strong>疑似共用底圖</strong> · {{ members.find(member => member.id === candidate.memberId)?.name }} ·
+      第 {{ candidate.pages.join('、') }} 頁，可在評分時核對。
+    </p>
+    <template v-for="item in contentAttributions" :key="item.page">
+      <p v-if="!item.editors.length"><strong>第 {{ item.page }} 頁</strong> · 疑似共用底圖，內容待核對</p>
+      <p v-else-if="item.scope === 'single' || item.scope === 'content'">
+        <strong>第 {{ item.page }} 頁</strong> · {{ memberLabel(item.editors[0].author) }}（{{ item.scope === 'single' ? '整頁' : '頁面內容' }}）
+      </p>
+      <details v-else>
+        <summary>第 {{ item.page }} 頁 · {{ item.scope === 'shared' ? '多位組員有編輯紀錄' : '部分編輯者尚未對應' }}</summary>
+        <ul>
+          <li v-for="(editor, index) in item.editors" :key="index">
+            <strong>{{ memberLabel(editor.author) }}</strong>
+            <ul v-if="editor.regions.length">
+              <li v-for="(region, regionIndex) in editor.regions" :key="regionIndex">
+                左至右 {{ region.left }}–{{ region.right }}% · 上至下 {{ region.top }}–{{ region.bottom }}%
+              </li>
+            </ul>
+            <small v-else class="conversation-note">這筆舊紀錄沒有區域座標。</small>
+          </li>
+        </ul>
+      </details>
+    </template>
   </section>
   <section v-if="changedPreviews.length" class="canva-history-highlight-summary">
     <h4>版本差異頁</h4>
@@ -77,7 +84,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
-import { canvaPageAttributions } from '../../utils/canva-attribution.mjs';
+import { canvaBackgroundCandidates, canvaContentAttributions, canvaPageAttributions } from '../../utils/canva-attribution.mjs';
 import type { CanvaHistoryImport, CanvaHistoryRecord, Member } from '../../types';
 
 const props = defineProps<{
@@ -92,6 +99,8 @@ const changedPreviews = computed(() => props.records.flatMap(record => record.ch
 const pageAttributions = computed(() => canvaPageAttributions(props.records,
   new Map(props.mappings.filter(item => props.members.some(member => member.id === item.memberId))
     .map(item => [item.author, item.memberId]))));
+const backgroundCandidates = computed(() => canvaBackgroundCandidates(pageAttributions.value));
+const contentAttributions = computed(() => canvaContentAttributions(pageAttributions.value, backgroundCandidates.value, new Map()));
 const pageScans = computed(() => props.records.flatMap(record => record.visualScan
   ? [{ author: record.author, timestamp: record.timestamp, scan: record.visualScan }] : []));
 const recordsWithHighlights = computed(() => props.records.filter(record => record.highlights?.length).length);

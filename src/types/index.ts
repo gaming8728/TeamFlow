@@ -288,6 +288,7 @@ export interface ConversationTranscript {
 export interface CanvaContributionInput {
   importId: string;
   includeHighlights?: boolean;
+  backgroundDecisions?: { memberId: string; action: 'background' | 'page-edit' }[];
   changes: {
     recordIndex: number; page: number; description: string;
     comparison?: { before: string; after: string };
@@ -318,15 +319,18 @@ export interface ConversationGrade {
   contributionReport?: {
     importId: string;
     reachedEnd: boolean;
+    backgroundOnlyPages?: number[];
+    unconfirmedBackgroundPages?: number[];
     members: {
       memberId: string;
       score: number | null;
       feedback: string;
       changes: {
         timestamp: string; page: number; description: string;
-        source?: 'highlight' | 'scan';
+        source?: 'highlight' | 'scan' | 'background';
         observed?: string;
-        location?: { scope: 'single' | 'shared' | 'unconfirmed'; regions: CanvaSlideRegion[] };
+        backgroundPages?: number[];
+        location?: { scope: 'single' } | { scope: 'shared' | 'unconfirmed' | 'content'; regions: CanvaSlideRegion[] };
         comparison?: { beforeTimestamp: string; observed: string | null };
       }[];
     }[];

@@ -25,3 +25,36 @@ export function canvaPageAttributions(records, memberIds) {
     return { page, scope, editors: list.map(editor => ({ ...editor, regions: [...editor.regions.values()] })) };
   });
 }
+
+function coversSlide(region) {
+  return region.left <= 10 && region.top <= 10 && region.right >= 90 && region.bottom >= 90;
+}
+
+export function canvaBackgroundCandidates(pages) {
+  const candidates = new Map();
+  for (const { page, editors } of pages) {
+    for (const { memberId, timestamp, regions } of editors) {
+      if (!memberId || !regions.some(coversSlide)) continue;
+      const candidate = candidates.get(memberId) || { memberId, timestamp, pages: [] };
+      candidate.pages.push(page);
+      candidates.set(memberId, candidate);
+    }
+  }
+  return [...candidates.values()].filter(candidate => candidate.pages.length >= 2);
+}
+
+export function canvaContentAttributions(pages, candidates, decisions) {
+  const byMember = new Map(candidates.map(candidate => [candidate.memberId, new Set(candidate.pages)]));
+  return pages.map(({ page, scope, editors }) => {
+    let hasBackground = false;
+    const content = editors.flatMap(editor => {
+      if (!byMember.get(editor.memberId)?.has(page) || decisions.get(editor.memberId) === 'page-edit') return [editor];
+      hasBackground = true;
+      const regions = editor.regions.filter(region => !coversSlide(region));
+      return regions.length ? [{ ...editor, regions }] : [];
+    });
+    if (!hasBackground) return { page, scope, editors };
+    const contentScope = content.some(editor => !editor.memberId) ? 'unconfirmed' : content.length > 1 ? 'shared' : 'content';
+    return { page, scope: contentScope, editors: content };
+  });
+}
